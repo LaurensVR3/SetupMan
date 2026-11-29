@@ -50,6 +50,12 @@ func (g *Game) Telemetry() (game.Telemetry, bool) { return g.live.Telemetry() }
 // StartedAt returns when AC's program started (D-147).
 func (g *Game) StartedAt() (time.Time, bool) { return g.live.StartedAt() }
 
+// AC writes no telemetry files: SetupMan records them itself (D-204), plus the extra log (D-162).
+func (g *Game) RecordChannels() []game.ExtraChannel   { return g.live.RecordChannels() }
+func (g *Game) OpenRecord() (game.ExtraReader, error) { return g.live.OpenRecord() }
+func (g *Game) ExtraChannels() []game.ExtraChannel    { return g.live.ExtraChannels() }
+func (g *Game) OpenExtra() (game.ExtraReader, error)  { return g.live.OpenExtra() }
+
 // MatchSetup returns the candidate setups whose fuel fits the start fuel (one = sure, several = the
 // user picks, D-149). AC's live data has no electronics positions in clicks, so only the start fuel
 // can tell setups apart (D-137).
@@ -194,6 +200,15 @@ func (g *Game) track(folder string) string {
 	}
 	return gamekit.Words(folder)
 }
+
+// CarInfo and TrackName give readable names for telemetry of cars and tracks without setups (D-204).
+func (g *Game) CarInfo(id string) (name, brand, class string) {
+	c := g.car(id)
+	return c.Name, c.Brand, c.Class
+}
+
+// TrackName returns the track's readable name.
+func (g *Game) TrackName(id string) string { return g.track(id) }
 
 // trackOnly drops the layout from a layout name: "Bikernieki - Big Ring" → "Bikernieki".
 func trackOnly(name string) string {

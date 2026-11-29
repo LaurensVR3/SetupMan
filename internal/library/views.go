@@ -39,6 +39,7 @@ type GameSummary struct {
 	Telemetry         bool   `json:"telemetry"`
 	DetectedTelemetry string `json:"detectedTelemetry,omitempty"`
 	ExtraLog          bool   `json:"extraLog"`
+	Recorded          bool   `json:"recorded,omitempty"` // SetupMan records the game's telemetry itself (AC, D-204)
 	// Staging (Phase 3)
 	Managed         bool `json:"managed"`
 	TidyOnGameClose bool `json:"tidyOnGameClose"`
@@ -263,6 +264,9 @@ func (l *Library) summary(g game.Game) GameSummary {
 	sum.TelemetryLaps = HasTelemetryLaps(g.ID())
 	if tf, ok := g.(game.TelemetryFolder); ok {
 		sum.Telemetry, sum.DetectedTelemetry = true, tf.TelemetryFolder()
+	}
+	if _, ok := g.(game.TelemetryRecorder); ok { // SetupMan records it (D-204)
+		sum.Telemetry, sum.Recorded, sum.DetectedTelemetry = true, true, l.recordFolder(g.ID())
 	}
 	_, sum.ExtraLog = g.(game.ExtraLogger)
 	if c, ok := g.(game.SetupCacher); sum.Laps && (!ok || !c.CachesSetups()) {

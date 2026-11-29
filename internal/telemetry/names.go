@@ -24,5 +24,6 @@ func ParseName(name string) (track, car string, saved time.Time, ok bool) {
 	if err != nil {
 		return "", "", time.Time{}, false
 	}
-	return strings.ToLower(m[1]), m[2], t, true
+	// "~" stands for a dash in an id in the files SetupMan records itself (AC, D-204)
+	return strings.ReplaceAll(strings.ToLower(m[1]), "~", "-"), strings.ReplaceAll(m[2], "~", "-"), t, true
 }

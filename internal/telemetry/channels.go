@@ -34,6 +34,7 @@ var motecChannels = map[string]known{
 	"BRAKE":           {"Brake", "Driver", "%", 1, false},
 	"CLUTCH":          {"Clutch", "Driver", "%", 1, false},
 	"STEERANGLE":      {"Steering angle", "Driver", "°", 1, false},
+	"STEER":           {"Steering", "Driver", "%", 1, false}, // AC: the steering input, -100 … 100 (D-204)
 	"GEAR":            {"Gear", "Driver", "", 1, true},
 	"RPMS":            {"Engine speed", "Engine", "rpm", 1, false},
 	"TC":              {"TC level", "Electronics", "", 1, true},

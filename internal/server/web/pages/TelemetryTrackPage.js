@@ -195,10 +195,13 @@ export const TelemetryTrackPage = {
       }
     }
     // ?open=<session>: open it and scroll to it (also when the address changes on this page)
-    watch(() => route.query.open, async (v) => {
+    // Waits for the list: a file with several game sessions is shown as one entry per session (D-188),
+    // so the entry to open is only known once the list is there (the one with the most laps).
+    watch(() => [route.query.open, files.value.length], async ([v, n]) => {
       const id = Number(v);
-      if (!id) return;
-      const f = files.value.find((x) => x.id === id) || { id };
+      if (!id || !n) return;
+      const f = files.value.filter((x) => x.id === id).sort((a, b) => b.laps - a.laps)[0] || { id };
+      if (open[fk(f)]) return;
       const k = fk(f);
       try {
         if (!details[k]) await load(f);

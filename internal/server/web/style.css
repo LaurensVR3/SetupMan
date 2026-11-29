@@ -871,6 +871,7 @@ input[type="range"] { width: 100%; accent-color: var(--kerb); }
 .tl-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 32px; flex-wrap: wrap; margin-bottom: 28px; }
 .tl-hero-text { max-width: 64ch; flex: 1 1 320px; min-width: 0; }
 .tl-hero-sub { margin: 0; color: var(--ink-2); font-size: 16px; }
+.tl-games { margin: 2px 0 10px; }
 .tl-hero-tools { display: flex; gap: 10px; align-items: center; flex: none; }
 @media (max-width: 700px) { .tl-hero-tools { flex-wrap: wrap; width: 100%; } .tl-search { flex: 1; } }
 .tl-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 40px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); width: 320px; max-width: 100%; }

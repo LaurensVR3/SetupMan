@@ -675,7 +675,14 @@ export const SettingsPage = {
           <p v-if="!teleGames.length" class="setting-hint">None of your games has telemetry SetupMan can read yet.</p>
           <article v-for="g in teleGames" :key="g.id" class="game-setting">
             <header><h3>{{ g.name }}</h3></header>
-            <div v-if="g.telemetry" class="setting setting-stack">
+            <div v-if="g.recorded" class="setting manage-row">
+              <div class="setting-text">
+                <h3>Record telemetry</h3>
+                <p>{{ g.short }} writes no telemetry of its own, so SetupMan records it while you drive: speed, pedals, steering, gear, engine speed, G-forces, suspension travel, tyre pressures and temperatures, brake temperatures (50 readings per second), plus car position, fuel, ride height, wheel slip and tyre wear. Each session is saved as a MoTeC file after every lap and when it ends, about 20 MB per hour of driving, in SetupMan's own folder: <code>{{ g.detectedTelemetry }}</code>. These files are not included in full backups.</p>
+              </div>
+              <label class="switch switch-lg"><input type="checkbox" :checked="!s.games[g.id]?.extraLogOff" @change="setExtraLog(g.id, $event.target.checked)"><span></span><span class="sr">Record telemetry for {{ g.short }}</span></label>
+            </div>
+            <div v-else-if="g.telemetry" class="setting setting-stack">
               <div class="setting-text">
                 <h3>MoTeC folder</h3>
                 <p>SetupMan reads the MoTeC telemetry {{ g.short }} writes. Sessions SetupMan recorded get their setup automatically; for older sessions, choose the setup on the track's Sessions tab. SetupMan only reads these files and never changes, moves or deletes them.</p>
@@ -690,7 +697,7 @@ export const SettingsPage = {
                 <button v-if="teleValue(g) && g.detectedTelemetry" type="button" class="btn btn-quiet" @click="useTeleFolder(g.id, '')">Use the found folder</button>
               </div>
             </div>
-            <div v-if="g.extraLog" class="setting manage-row">
+            <div v-if="g.extraLog && !g.recorded" class="setting manage-row">
               <div class="setting-text">
                 <h3>Extra telemetry log</h3>
                 <p>While you drive, SetupMan records what the MoTeC files lack: car position (for an exact track map), fuel, lap validity, slip angle and slip ratio, brake pressure, brake pad and disc wear, ride height, pitch and roll. About 10 readings per second, a few MB per hour, stored in SetupMan's own folder and included in full backups.</p>

@@ -70,14 +70,27 @@ func (l *Library) tele() *teleData {
 
 // teleFolder is the telemetry folder in use for a game ("" = none or hidden).
 func (l *Library) teleFolder(g game.Game) string {
-	tf, ok := g.(game.TelemetryFolder)
-	if !ok || !l.isVisible(g.ID()) {
+	if !hasTelemetry(g) || !l.isVisible(g.ID()) {
 		return ""
+	}
+	if _, ok := g.(game.TelemetryRecorder); ok { // SetupMan's own recordings (D-204)
+		dir := l.recordFolder(g.ID())
+		if dir != "" {
+			os.MkdirAll(dir, 0o755) // so the folder can be watched before the first recording
+		}
+		return dir
 	}
 	if f := l.Settings().GameOrDefault(g.ID()).TelemetryFolder; f != "" {
 		return f
 	}
-	return tf.TelemetryFolder()
+	return g.(game.TelemetryFolder).TelemetryFolder()
+}
+
+// hasTelemetry: the game writes telemetry files (ACC) or SetupMan records them (AC, D-204).
+func hasTelemetry(g game.Game) bool {
+	_, files := g.(game.TelemetryFolder)
+	_, rec := g.(game.TelemetryRecorder)
+	return files || rec
 }
 
 // applyTelemetry starts or moves the telemetry folder watchers after a settings change.
@@ -96,7 +109,7 @@ func (l *Library) applyTelemetry() {
 		return
 	}
 	for _, g := range l.games {
-		if _, ok := g.(game.TelemetryFolder); !ok {
+		if !hasTelemetry(g) {
 			continue
 		}
 		id, folder := g.ID(), l.teleFolder(g)
@@ -383,11 +396,17 @@ func (l *Library) startExtraResume(g game.Game, sessionID int64) {
 }
 
 func (l *Library) startExtraMode(g game.Game, sessionID int64, resume bool) {
-	xl, ok := g.(game.ExtraLogger)
-	if !ok || l.TelemetryDir == "" || l.Settings().GameOrDefault(g.ID()).ExtraLogOff {
+	if l.TelemetryDir == "" || l.Settings().GameOrDefault(g.ID()).ExtraLogOff {
 		return
 	}
 	l.stopExtra(g.ID())
+	if rec, ok := g.(game.TelemetryRecorder); ok { // the telemetry itself, for games that write none (D-204)
+		l.startRecord(g, rec)
+	}
+	xl, ok := g.(game.ExtraLogger)
+	if !ok {
+		return
+	}
 	stop := make(chan struct{})
 	t := l.tele()
 	t.extraMu.Lock()
@@ -401,9 +420,11 @@ func (l *Library) startExtraMode(g game.Game, sessionID int64, resume bool) {
 func (l *Library) stopExtra(id string) {
 	t := l.tele()
 	t.extraMu.Lock()
-	if stop := t.extras[id]; stop != nil {
-		close(stop)
-		delete(t.extras, id)
+	for _, k := range []string{id, "rec:" + id} { // the extra log and the recording (D-204)
+		if stop := t.extras[k]; stop != nil {
+			close(stop)
+			delete(t.extras, k)
+		}
 	}
 	t.extraMu.Unlock()
 }
@@ -610,6 +631,7 @@ type TeleOverview struct {
 	Short      string         `json:"short"`
 	Folder     string         `json:"folder"`
 	Detected   string         `json:"detected"`
+	Recorded   bool           `json:"recorded,omitempty"` // SetupMan records this game's telemetry itself (AC, D-204)
 	Error      string         `json:"error,omitempty"`
 	Indexing   bool           `json:"indexing"`
 	Files      int            `json:"files"`
@@ -661,7 +683,7 @@ func (l *Library) teleNames(gameID, car, track string) (carName, brand, class, t
 func (l *Library) TelemetryGames() []TeleOverview {
 	out := []TeleOverview{}
 	for _, g := range l.games {
-		if _, ok := g.(game.TelemetryFolder); ok && l.isVisible(g.ID()) {
+		if hasTelemetry(g) && l.isVisible(g.ID()) {
 			ov, err := l.TelemetryOverview(g.ID())
 			if err != nil {
 				log.Printf("telemetry overview %s: %v", g.ID(), err)
@@ -686,6 +708,9 @@ func (l *Library) TelemetryOverview(gameID string) (TeleOverview, error) {
 	}
 	if tf, ok := g.(game.TelemetryFolder); ok {
 		ov.Detected = tf.TelemetryFolder()
+	}
+	if _, ok := g.(game.TelemetryRecorder); ok {
+		ov.Recorded, ov.Detected = true, ov.Folder
 	}
 	t := l.tele()
 	t.mu.Lock()

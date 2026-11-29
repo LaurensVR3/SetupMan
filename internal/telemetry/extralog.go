@@ -48,6 +48,7 @@ var extraKnown = map[string]known{
 	"SLIP_ANGLE":  {"Slip angle", "Tyres", "", 1, false},
 	"SLIP_RATIO":  {"Slip ratio", "Tyres", "", 1, false},
 	"WHEEL_SLIP":  {"Wheel slip", "Tyres", "", 1, false},
+	"TYRE_WEAR":   {"Tyre wear", "Tyres", "", 1, false},
 	"BRAKE_PRESS": {"Brake pressure", "Brakes", "", 1, false},
 	"BRAKE_TEMP":  {"Brake temperature", "Brakes", "°C", 1, false},
 	"PAD_LIFE":    {"Brake pad life", "Brakes", "", 1, false},

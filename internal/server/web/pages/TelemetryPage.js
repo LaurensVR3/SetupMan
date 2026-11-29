@@ -2,6 +2,7 @@
 // outline and the cars driven there (track, then car, then setup). SetupMan only reads the game's
 // telemetry files.
 import { ref, computed, watchEffect } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { get, post, enc } from "../api.js";
 import { usePageData } from "./load.js";
 import { Loading, EmptyState, setCrumbs } from "../components/common.js";
@@ -21,7 +22,14 @@ export const TelemetryPage = {
     const q = ref("");
     const sort = ref("name"); // alphabetical first (owner request 2026-11-23)
     const car = ref("");
-    const g = computed(() => data.value?.games?.[0] || null);
+    // one game at a time, chosen at the top when several have telemetry (D-202, D-204)
+    const route = useRoute(), router = useRouter();
+    const games = computed(() => data.value?.games || []);
+    const g = computed(() => games.value.find((x) => x.game === route.query.game) || games.value[0] || null);
+    function setGame(id) {
+      car.value = "";
+      router.replace({ query: { ...route.query, game: id === games.value[0]?.game ? undefined : id } });
+    }
     const cars = computed(() => {
       const m = new Map();
       for (const t of g.value?.tracks || []) {
@@ -75,20 +83,24 @@ export const TelemetryPage = {
       } catch (e) { showToast(e.message); }
     }
     const trackLink = (track, carId) => `/telemetry/${g.value.game}/${enc(track)}` + (carId ? `?car=${enc(carId)}` : "");
-    return { data, error, g, q, sort, car, cars, tracks, period, reindex, trackLink, isRecord, SORTS, lapTime, plural, bytes, when, dateLabel,
+    return { data, error, g, games, setGame, q, sort, car, cars, tracks, period, reindex, trackLink, isRecord, SORTS, lapTime, plural, bytes, when, dateLabel,
       kindLabel, classCls };
   },
   template: `
     <main class="page tl-home">
       <Loading v-if="!data" :error="error" />
       <EmptyState v-else-if="!g" title="No game with telemetry files">
-        <p>SetupMan reads the MoTeC telemetry ACC writes. Show ACC on the overview (Settings → Games) to use it.</p>
+        <p>SetupMan reads the MoTeC telemetry ACC writes, and records AC's telemetry itself while you drive. Show one of these games on the overview (Settings → Games) to use it.</p>
       </EmptyState>
       <template v-else>
         <header class="tl-hero">
           <div class="tl-hero-text">
             <h1 class="page-title">Telemetry</h1>
-            <p v-if="g.files" class="tl-hero-sub">{{ plural(g.files, 'session') }} with {{ plural(g.laps, 'full lap') }} {{ period }}, read from {{ g.short }}'s MoTeC files.</p>
+            <div v-if="games.length > 1" class="segmented tl-games" role="radiogroup" aria-label="Game">
+              <button v-for="x in games" :key="x.game" type="button" role="radio" :aria-checked="g.game === x.game" :class="{ on: g.game === x.game }" @click="setGame(x.game)">{{ x.short }}</button>
+            </div>
+            <p v-if="g.files" class="tl-hero-sub">{{ plural(g.files, 'session') }} with {{ plural(g.laps, 'full lap') }} {{ period }}, <template v-if="g.recorded">recorded by SetupMan while you drove {{ g.short }}</template><template v-else>read from {{ g.short }}'s MoTeC files</template>.</p>
+            <p v-else-if="g.recorded" class="tl-hero-sub">No full laps yet. {{ g.short }} writes no telemetry of its own: SetupMan records it while you drive, and every session appears here after you finish driving.</p>
             <p v-else-if="g.folder" class="tl-hero-sub">No full laps yet. {{ g.short }} writes a MoTeC file for every session while its telemetry option is on.</p>
             <p v-else class="tl-hero-sub">{{ g.short }}'s MoTeC folder was not found. Choose it in <router-link to="/settings?tab=telemetry">Settings → Telemetry</router-link>.</p>
           </div>

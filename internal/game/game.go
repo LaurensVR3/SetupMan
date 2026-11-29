@@ -225,6 +225,16 @@ type ExtraLogger interface {
 	OpenExtra() (ExtraReader, error)
 }
 
+// TelemetryRecorder is implemented by games that write no telemetry files of their own (AC): SetupMan
+// records their live data into MoTeC files in its own folder, with the channel names ACC's MoTeC
+// files use, so the Telemetry pages work the same (D-204). The channels must include TIME (the lap
+// clock in seconds); channels whose name starts with "_" are read but not written: _LAPS (laps
+// completed) and _LAST_LAP (ms) make the lap times in the file exact.
+type TelemetryRecorder interface {
+	RecordChannels() []ExtraChannel
+	OpenRecord() (ExtraReader, error)
+}
+
 // ExtraReader reads the extra channels; keep it open while logging (opening is the costly part).
 type ExtraReader interface {
 	// Read fills dst (one value per ExtraChannels entry) and says whether a session is live
