@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 
+	"setupman/internal/backupfolder"
 	"setupman/internal/fullbackup"
 	"setupman/internal/lfm"
 	"setupman/internal/library"
@@ -31,6 +32,7 @@ type Server struct {
 
 	// Full SetupMan backups (D-92) and how to restart SetupMan; set by main.
 	Full    *fullbackup.Store
+	Folder  *backupfolder.Store // D-224
 	Restart func()
 	// Port SetupMan listens on, and whether it listens on the network now (set by main).
 	Port      int
@@ -72,6 +74,7 @@ func New(lib *library.Library, store *settings.Store, logoStore *logos.Store) *S
 	s.registerTransfer()
 	s.registerDataPacks()
 	s.registerFullBackup()
+	s.registerBackupFolder()
 	s.registerNetwork()
 	s.registerPrep()
 	s.registerNaming()

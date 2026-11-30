@@ -175,6 +175,28 @@ export const SettingsPage = {
         askFull(b);
       } catch (e) { showToast(e.message, 7000); } finally { full.busy = false; }
     }
+    // Backup folder (D-224): small copies in a folder of the user's choice
+    const bf = reactive({ ready: false, folder: "", draft: "", last: "", error: "", dir: "", backups: [], busy: false, problem: "", all: false });
+    const bfTake = (r) => { Object.assign(bf, r, { ready: true, draft: r.folder, problem: "" }); };
+    const loadBf = async () => { const r = await get("/api/backup-folder").catch(() => null); if (r) bfTake(r); };
+    async function bfDo(url, body, done) {
+      bf.busy = true; bf.problem = "";
+      try { bfTake(await post(url, body)); if (done) showToast(done); return true; } catch (e) { bf.problem = e.message; return false; } finally { bf.busy = false; }
+    }
+    async function useBf(folder) {
+      if (await bfDo("/api/backup-folder", { folder })) { if (folder) await runBf(); else showToast("Backup folder removed. The backups in it stay."); }
+    }
+    const runBf = () => bfDo("/api/backup-folder/run", {}, "Backup made in the backup folder.");
+    function browseBf() { picker.game = ""; picker.kind = "backup"; picker.start = bf.folder || ""; picker.open = true; }
+    async function restoreBf(b) {
+      bf.busy = true; bf.problem = "";
+      try {
+        const r = await post(`/api/backup-folder/${encodeURIComponent(b.id)}/prepare`);
+        await loadFull();
+        if (r.missing) showToast(r.missing + " telemetry logs are no longer in the backup folder.", 7000);
+        askFull(r.backup);
+      } catch (e) { bf.problem = e.message; } finally { bf.busy = false; }
+    }
     function askFull(b) { full.asking = b; full.error = ""; fullDlg.value.showModal(); }
     async function doFull() {
       full.busy = true;
@@ -273,7 +295,7 @@ export const SettingsPage = {
       if (f && !(await openPackFile(f))) showToast("This ZIP file is not a data pack. To add setup files, drop them on the car's track page.", 9000);
     }
 
-    onMounted(async () => { await loadGames(); loadAutostart(); loadBackups(); loadFull(); loadBin(); loadNetwork(); loadTempAuthors(); loadPacks(); });
+    onMounted(async () => { await loadGames(); loadAutostart(); loadBackups(); loadFull(); loadBf(); loadBin(); loadNetwork(); loadTempAuthors(); loadPacks(); });
     watch(() => store.version, () => { loadAutostart(); loadPacks(); }); // changed from the tray menu, or a pack imported
 
     function flashSaved() {
@@ -407,7 +429,8 @@ export const SettingsPage = {
     }
     function picked(path) {
       picker.open = false;
-      if (picker.kind === "telemetry") useTeleFolder(picker.game, path);
+      if (picker.kind === "backup") { bf.draft = path; useBf(path); }
+      else if (picker.kind === "telemetry") useTeleFolder(picker.game, path);
       else useFolder(picker.game, path);
     }
     // Telemetry (D-160, D-162): the folder the game writes its telemetry to (only read), and the extra log.
@@ -458,7 +481,7 @@ export const SettingsPage = {
     return { issueUrl, lfmId, saveLfm, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
       hist, preview, applyHistory, countNodes, setEndurance, autostart, setAutostart,
       manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
-      teleValue, useTeleFolder, browseTele, setExtraLog, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, backupDirs, openFolder, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
+      teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, backupDirs, openFolder, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
   },
   template: `
     <main class="page page-narrow">
@@ -727,6 +750,37 @@ export const SettingsPage = {
                 <button type="button" class="btn btn-quiet" @click="openFolder(g.id)">Open folder</button></div>
             </div>
           </template>
+          <div v-if="bf.ready" class="setting setting-stack">
+            <div class="setting-text">
+              <h3>Backup folder</h3>
+              <p>Copies SetupMan's data to a folder of your choice, such as a OneDrive, NAS or USB folder: by itself after changes, at most every 6 hours and never while driving, and on request. The network PIN and the MapTiler key are never copied. Anyone who can open that folder can read your setups and lap times.</p>
+              <details class="how"><summary>How this works</summary><p>Each backup is a small ZIP with all setup versions, history, notes, lap times and settings. Extra telemetry logs, kept laps and data pack telemetry are copied next to it once. The 10 newest backups stay, and the last of every month for a year; SetupMan deletes only its own older backups there. The game's own telemetry files (MoTeC) are not included.</p></details>
+            </div>
+            <div class="folder-row">
+              <input type="text" v-model="bf.draft" placeholder="No backup folder" spellcheck="false" aria-label="Backup folder" @keyup.enter="useBf(bf.draft)">
+              <button type="button" class="btn" :disabled="bf.busy" @click="browseBf">Browse…</button>
+              <button v-if="bf.draft !== bf.folder" type="button" class="btn btn-primary" :disabled="bf.busy" @click="useBf(bf.draft)">Save</button>
+            </div>
+            <p v-if="bf.problem" class="field-error" role="alert">{{ bf.problem }}</p>
+            <p v-else-if="bf.error" class="field-error">The latest backup failed: {{ bf.error }}</p>
+            <template v-if="bf.folder">
+              <ul v-if="bf.backups.length" class="backup-list">
+                <li v-for="b in (bf.all ? bf.backups : bf.backups.slice(0, 3))" :key="b.id">
+                  <span class="bk-when">{{ dateTime(b.createdAt) }}</span>
+                  <span class="bk-why">{{ size(b.bytes) }}, and the logs next to it</span>
+                  <span class="bk-actions"><button type="button" class="btn btn-sm" :disabled="bf.busy" @click="restoreBf(b)">Restore</button></span>
+                </li>
+              </ul>
+              <p v-else class="panel-hint">No backups in this folder yet.</p>
+              <button v-if="bf.backups.length > 3" type="button" class="btn-link" @click="bf.all = !bf.all">{{ bf.all ? 'Show fewer' : 'Show all ' + bf.backups.length }}</button>
+              <p class="backup-dir">Saved in <code>{{ bf.dir }}</code></p>
+              <div class="row-actions">
+                <button type="button" class="btn" :disabled="bf.busy" @click="runBf">{{ bf.busy ? 'Working…' : 'Back up now' }}</button>
+                <button type="button" class="btn btn-quiet" @click="openFolder('backup')">Open folder</button>
+                <button type="button" class="btn btn-quiet" :disabled="bf.busy" @click="useBf('')">Remove backup folder</button>
+              </div>
+            </template>
+          </div>
           <div class="setting setting-stack">
             <div class="setting-text">
               <h3>Full SetupMan backups</h3>
@@ -1050,6 +1104,6 @@ export const SettingsPage = {
         <TeleLapsDialog ref="teleLapsDlg" :game="teleLapsGame.id" :short="teleLapsGame.short" />
       </template>
 
-      <FolderPicker :open="picker.open" :start="picker.start" :title="picker.kind === 'telemetry' ? 'Choose the telemetry folder' : 'Choose the setups folder'" @pick="picked" @close="picker.open = false" />
+      <FolderPicker :open="picker.open" :start="picker.start" :title="picker.kind === 'backup' ? 'Choose the backup folder' : picker.kind === 'telemetry' ? 'Choose the telemetry folder' : 'Choose the setups folder'" @pick="picked" @close="picker.open = false" />
     </main>`,
 };

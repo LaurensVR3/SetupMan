@@ -118,8 +118,7 @@ func (l *Library) TelemetryDeletePlan(id int64) (DeletePlan, error) {
 	if err != nil {
 		return p, err
 	}
-	_, ownNames := l.game(f.Game).(game.TelemetryNamer)
-	p.CanKeep = !ownNames && l.KeptDir(f.Game) != "" // AC EVO's logs have no lap clock to cut by
+	p.CanKeep = l.KeptDir(f.Game) != ""
 	for _, x := range files {
 		p.Files = append(p.Files, DeleteFile{x.Name, x.Size})
 		p.Bytes += x.Size
@@ -351,7 +350,7 @@ func (l *Library) keepRun(dir string, src store.TeleFile, run []store.TeleLap) (
 	if err := os.WriteFile(strings.TrimSuffix(p, ".ld")+".ldx", ldx.Bytes(), 0o644); err != nil {
 		return k, err
 	}
-	nf, nl, err := telemetry.IndexFile(dir, base, src.Game)
+	nf, nl, err := telemetry.IndexFileAs(dir, base, src.Game, telemetry.ParseName, logsWithoutClock(l.game(src.Game)))
 	if err != nil {
 		return k, err
 	}

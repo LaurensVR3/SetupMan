@@ -12,7 +12,7 @@ const TABS = [
     ["lfm", "Low Fuel Motorsport"], ["fuel", "Fuel calculator"], ["pit", "Pit stop advice"], ["weekend", "A race weekend, step by step"]] },
   { id: "telemetry", label: "Telemetry", sections: [["tele-files", "Where it comes from"], ["tele-find", "Finding a lap"], ["tele-analysis", "Lap analysis"], ["tele-3d", "3D track view"],
     ["tele-turns", "Turn numbers"], ["tele-brakes", "Brakes over a session"], ["tele-extra", "Extra telemetry log"]] },
-  { id: "backups", label: "Backups", sections: [["backup-kinds", "Two kinds of backup"], ["backup-where", "Where backups are"], ["log", "Log file"]] },
+  { id: "backups", label: "Backups", sections: [["backup-kinds", "Kinds of backup"], ["backup-where", "Where backups are"], ["log", "Log file"]] },
   { id: "devices", label: "Other devices", sections: [["network", "Phone, tablet and other PCs"], ["lan", "setupman.lan instead of an IP address"], ["lan-trouble", "If it does not work"]] },
   { id: "words", label: "Words", sections: [["words", "Words used in SetupMan"]] },
 ];
@@ -246,9 +246,10 @@ export const ManualPage = {
           <!-- Backups -->
           <template v-else-if="tab === 'backups'">
             <section id="m-backup-kinds">
-              <h2>Two kinds of backup</h2>
+              <h2>Kinds of backup</h2>
               <p>A <b>setups folder backup</b> is a copy of a game's setups folder; restoring it makes the game's current setups folder exactly as it was. A backup made of another folder (on another PC, or before the setups folder was changed in Settings) is restored into the current setups folder; the confirmation says so.</p>
               <p>A <b>full SetupMan backup</b> holds everything: all versions, history, notes, lap times, settings, telemetry notes and reference laps, and SetupMan's extra telemetry logs. The game's own telemetry files are not included (SetupMan never changes them). Download one to keep a copy on another drive or PC.</p>
+              <p>A <b>backup folder</b> (Settings → Backups), for example on OneDrive, a NAS or a USB drive, gets small copies by itself after changes, at most every 6 hours and never while driving. <b>Restore</b> makes a full backup of the copy and its logs and then restores that. The network PIN and MapTiler key are not copied; this PC keeps its own when you restore.</p>
               <p>Before every restore, SetupMan backs up the current state, so a restore can be undone.</p>
             </section>
             <section id="m-backup-where">

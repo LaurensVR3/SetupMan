@@ -49,6 +49,8 @@ type Manifest struct {
 	Reason    string            `json:"reason"`
 	Files     map[string]string `json:"files"`   // name in the ZIP → SHA-256
 	Folders   []FolderRef       `json:"folders"` // ACC setups folder backups inside
+	// Beside: telemetry files kept next to the ZIP, only for backups in the backup folder (light.go).
+	Beside []string `json:"beside,omitempty"`
 }
 
 // FolderRef is one game folder backup inside a full backup (folders/<game>/<id>.zip).
@@ -128,23 +130,8 @@ func (s *Store) Create(reason string, db Snapshotter, folderZips map[FolderRef]s
 	if _, err := os.Stat(filepath.Join(s.DataDir, settingsFile)); err == nil {
 		files[settingsFile] = filepath.Join(s.DataDir, settingsFile)
 	}
-	// SetupMan's own extra telemetry logs (D-162). The game's telemetry files are never included (D-160).
-	if logs, _ := filepath.Glob(filepath.Join(s.DataDir, TelemetryDir, "*.smx.gz")); len(logs) > 0 {
-		for _, p := range logs {
-			files[TelemetryDir+"/"+filepath.Base(p)] = p
-		}
-	}
-	// telemetry from imported data packs (D-201): SetupMan's own copies, in telemetry/packs/<pack>/
-	if packs, _ := filepath.Glob(filepath.Join(s.DataDir, TelemetryDir, "packs", "*", "*.ld*")); len(packs) > 0 {
-		for _, p := range packs {
-			files[TelemetryDir+"/packs/"+filepath.Base(filepath.Dir(p))+"/"+filepath.Base(p)] = p
-		}
-	}
-	// laps kept when a session's telemetry was deleted (D-216), in telemetry/kept/<game>/: there is no other copy
-	if kept, _ := filepath.Glob(filepath.Join(s.DataDir, TelemetryDir, "kept", "*", "*.ld*")); len(kept) > 0 {
-		for _, p := range kept {
-			files[TelemetryDir+"/kept/"+filepath.Base(filepath.Dir(p))+"/"+filepath.Base(p)] = p
-		}
+	for name, p := range TelemetryFiles(s.DataDir) {
+		files[name] = p
 	}
 	m := Manifest{Kind: "setupman-full-backup", Version: 1, CreatedAt: time.Now(), Reason: reason, Files: map[string]string{}}
 	for ref, p := range folderZips {
@@ -205,15 +192,21 @@ func writeZip(dst string, files map[string]string, m *Manifest) error {
 			return err
 		}
 	}
+	err = writeManifest(zw, m)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// writeManifest adds the manifest and finishes the ZIP.
+func writeManifest(zw *zip.Writer, m *Manifest) error {
 	mj, _ := json.MarshalIndent(m, "", "  ")
 	w, err := zw.Create(manifestName)
 	if err == nil {
 		_, err = w.Write(mj)
 	}
 	if cerr := zw.Close(); err == nil {
-		err = cerr
-	}
-	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	return err

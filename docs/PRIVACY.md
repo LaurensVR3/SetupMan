@@ -13,6 +13,7 @@ Everything is in `%APPDATA%\SetupMan` on your own PC:
 | `library.db` | Every setup version, notes, family trees, laps and sessions |
 | `backups\` | Backups of a game's setups folder (ZIP files) |
 | `full-backups\` | Full SetupMan backups you made |
+| `backup-folder.json` | Which backup folder you chose, if any |
 | `telemetry\` | SetupMan's optional extra telemetry log |
 | `maps\` | Terrain and offline aerial photos for the 3D track view |
 | `logos\` | Brand logos, cached |
@@ -32,6 +33,10 @@ Nothing is sent anywhere automatically. The log only leaves your PC if you attac
   and laps you selected and your initials, nothing else about you or your PC. Nothing is sent anywhere; you
   decide who gets the file.
 - **Windows registry**: only the **Start with Windows** entry, when you enable it.
+
+If you choose a **backup folder** (Settings, Backups), SetupMan copies its library, settings and telemetry logs
+there. If that folder is synchronised with a cloud service, that service receives them. The network PIN and the
+MapTiler key are never copied.
 
 ## When SetupMan goes online
 

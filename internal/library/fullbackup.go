@@ -2,6 +2,7 @@ package library
 
 import (
 	"setupman/internal/fullbackup"
+	"setupman/internal/game"
 )
 
 // CreateFullBackup makes a full SetupMan backup: the library, settings and a fresh ACC setups
@@ -21,4 +22,17 @@ func (l *Library) CreateFullBackup(fb *fullbackup.Store, reason string) (fullbac
 		}
 	}
 	return fb.Create(reason, l.db, folders)
+}
+
+// GameFolders are the setups and telemetry folders of every game: the backup folder may never be in one.
+func (l *Library) GameFolders() []string {
+	var out []string
+	st := l.Settings()
+	for _, g := range l.games {
+		out = append(out, l.folderOf(g.ID()), st.GameOrDefault(g.ID()).Folder, st.GameOrDefault(g.ID()).TelemetryFolder)
+		if tf, ok := g.(game.TelemetryFolder); ok {
+			out = append(out, tf.TelemetryFolder())
+		}
+	}
+	return out
 }

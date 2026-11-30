@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"setupman/internal/autostart"
+	"setupman/internal/backupfolder"
 	"setupman/internal/folderbackup"
 	"setupman/internal/fullbackup"
 	"setupman/internal/game"
@@ -196,6 +197,12 @@ func main() {
 		openBrowser(url)
 	}
 
+	// copies in a folder the user chose (D-224)
+	srv.Folder = &backupfolder.Store{DataDir: dataDir, DB: db, Full: full, Forbidden: lib.GameFolders,
+		Busy: func() bool { return lib.Live() == game.LiveDriving }}
+	stopBackups := make(chan struct{})
+	go srv.Folder.Loop(stopBackups)
+
 	var once sync.Once
 	stop := func() {
 		once.Do(func() {
@@ -203,6 +210,7 @@ func main() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			_ = httpSrv.Shutdown(ctx)
+			close(stopBackups)
 			lib.Stop()
 			_ = db.Close()
 		})

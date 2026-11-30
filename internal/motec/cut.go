@@ -41,6 +41,10 @@ func (lf *File) Cut(w io.Writer, first, last int) (CutResult, error) {
 	if err != nil {
 		return CutResult{}, err
 	}
+	clock, hasClock := lf.Channel("TIME")
+	if !hasClock {
+		laps = lf.MarkerLaps()
+	}
 	if first < 0 || last < first || last >= len(laps) {
 		return CutResult{}, errors.New("motec: no such lap")
 	}
@@ -51,15 +55,19 @@ func (lf *File) Cut(w io.Writer, first, last int) (CutResult, error) {
 	}
 	startS, endS := laps[first].Start, laps[last].Start+laps[last].Time
 
-	clock, ok := lf.Channel("TIME")
-	if !ok {
-		return CutResult{}, errors.New("motec: the log has no lap clock")
+	// Without a lap clock (AC EVO) the laps are the crossings in the .ldx file, which the caller writes for the
+	// cut log too. The cut starts and ends on a whole second, where a sample of every channel lies.
+	hz, count := 1.0, int(lf.Duration())
+	if hasClock {
+		hz, count = float64(clock.Hz), clock.Count
 	}
-	hz := float64(clock.Hz)
 	tFrom := max(0, int(math.Floor((startS-cutBefore)*hz)))
-	tTo := min(clock.Count, int(math.Ceil((endS+cutAfter)*hz)))
+	tTo := min(count, int(math.Ceil((endS+cutAfter)*hz)))
 	res := CutResult{Offset: float64(tFrom) / hz}
 	full := float64(tTo-tFrom) / hz
+	if !hasClock {
+		full = min(math.Ceil(endS+cutAfter), lf.Duration()) - res.Offset
+	}
 
 	type part struct {
 		c        Channel

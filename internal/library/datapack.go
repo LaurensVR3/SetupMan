@@ -215,7 +215,7 @@ func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
 		chosen := map[string][]store.TeleLapRow{PackTeleBest: best, PackTeleSession: perSession, PackTeleAll: mine, PackTeleChosen: picked}[r.Telemetry]
 		c.counts[s.ID] = [4]int{len(best), len(perSession), len(mine), len(chosen)}
 		for _, row := range chosen {
-			if f := fileOf(row.FileID); f != nil && !f.Missing && !logsWithoutClock(l.game(f.Game)) {
+			if f := fileOf(row.FileID); f != nil && !f.Missing {
 				add(f, row.TeleLap)
 			}
 		}
@@ -228,10 +228,6 @@ func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
 				name = "A lap"
 			}
 			c.warnings = append(c.warnings, name+": its telemetry is no longer there, so it is left out.")
-			continue
-		}
-		if logsWithoutClock(l.game(f.Game)) {
-			c.warnings = append(c.warnings, "Laps of "+game.Short(l.game(f.Game))+" can't be put in a data pack yet.")
 			continue
 		}
 		if f.Ext != "" {
@@ -1017,7 +1013,7 @@ func (l *Library) importPackSession(p *datapack.Pack, packID, by, dir string, s 
 			return len(s.Laps), err
 		}
 	}
-	f, laps, err := telemetry.IndexFile(dir, base, s.Game)
+	f, laps, err := telemetry.IndexFileAs(dir, base, s.Game, telemetry.ParseName, logsWithoutClock(l.game(s.Game)))
 	if err != nil {
 		return len(s.Laps), fmt.Errorf("its telemetry can't be read: %w", err)
 	}

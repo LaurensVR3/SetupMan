@@ -329,7 +329,7 @@ func (l *Library) PackSources() ([]PackSource, error) {
 		if game.ReadOnlyReason(g) != "" || !l.isVisible(g.ID()) {
 			continue
 		}
-		src := PackSource{Game: g.ID(), Short: game.Short(g), Tele: hasTelemetry(g) && !logsWithoutClock(g), Cars: []PackSourceCar{}}
+		src := PackSource{Game: g.ID(), Short: game.Short(g), Tele: hasTelemetry(g), Cars: []PackSourceCar{}}
 		all, err := l.db.SetupsForGame(g.ID())
 		if err != nil {
 			return nil, err
@@ -371,7 +371,7 @@ func (l *Library) PackSources() ([]PackSource, error) {
 	return out, nil
 }
 
-// logsWithoutClock: the game's logs have no lap clock, so single laps can't be cut out of them (AC EVO).
+// logsWithoutClock: the game's logs have no lap clock, so laps are found by the crossings in their .ldx files (AC EVO).
 func logsWithoutClock(g game.Game) bool {
 	_, ok := g.(game.TelemetryNamer)
 	return ok
