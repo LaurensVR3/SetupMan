@@ -27,6 +27,11 @@ type Field struct {
 	// Signed: the game also stores values below zero for this setting (AC camber, e.g. -39), so
 	// SetupMan lets it be changed below zero.
 	Signed bool `json:"signed,omitempty"`
+	// EditStep: the file holds real values that may have decimals (AC EVO, AC Rally); they can be changed
+	// in steps of this size. 0 = changed in whole clicks, if at all.
+	EditStep float64 `json:"editStep,omitempty"`
+	// NoEdit: shown, but SetupMan can't change it (its meaning or form isn't certain).
+	NoEdit bool `json:"noEdit,omitempty"`
 	// How the setup page shows the field, following the game's own setup screens (D-144):
 	// Hidden = the game doesn't show it (listed only with "Also show hidden settings");
 	// Group = a box within the section (e.g. "Pitstop strategy"); Row = the game's own name

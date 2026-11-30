@@ -170,6 +170,10 @@ export const SetupPage = {
     });
 
     // Lap times (spec D-44, D-48), reloaded with the page.
+    async function writeSave() {
+      busy.value = true;
+      try { showToast((await post(`/api/setups/${data.value.setup.id}/write-save`)).message, 6000); } catch (e) { showToast(e.message, 8000); } finally { busy.value = false; }
+    }
     const laps = ref(null);
     async function lapTrack(track) { laps.value = await get(`/api/setups/${data.value.setup.id}/laps?track=${enc(track)}`).catch((e) => { showToast(e.message); return laps.value; }); }
     // a setup driven on another track: make it a setup of that track, with its laps (Q-AC1)
@@ -286,7 +290,7 @@ export const SetupPage = {
     return { lapsOf, G, data, error, form, saved, saveError, relink, relinkVersions, linkText, TABS, tab, setTab, tabCount,
       noteChanged, setSession, saveMeta, openRelink, applyRelink, dateTime, shortDate,
       open, diffs, toggleDiff, cmp, parentCols, compareWithParent, versionText,
-      busy, stage, unstage, inAcc, sheet, viewVersion, saving, saveEdits, diskSeq, diskBehind, laps, lapTrack, copyToTrack, assignSession,
+      busy, stage, unstage, inAcc, sheet, viewVersion, saving, saveEdits, diskSeq, diskBehind, laps, lapTrack, copyToTrack, writeSave, assignSession,
       delDlg, doDelete, undelete,
       panel, menu, openPanel, newName, rename, temp, proposeTemp, saveTemp, addToPack };
   },
@@ -318,7 +322,7 @@ export const SetupPage = {
               <summary class="btn">More <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></summary>
               <div class="menu-list" role="menu">
                 <button v-if="!data.readOnly" type="button" role="menuitem" @click="openPanel('rename')">Rename</button>
-                <button v-if="data.canEdit" type="button" role="menuitem" @click="openPanel('temp')">Adjust for another temperature</button>
+                <button v-if="data.canEdit && ['acc', 'ac'].includes(data.setup.game)" type="button" role="menuitem" @click="openPanel('temp')">Adjust for another temperature</button>
                 <button v-if="!data.readOnly && !data.setup.ext" type="button" role="menuitem" @click="addToPack">Add to data pack…</button>
                 <a role="menuitem" :href="'/api/export?ids=' + data.setup.id" download @click="menu.open = false">{{ data.readOnly ? 'Download settings (.txt)' : 'Download ' + G + ' setup file (' + (data.ext || '.json') + ')' }}</a>
                 <button v-if="!data.readOnly" type="button" role="menuitem" class="menu-danger" @click="menu.open = false; delDlg.showModal()">Delete…</button>
@@ -392,7 +396,11 @@ export const SetupPage = {
               {{ G }} has version {{ diskSeq }}. The newest version ({{ data.versions[0].seq }}) is only in SetupMan.
               <button v-if="data.managed" type="button" class="btn btn-sm" :disabled="busy" @click="stage(0)">Give {{ G }} the newest version</button>
             </p>
-            <SetupSheet v-if="sheet.fields" :fields="sheet.fields" :editable="data.canEdit && sheet.versionId === data.versions[0].id" :saving="saving" @save="saveEdits" />
+            <div v-if="data.writeSave" class="banner banner-info">
+              <h2>{{ G }} still has the earlier values of this setup</h2>
+              <div><button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="writeSave">Write to {{ G }}</button> <span class="muted-small">Close {{ G }} first. A backup is made before the save file is changed.</span></div>
+            </div>
+            <SetupSheet v-if="sheet.fields" :fields="sheet.fields" :editable="data.canEdit && sheet.versionId === data.versions[0].id" :saving="saving" :no-new="!!data.readOnly" @save="saveEdits" />
             <p v-else class="panel-hint">Loading…</p>
           </section>
         </template>

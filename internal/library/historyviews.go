@@ -59,6 +59,7 @@ type SetupPage struct {
 	Ext       string `json:"ext"`       // setup file type, e.g. ".json"
 	ReadOnly  string `json:"readOnly"`  // why SetupMan can only read this game's setups ("" = it may change them)
 	CanEdit   bool   `json:"canEdit"`   // SetupMan can change values of this game's setups (D-85)
+	WriteSave bool   `json:"writeSave"` // the newest version can be written into the game's save file (Q-PA2)
 	CarName   string `json:"carName"`
 	TrackName string `json:"trackName"`
 	TrackID   string `json:"trackId"`
@@ -83,7 +84,13 @@ func (l *Library) SetupDetail(id int64) (SetupPage, error) {
 		p.GameName, p.GameShort, p.Ext = gm.Name(), game.Short(gm), game.Ext(gm)
 		p.ReadOnly = game.ReadOnlyReason(gm)
 		_, editor := gm.(game.Editor)
-		p.CanEdit = editor && p.ReadOnly == ""
+		_, saver := gm.(game.SaveWriter)
+		p.CanEdit = editor && (p.ReadOnly == "" || saver)
+		if saver && d.Setup.RelPath != "" {
+			if v, err := l.db.LatestVersion(id); err == nil && v != nil {
+				p.WriteSave = v.ID != d.Setup.DiskVersionID && d.Setup.DiskVersionID != 0
+			}
+		}
 	}
 	p.CarName, p.TrackName = l.readableNames(g, d.Setup.Car, d.Setup.Track)
 	p.Managed = l.managed(g)

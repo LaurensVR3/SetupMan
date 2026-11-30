@@ -41,6 +41,7 @@ export const SetupSheet = {
     fields: Array,
     editable: Boolean, // true when this is the newest version and the game supports editing
     saving: Boolean,
+    noNew: Boolean, // a new setup can't be made here (AC Rally)
   },
   emits: ["save"],
   setup(props, { emit }) {
@@ -52,7 +53,8 @@ export const SetupSheet = {
 
     watch(() => props.fields, () => { for (const k of Object.keys(edits)) delete edits[k]; editing.value = false; askName.value = false; });
 
-    const canEdit = (f) => editing.value && f.kind === "int" && !f.excluded;
+    const canEdit = (f) => editing.value && !f.excluded && !f.noEdit && (f.kind === "int" || (f.kind === "float" && f.editStep > 0));
+    const real = computed(() => (props.fields || []).some((f) => f.editStep > 0)); // real values, not clicks
     const sections = computed(() => {
       const out = [];
       const byName = new Map();
@@ -82,13 +84,21 @@ export const SetupSheet = {
     const changed = (f) => f.path in edits && String(edits[f.path]) !== String(f.value);
     function setValue(f, v) {
       // Most settings start at 0; some games also store values below zero (f.signed, e.g. AC camber).
+      if (f.editStep > 0) { // real values: decimals as fine as the step
+        const x = Number(String(v).replace(",", "."));
+        if (!isFinite(x) || (!f.signed && x < 0)) return;
+        const t = String(Number(x.toFixed(5)));
+        if (Number(t) === Number(f.value)) delete edits[f.path];
+        else edits[f.path] = t;
+        return;
+      }
       const r = Math.round(Number(v));
       const n = f.signed ? r : Math.max(0, r);
       if (!isFinite(n)) return;
       if (String(n) === String(f.value)) delete edits[f.path];
       else edits[f.path] = String(n);
     }
-    const step = (f, d) => setValue(f, Number(current(f)) + d);
+    const step = (f, d) => setValue(f, Number(current(f)) + d * (f.editStep || 1));
     const changeCount = computed(() => Object.keys(edits).length);
     function discard() {
       for (const k of Object.keys(edits)) delete edits[k];
@@ -99,13 +109,13 @@ export const SetupSheet = {
       if (asNew && !askName.value) { askName.value = true; return; }
       emit("save", { edits: { ...edits }, newName: asNew ? newName.value.trim() : "" });
     }
-    return { showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
+    return { real, showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
   },
   template: `
     <div class="sheet">
       <div class="compare-tools">
         <button v-if="editable && !editing" type="button" class="btn btn-primary" @click="editing = true">Change values</button>
-        <span v-if="editing" class="sheet-editing">Use − and + or type a number. Numbers are the values stored in the setup file: clicks for most settings, not degrees.</span>
+        <span v-if="editing" class="sheet-editing">Use − and + or type a number. {{ real ? 'Numbers are the values the game shows. SetupMan does not know the limits of each car: stay within what the game allows.' : 'Numbers are the values stored in the setup file: clicks for most settings, not degrees.' }}</span>
         <label class="switch" title="Settings the game doesn't show on its setup screens, such as the car name and values it works out itself"><input type="checkbox" v-model="showAll"><span></span>Also show hidden settings</label>
         <span v-if="!editing" class="compare-count">Values are shown as in the game where SetupMan knows the car; other numbers are the game's own steps (clicks). Settings in grey are ignored when comparing setups.</span>
       </div>
@@ -130,7 +140,7 @@ export const SetupSheet = {
                   <template v-if="canEdit(f)">
                     <span class="stepper">
                       <button type="button" :aria-label="'Lower ' + f.label" @click="step(f, -1)" :disabled="!f.signed && Number(current(f)) <= 0">−</button>
-                      <input :value="current(f)" @change="setValue(f, $event.target.value)" inputmode="numeric" :aria-label="f.label">
+                      <input :value="current(f)" @change="setValue(f, $event.target.value)" inputmode="decimal" :aria-label="f.label">
                       <button type="button" :aria-label="'Raise ' + f.label" @click="step(f, 1)" :disabled="!!(f.choices && f.choices.length) && Number(current(f)) >= f.choices.length - 1">+</button>
                     </span>
                     <span v-if="hasReal(f) || (f.choices && f.choices.length)" class="was">{{ shown({ ...f, value: current(f) }) }}</span>
@@ -153,7 +163,7 @@ export const SetupSheet = {
         </template>
         <template v-else>
           <button type="button" class="btn" @click="discard">Discard</button>
-          <button type="button" class="btn" :disabled="saving" @click="save(true)">Save as new setup…</button>
+          <button v-if="!noNew" type="button" class="btn" :disabled="saving" @click="save(true)">Save as new setup…</button>
           <button type="button" class="btn btn-primary" :disabled="!changeCount || saving" @click="save(false)">Save as new version</button>
         </template>
       </div>

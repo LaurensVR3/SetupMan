@@ -28,6 +28,7 @@ const (
 	ReasonBeforeManaging = "Before SetupMan started managing this folder"
 	ReasonManual         = "Created by you"
 	ReasonFullBackup     = "Part of a full SetupMan backup"
+	ReasonWriteSave      = "Before changing a setup in the save file"
 	ReasonTelemetryLaps  = "Before setting telemetry laps to 99"
 	ReasonDataPack       = "Before putting setups from a data pack in the folder"
 	reasonBeforeRestore  = "Automatic, before restoring the backup of %s"

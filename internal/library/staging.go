@@ -829,6 +829,82 @@ func renameOnDisk(from, to string, caseOnly bool) error {
 	return nil
 }
 
+// ---------- setups in one save file (Q-PA2) ----------
+
+// WriteSave puts the newest version of a setup into the game's save file (AC Rally). Only on the user's
+// button, only while the game is closed, and after a backup of the folder: no backup, no change. The
+// setup in the file must still be the one SetupMan knows.
+func (l *Library) WriteSave(setupID int64) (EditResult, error) {
+	if l.db == nil {
+		return EditResult{}, ErrNoHistory
+	}
+	s, err := l.db.Setup(setupID)
+	if err != nil || s == nil {
+		return EditResult{}, history.ErrNotFound
+	}
+	g := l.game(s.Game)
+	w, ok := g.(game.SaveWriter)
+	if !ok || s.RelPath == "" || s.DiskVersionID == 0 {
+		return EditResult{}, errors.New("this setup is not in a save file SetupMan can change")
+	}
+	closed := func() bool {
+		if l.NoLive {
+			return true // a test run uses its own folders (D-207)
+		}
+		lr, ok := g.(game.LiveReader)
+		return ok && lr.Live() == game.LiveUnknown
+	}
+	if !closed() {
+		return EditResult{}, errors.New("close " + game.Short(g) + " first: it keeps its setups in memory and would overwrite the change")
+	}
+	old, err := l.db.Version(s.DiskVersionID)
+	if err != nil || old == nil {
+		return EditResult{}, errors.New("the version in the game is no longer stored")
+	}
+	v, err := l.db.LatestVersion(s.ID)
+	if err != nil || v == nil {
+		return EditResult{}, errors.New("this setup has no stored version")
+	}
+	if bytes.Equal(v.Content, old.Content) {
+		return EditResult{}, errors.New("the game already has these values")
+	}
+	root := l.folderOf(s.Game)
+	if root == "" {
+		return EditResult{}, errors.New("this game has no setups folder")
+	}
+	if _, err := l.createBackup(s.Game, folderbackup.ReasonWriteSave); err != nil {
+		return EditResult{}, fmt.Errorf("no backup could be made, so nothing was changed: %w", err)
+	}
+	defer l.Rescan(s.Game) // after folderMu is released
+	l.folderMu.Lock()
+	defer l.folderMu.Unlock()
+	target := filepath.Join(root, w.SaveFileName())
+	if !isInside(root, target) {
+		return EditResult{}, errors.New("SetupMan only changes files inside the setups folder.")
+	}
+	save, err := lastopened.ReadFile(target)
+	if err != nil {
+		return EditResult{}, err
+	}
+	out, err := w.ReplaceInSave(save, old.Content, v.Content)
+	if err != nil {
+		return EditResult{}, err
+	}
+	if !closed() {
+		return EditResult{}, errors.New(game.Short(g) + " was started; nothing was changed")
+	}
+	if err := writeFileAtomic(target, out); err != nil {
+		return EditResult{}, err
+	}
+	l.noteOwnTouch(target)
+	s.DiskVersionID = v.ID
+	if err := l.db.UpdateSetup(s); err != nil {
+		return EditResult{}, err
+	}
+	log.Printf("%s: %q written to the save file (version %d), after a backup", s.Game, s.Name, v.Seq)
+	return EditResult{SetupID: s.ID, VersionID: v.ID, InGameFolder: true, Message: s.Name + " written to " + game.Short(g) + ". A backup was made first."}, nil
+}
+
 // ---------- telemetry laps (D-176) ----------
 
 // telemetryLapsField is the setup value that sets how many laps the game keeps in its telemetry

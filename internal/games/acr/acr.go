@@ -40,7 +40,7 @@ func (g *Game) SetupExt() string { return ".acrsetup" }
 
 // ReadOnlyReason: see the package comment.
 func (g *Game) ReadOnlyReason() string {
-	return "AC Rally keeps all setups in one save file, so SetupMan only reads them. Change, rename or remove AC Rally setups in the game."
+	return "AC Rally keeps all setups in one save file. SetupMan can change the values of a setup in it, after a backup; rename, add or remove AC Rally setups in the game."
 }
 
 // Live reports whether AC Rally runs (driving isn't detected yet).
@@ -242,7 +242,14 @@ func makeField(key, val string) setup.Field {
 			f.Unit, f.Step = "°", 1
 		case "SpringStiffness", "ARBStiffness":
 			f.Unit, f.Step = "N/m", 1
+		case "AdjusterRing":
+			f.Unit, f.Step = "m", 1
+		case "LSDPreload":
+			f.Unit, f.Step = "Nm", 1
 		}
+		f.EditStep = editStep(key)
+		f.NoEdit = f.EditStep == 0
+		f.Signed = item == "Camber" || item == "Toe"
 		return f
 	}
 	// "(Discs:Brembo_09.B499.50_355x32_…)" → "Brembo 09.B499.50 355x32 …"

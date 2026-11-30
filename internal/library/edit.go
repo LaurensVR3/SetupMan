@@ -46,7 +46,11 @@ func (l *Library) EditSetup(setupID int64, edits map[string]string, newName stri
 	if len(edits) == 0 && newName == "" {
 		return EditResult{}, errors.New("nothing was changed")
 	}
+	_, saver := g.(game.SaveWriter)
 	newName = strings.TrimSpace(newName)
+	if newName != "" && saver {
+		return EditResult{}, errors.New("a new " + game.Short(g) + " setup can only be made in the game; copy it there, then change it here")
+	}
 	if newName != "" && !validName(newName) {
 		return EditResult{}, errBadName
 	}
@@ -117,7 +121,9 @@ func (l *Library) EditSetup(setupID int64, edits map[string]string, newName stri
 	} else {
 		res.InGameFolder = false
 		res.Message = "Saved in SetupMan."
-		if !l.managed(s.Game) {
+		if saver {
+			res.Message += " Select Write to " + game.Short(g) + " to put it in the game."
+		} else if !l.managed(s.Game) {
 			res.Message += " To use it in " + game.Short(g) + ", enable folder management (Settings → Games)."
 		}
 	}

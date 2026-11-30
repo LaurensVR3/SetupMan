@@ -8,7 +8,7 @@ The owner is not a programmer: explain changes in plain language and keep code s
 ## Rules
 - **Never write, move or delete anything in a user's setup folder** unless a spec decision allows it and the
   user confirmed the action (D-07). The only code that writes there is `internal/library/staging.go`
-  (opt-in per game, D-73; also telemetry laps 99 on the user's button press, D-176), `internal/library/rename.go` (auto-rename merge of a new save into the renamed
+  (opt-in per game, D-73; also telemetry laps 99 on the user's button press, D-176, and AC Rally's save file on the user's button press, D-214), `internal/library/rename.go` (auto-rename merge of a new save into the renamed
   setup, only with folder management and auto-rename on, D-138) and `internal/folderbackup` restore. Keep it
   that way. The game's telemetry folder (ACC MoTeC) is never written (D-160).
 - **Pure Go only** (no cgo – there is no C compiler on the dev machine). Standard library + `golang.org/x/sys`.
@@ -47,8 +47,8 @@ The owner is not a programmer: explain changes in plain language and keep code s
 - `internal/game` – the `Game` interface every sim title implements, shared types
 - `internal/games/gamekit` – shared by the newer games: folders (Documents, Saved Games, Local AppData, Steam), program check,
   `<car>/<track>/<file>` scanner, `ProcessLive`
-- `internal/games/ac` (INI), `internal/games/ace` (protobuf, setting names in `labels.go`), `internal/games/acr`
-  (one save file, read-only via `game.ReadOnly`)
+- `internal/games/ac` (INI), `internal/games/ace` (protobuf, setting names in `labels.go`, `edit.go`, MoTeC files in `telemetry.go`, D-213),
+  `internal/games/acr` (one save file; read-only via `game.ReadOnly` except `game.SaveWriter`, D-214)
 - `internal/games/acc` – ACC: parse/flatten setups, scoring exclusions (`labels.go`), car/track names
   (`names.go`), folder layout scan, install detection, shared-memory driving detection, `broadcast.go` = ACC's broadcasting connection (race leader, timed race end, D-198; only during a timed race)
 - `internal/setup` – game-neutral `Field` / `Setup` (with `Raw` file bytes for the library)

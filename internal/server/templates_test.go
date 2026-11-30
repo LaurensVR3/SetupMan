@@ -228,6 +228,82 @@ func TestTemplatesCallOnlyWhatPagesProvide(t *testing.T) {
 	}
 }
 
+// unbalanced says what is wrong with an expression's quotes and brackets ("" = nothing).
+func unbalanced(e string) string {
+	var stack []byte
+	for i := 0; i < len(e); i++ {
+		switch c := e[i]; c {
+		case '\'', '"', '`':
+			for i++; i < len(e) && e[i] != c; i++ {
+				if e[i] == '\\' {
+					i++
+				}
+			}
+			if i >= len(e) {
+				return "a text in quotes doesn't end"
+			}
+		case '(', '[', '{':
+			stack = append(stack, c)
+		case ')', ']', '}':
+			want := map[byte]byte{')': '(', ']': '[', '}': '{'}[c]
+			if len(stack) == 0 || stack[len(stack)-1] != want {
+				return "brackets don't match"
+			}
+			stack = stack[:len(stack)-1]
+		}
+	}
+	if len(stack) > 0 {
+		return "brackets don't match"
+	}
+	return ""
+}
+
+// templateText is a template as the browser gets it: in the source it is a JavaScript text, in which a
+// backslash only protects the character after it (so a protected quote is a plain quote to Vue).
+func templateText(src string) string {
+	return regexp.MustCompile("(?s)\\\\(.)").ReplaceAllString(src, "$1")
+}
+
+// badExpressions lists the expressions of a template that Vue can't read.
+func badExpressions(tpl string) []string {
+	var out []string
+	for _, re := range []*regexp.Regexp{reMustache, reDirective} {
+		for _, m := range re.FindAllStringSubmatch(tpl, -1) {
+			if why := unbalanced(m[1]); why != "" {
+				out = append(out, why+": "+m[1])
+			}
+		}
+	}
+	return out
+}
+
+// Every expression in a template must be one Vue can read; with one that isn't, the whole component
+// stays empty (2026-11-30: an apostrophe in a text left every setup page without its values).
+func TestTemplateExpressionsAreWellFormed(t *testing.T) {
+	n := 0
+	for _, dir := range []string{"web", "web/pages", "web/components"} {
+		files, _ := filepath.Glob(filepath.Join(dir, "*.js"))
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range templateRanges(string(b)) {
+				n++
+				for _, bad := range badExpressions(templateText(string(b)[r[0]:r[1]])) {
+					t.Errorf("%s (template at line %d): %s", filepath.ToSlash(f), strings.Count(string(b)[:r[0]], "\n")+1, bad)
+				}
+			}
+		}
+	}
+	if n < 20 {
+		t.Errorf("only %d templates could be checked", n)
+	}
+	if len(badExpressions(templateText("<b>{{ real ? 'each car\\'s limits' : '' }}</b>"))) != 1 || len(badExpressions(`<b :title="f(a[0">{{ ok('x') }}</b>`)) != 1 {
+		t.Error("the checker misses a broken expression")
+	}
+}
+
 // The checker itself: it must catch the D-174 mistake.
 func TestTemplateCheckerCatchesMissingFunction(t *testing.T) {
 	script := `export const P = { setup() { const a = 1; return { a, lapTime, sum: computed(() => 2) }; },`

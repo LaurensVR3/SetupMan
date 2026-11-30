@@ -11,6 +11,7 @@ import (
 )
 
 func (s *Server) registerStaging() {
+	s.mux.HandleFunc("POST /api/setups/{id}/write-save", s.handleWriteSave)
 	s.mux.HandleFunc("POST /api/games/{game}/manage", s.handleManage)
 	s.mux.HandleFunc("GET /api/games/{game}/backups", s.handleBackups)
 	s.mux.HandleFunc("POST /api/games/{game}/backups", s.handleCreateBackup)
@@ -33,6 +34,21 @@ func (s *Server) registerStaging() {
 	s.mux.HandleFunc("GET /api/bin", s.handleBin)
 	s.mux.HandleFunc("GET /api/games/{game}/duplicates", s.handleDuplicates)
 	s.mux.HandleFunc("POST /api/setups/{id}/temperature", s.handleTemperature)
+}
+
+// handleWriteSave puts a setup's newest version into the game's save file (AC Rally, Q-PA2).
+func (s *Server) handleWriteSave(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, msgNoSetup)
+		return
+	}
+	res, err := s.lib.WriteSave(id)
+	if err != nil {
+		historyError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // handleTeleLapsPreview lists the setups in the folder whose telemetry laps aren't 99 (D-176).
