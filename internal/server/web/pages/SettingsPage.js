@@ -594,7 +594,7 @@ export const SettingsPage = {
               <div v-if="g.managed" class="setting manage-row">
                 <div class="setting-text">
                   <h3>Apply the naming standard to new saves</h3>
-                  <p>When you save a setup in the game, SetupMan renames the file to initials, session, temperature, game version and your codes (e.g. “ABC R 2327 1.10.4 TC25”), and notes the original name. Initials are yours (Settings → General). Session and temperature come from the session you saved in; outside a session, from the setup it was made from.</p>
+                  <p>When you save a setup in the game, SetupMan renames the file to initials, session, temperature, game version and your codes (e.g. “ABC R 2327 1.10.4 TC25”), and notes the original name.</p><details class="how"><summary>How this works</summary><p>Initials are yours (Settings → General). Session and temperature come from the session you saved in; outside a session, from the setup it was made from.</p></details>
                 </div>
                 <label class="switch switch-lg"><input type="checkbox" :checked="g.autoRename" @change="setAutoRename(g.id, $event.target.checked)"><span></span><span class="sr">Apply the naming standard to new saves</span></label>
               </div>
@@ -602,8 +602,8 @@ export const SettingsPage = {
             <div v-if="g.laps" class="setting setting-stack">
               <div class="setting-text">
                 <h3>Setup recognition</h3>
-                <p v-if="g.byFile">While you drive, SetupMan recognises the setup from the file {{ g.short }} opened last, so laps are stored with the right setup. When {{ g.short }} opened several at once, or none since it started, the start fuel decides. When setups fit equally well, Manual setup select offers them with one click.</p>
-                <p v-else>{{ g.short }} does not say which setup is loaded. In the pit box before your first lap, and again when you leave the pits, SetupMan compares the fuel, the pit menu's tyre pressures (from the setup's pit-stop strategy), TC, ABS, engine map and the cold tyre pressures with your setups. When setups fit equally well, Manual setup select under the top bar offers them with one click.</p>
+                <div v-if="g.byFile"><p>While you drive, SetupMan recognises the setup from the file {{ g.short }} opened last, so laps are stored with the right setup.</p><details class="how"><summary>How this works</summary><p>When {{ g.short }} opened several at once, or none since it started, the start fuel decides. When setups fit equally well, Manual setup select offers them with one click.</p></details></div>
+                <div v-else><p>{{ g.short }} does not say which setup is loaded.</p><details class="how"><summary>How this works</summary><p>In the pit box before your first lap, and again when you leave the pits, SetupMan compares the fuel, the pit menu's tyre pressures (from the setup's pit-stop strategy), TC, ABS, engine map and the cold tyre pressures with your setups. When setups fit equally well, Manual setup select under the top bar offers them with one click.</p></details></div>
                 <p v-if="g.byFile && app.lastOpened && app.lastOpened.enabled" class="check check-ok">Windows records when files are opened on this PC.</p>
               </div>
               <LastOpenedNotice v-if="g.byFile" :games="g.short" />
@@ -669,7 +669,7 @@ export const SettingsPage = {
             <div v-if="g.recorded" class="setting manage-row">
               <div class="setting-text">
                 <h3>Record telemetry</h3>
-                <p>{{ g.short }} writes no telemetry of its own, so SetupMan records it while you drive: speed, pedals, steering, gear, engine speed, G-forces, suspension travel, tyre pressures and temperatures, brake temperatures (50 readings per second), plus car position, fuel, ride height, wheel slip and tyre wear. Each session is saved as a MoTeC file after every lap and when it ends, about 20 MB per hour of driving, in SetupMan's own folder: <code>{{ g.detectedTelemetry }}</code>. These files are not included in full backups.</p>
+                <p>{{ g.short }} writes no telemetry of its own, so SetupMan records it while you drive: speed, pedals, steering, gear, engine speed, G-forces, suspension travel, tyre pressures and temperatures, brake temperatures (50 readings per second), plus car position, fuel, ride height, wheel slip and tyre wear. Each session is saved as a MoTeC file while you drive (more often at the start), in the pits and when it ends, about 20 MB per hour of driving, in SetupMan's own folder: <code>{{ g.detectedTelemetry }}</code>. These files are not included in full backups.</p>
               </div>
               <label class="switch switch-lg"><input type="checkbox" :checked="!s.games[g.id]?.extraLogOff" @change="setExtraLog(g.id, $event.target.checked)"><span></span><span class="sr">Record telemetry for {{ g.short }}</span></label>
             </div>
@@ -931,7 +931,7 @@ export const SettingsPage = {
           <div class="setting setting-stack">
             <div class="setting-text">
               <h3>Temperatures in setup names</h3>
-              <p>There is no standard: most names give the air and the track temperature as ACC shows them (3040), some only the air temperature (23C), a few a range. Set how each author writes them. Authors are recognised by the initials at the front of the name, or by a word anywhere in it that you add below (for authors who put their name elsewhere, e.g. “R 2327 CDA M LFM”). Changes apply to all setups straight away, except details you edited by hand on a setup's Notes &amp; details tab.</p>
+              <p>There is no standard: most names give the air and the track temperature as ACC shows them (3040), some only the air temperature (23C), a few a range. Set how each author writes them.</p><details class="how"><summary>How this works</summary><p>Authors are recognised by the initials at the front of the name, or by a word anywhere in it that you add below (for authors who put their name elsewhere, e.g. “R 2327 CDA M LFM”). Changes apply to all setups straight away, except details you edited by hand on a setup's Notes &amp; details tab.</p></details>
             </div>
             <div class="temp-rule temp-rule-default">
               <h4>Everyone else, and names without initials</h4>

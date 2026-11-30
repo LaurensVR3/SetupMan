@@ -202,9 +202,9 @@ export const PackPage = {
 
               <section class="panel" aria-labelledby="pk-setups">
                 <h2 id="pk-setups" class="panel-title">Setups</h2>
-                <div class="pk-filter">
-                  <label>Car<select v-model="pick.car"><option value="">Choose a car…</option><option v-for="c in cars" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
-                  <label v-if="car">Find<input v-model="pick.q" type="search" placeholder="Setup or track"></label>
+                <div class="tt-filters">
+                  <label class="tt-filter"><span>Car</span><select v-model="pick.car"><option value="">Choose a car…</option><option v-for="c in cars" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
+                  <label v-if="car" class="tt-filter"><span>Find</span><input v-model="pick.q" type="search" placeholder="Setup or track"></label>
                 </div>
                 <template v-if="car">
                   <label class="pk-check"><input type="checkbox" :checked="hasRule(allOfCar)" @change="toggleRule(allOfCar)"> All my setups for {{ car.name }}, including new ones at every export</label>
@@ -219,7 +219,7 @@ export const PackPage = {
 
               <section v-if="src && src.telemetry" class="panel" aria-labelledby="pk-laps">
                 <h2 id="pk-laps" class="panel-title">Single laps</h2>
-                <div class="pk-filter"><label>Track<select v-model="pick.track"><option value="">Choose a track…</option><option v-for="t in lapTracks" :key="t.id" :value="t.id">{{ t.name }}</option></select></label></div>
+                <div class="tt-filters"><label class="tt-filter"><span>Track</span><select v-model="pick.track"><option value="">Choose a track…</option><option v-for="t in lapTracks" :key="t.id" :value="t.id">{{ t.name }}</option></select></label></div>
                 <p v-if="pick.track && !pick.laps" class="panel-hint">Reading the laps…</p>
                 <p v-else-if="pick.laps && !pick.laps.length" class="panel-hint">No laps with telemetry on this track.</p>
                 <div v-else-if="pick.laps" class="pk-laps">
