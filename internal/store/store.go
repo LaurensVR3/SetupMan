@@ -978,6 +978,50 @@ func (q Q) LapsForSetup(setupID int64) ([]Lap, error) {
 	return q.laps(`WHERE l.setup_id = ? AND s.ext = ''`, setupID) // the user's own laps (D-201)
 }
 
+// LapsForSetupOn returns the laps driven with a setup on one track, oldest first (Q-AC1).
+func (q Q) LapsForSetupOn(setupID int64, track string) ([]Lap, error) {
+	return q.laps(`WHERE l.setup_id = ? AND LOWER(s.track) = LOWER(?) AND s.ext = ''`, setupID, track)
+}
+
+// SetupTrack is a track a setup was driven on.
+type SetupTrack struct {
+	Track string
+	Laps  int
+}
+
+// TracksOfSetup returns the tracks a setup was driven on, the last driven first.
+func (q Q) TracksOfSetup(setupID int64) ([]SetupTrack, error) {
+	rows, err := q.ex.Query(`SELECT LOWER(s.track), COUNT(*) FROM laps l JOIN sessions s ON s.id = l.session_id
+		WHERE l.setup_id = ? AND s.ext = '' GROUP BY LOWER(s.track) ORDER BY MAX(l.at) DESC`, setupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SetupTrack
+	for rows.Next() {
+		var t SetupTrack
+		if err := rows.Scan(&t.Track, &t.Laps); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// MoveLapsOnTrack gives the laps driven on one track with one version of a setup to another setup's
+// version, with the sessions set to that version.
+func (q Q) MoveLapsOnTrack(setupID, versionID int64, track string, toSetup, toVersion int64) error {
+	for _, sql := range []string{
+		`UPDATE laps SET setup_id = ?, version_id = ? WHERE setup_id = ? AND version_id = ? AND session_id IN (SELECT id FROM sessions WHERE LOWER(track) = LOWER(?) AND ext = '')`,
+		`UPDATE sessions SET setup_id = ?, version_id = ? WHERE setup_id = ? AND version_id = ? AND LOWER(track) = LOWER(?) AND ext = ''`,
+	} {
+		if _, err := q.ex.Exec(sql, toSetup, toVersion, setupID, versionID, track); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // LapsForTrack returns every lap on a car and track (for the fuel calculator).
 func (q Q) LapsForTrack(game, car, track string) ([]Lap, error) {
 	return q.laps(`WHERE s.game = ? AND s.car = ? AND s.track = ? AND s.ext = ''`, game, car, track)

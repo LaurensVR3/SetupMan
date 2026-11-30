@@ -171,6 +171,15 @@ export const SetupPage = {
 
     // Lap times (spec D-44, D-48), reloaded with the page.
     const laps = ref(null);
+    async function lapTrack(track) { laps.value = await get(`/api/setups/${data.value.setup.id}/laps?track=${enc(track)}`).catch((e) => { showToast(e.message); return laps.value; }); }
+    // a setup driven on another track: make it a setup of that track, with its laps (Q-AC1)
+    async function copyToTrack(track) {
+      try {
+        const r = await post(`/api/setups/${data.value.setup.id}/copy-to-track`, { track });
+        stagingDone(r, r.message);
+        laps.value = await get(`/api/setups/${data.value.setup.id}/laps`).catch(() => laps.value);
+      } catch (e) { showToast(e.message, 6000); }
+    }
     watch(data, async (d) => {
       if (d) laps.value = await get(`/api/setups/${d.setup.id}/laps`).catch(() => null);
     });
@@ -277,7 +286,7 @@ export const SetupPage = {
     return { lapsOf, G, data, error, form, saved, saveError, relink, relinkVersions, linkText, TABS, tab, setTab, tabCount,
       noteChanged, setSession, saveMeta, openRelink, applyRelink, dateTime, shortDate,
       open, diffs, toggleDiff, cmp, parentCols, compareWithParent, versionText,
-      busy, stage, unstage, inAcc, sheet, viewVersion, saving, saveEdits, diskSeq, diskBehind, laps, assignSession,
+      busy, stage, unstage, inAcc, sheet, viewVersion, saving, saveEdits, diskSeq, diskBehind, laps, lapTrack, copyToTrack, assignSession,
       delDlg, doDelete, undelete,
       panel, menu, openPanel, newName, rename, temp, proposeTemp, saveTemp, addToPack };
   },
@@ -472,7 +481,7 @@ export const SetupPage = {
 
         <!-- Lap times -->
         <section v-else-if="tab === 'laps'" class="panel">
-          <LapTimes :laps="laps" :meta="data.setup.meta" :setup-id="data.setup.id" :options="data.relinkOptions" @assign="assignSession" />
+          <LapTimes :laps="laps" :meta="data.setup.meta" :setup-id="data.setup.id" :options="data.relinkOptions" @assign="assignSession" @track="lapTrack" @copy="copyToTrack" />
           <TeleLinks :url="'/api/setups/' + data.setup.id + '/telemetry'" title="Telemetry with this setup" />
         </section>
 

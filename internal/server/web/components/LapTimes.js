@@ -50,10 +50,19 @@ const TempGraph = {
 export const LapTimes = {
   components: { TempGraph },
   props: { laps: Object, meta: Object, setupId: Number, options: Array },
-  emits: ["assign"],
+  emits: ["assign", "track", "copy"],
   setup: () => ({ lapTime, dateTime, kindLabel }),
   template: `
     <div>
+      <div v-if="laps && (laps.tracks.length > 1 || (laps.tracks.length && laps.canCopy))" class="lap-tracks">
+        <label>Track
+          <select id="lap-track" :value="laps.track" @change="$emit('track', $event.target.value)">
+            <option v-for="t in laps.tracks" :key="t.id" :value="t.id">{{ t.name }} ({{ t.laps }} laps)</option>
+          </select>
+        </label>
+        <button v-if="laps.canCopy && laps.overall.laps" type="button" class="btn btn-sm" @click="$emit('copy', laps.track)">Copy setup to this track</button>
+        <span v-if="laps.canCopy" class="muted-small">Driven on another track than the setup was made for.</span>
+      </div>
       <template v-if="laps && laps.overall.laps">
         <div class="stats lap-stats">
           <div class="stat"><span class="stat-value">{{ lapTime(laps.overall.bestMs) }}</span><span class="stat-label">best lap</span></div>

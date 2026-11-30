@@ -39,16 +39,17 @@ export const SetupSelect = {
         busy.value = false;
       }
     }
-    return { busy, unknown, buttons, rest, pick };
+    const label = (c) => (c.track ? `${c.name} (${c.track})` : c.name); // a setup made for another track (Q-AC1)
+    return { busy, unknown, buttons, rest, pick, label };
   },
   template: `
     <div v-if="rec.active && rec.sessionId && (rec.choices || []).length" class="setup-select" :class="{ 'setup-select-unknown': unknown, 'setup-select-compact': compact }" role="group" aria-label="Manual setup select">
       <span class="ss-label">{{ unknown ? 'Manual setup select' : 'Driving' }}</span>
       <b v-if="!unknown" class="ss-current">{{ rec.setupName }}</b>
-      <button v-for="b in buttons" :key="b.id" type="button" class="btn btn-sm ss-btn" :disabled="busy" @click="pick(b.id)">{{ b.name }}</button>
+      <button v-for="b in buttons" :key="b.id" type="button" class="btn btn-sm ss-btn" :disabled="busy" @click="pick(b.id)">{{ label(b) }}</button>
       <select v-if="rest.length" class="ss-list" :disabled="busy" :aria-label="unknown ? 'Other setup' : 'Change setup'" @change="pick($event.target.value); $event.target.value = ''">
         <option value="">{{ unknown ? (buttons.length ? 'Other setup…' : 'Select the setup…') : 'Change setup…' }}</option>
-        <option v-for="c in rest" :key="c.id" :value="c.id">{{ c.name }}</option>
+        <option v-for="c in rest" :key="c.id" :value="c.id">{{ label(c) }}</option>
       </select>
     </div>`,
 };

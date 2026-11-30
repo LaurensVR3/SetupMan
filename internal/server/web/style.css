@@ -1139,6 +1139,8 @@ th.tt-num { text-align: right; }
 .ta-legend i { width: 18px; height: 5px; border-radius: 3px; display: inline-block; }
 .lg-gain { background: var(--t-gain); }
 .lg-loss { background: var(--t-loss); margin-left: 10px; }
+.lap-tracks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.lap-tracks select { margin-left: 6px; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--ink); }
 .ta-preset-edit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ta-preset-edit input { width: 160px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--ink); }
 .ta-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 6px; }

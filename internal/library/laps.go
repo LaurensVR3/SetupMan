@@ -1,6 +1,12 @@
 package library
 
 import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"setupman/internal/history"
+	"setupman/internal/naming"
 	"setupman/internal/store"
 )
 
@@ -39,6 +45,18 @@ type SetupLaps struct {
 	Versions []VersionLaps   `json:"versions"` // newest version first
 	Sessions []store.Session `json:"sessions"`
 	Points   []LapPoint      `json:"points"`
+	// Everything above is of one track: lap times, averages and fuel never mix tracks (Q-AC1).
+	Track  string         `json:"track"`
+	Tracks []SetupTrackVw `json:"tracks"` // every track driven with this setup
+	// CanCopy: the track isn't the setup's own, so a copy for it can be made
+	CanCopy bool `json:"canCopy"`
+}
+
+// SetupTrackVw is a track a setup was driven on.
+type SetupTrackVw struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Laps int    `json:"laps"`
 }
 
 func statsOf(laps []store.Lap) LapStats {
@@ -76,13 +94,44 @@ func statsOf(laps []store.Lap) LapStats {
 	return s
 }
 
-// SetupLapTimes returns the recorded laps of a setup, per version.
+// SetupLapTimes returns the recorded laps of a setup on its own track, per version; when it was
+// never driven there (AC's setups for any track), on the track it was last driven on.
 func (l *Library) SetupLapTimes(setupID int64) (SetupLaps, error) {
-	out := SetupLaps{Versions: []VersionLaps{}, Sessions: []store.Session{}, Points: []LapPoint{}}
+	return l.SetupLapTimesOn(setupID, "")
+}
+
+// SetupLapTimesOn is SetupLapTimes for one track ("" = the setup's own).
+func (l *Library) SetupLapTimesOn(setupID int64, track string) (SetupLaps, error) {
+	out := SetupLaps{Versions: []VersionLaps{}, Sessions: []store.Session{}, Points: []LapPoint{}, Tracks: []SetupTrackVw{}}
 	if l.db == nil {
 		return out, nil
 	}
-	laps, err := l.db.LapsForSetup(setupID)
+	s, err := l.db.Setup(setupID)
+	if err != nil {
+		return out, err
+	}
+	if s == nil {
+		return out, history.ErrNotFound
+	}
+	driven, err := l.db.TracksOfSetup(setupID)
+	if err != nil {
+		return out, err
+	}
+	own := false
+	for _, t := range driven {
+		_, name := l.readableNames(s.Game, s.Car, t.Track)
+		out.Tracks = append(out.Tracks, SetupTrackVw{ID: t.Track, Name: name, Laps: t.Laps})
+		own = own || strings.EqualFold(t.Track, s.Track)
+	}
+	if track == "" {
+		track = s.Track
+		if !own && len(driven) > 0 {
+			track = driven[0].Track
+		}
+	}
+	out.Track = strings.ToLower(track)
+	out.CanCopy = !strings.EqualFold(track, s.Track) && s.Ext == ""
+	laps, err := l.db.LapsForSetupOn(setupID, track)
 	if err != nil {
 		return out, err
 	}
@@ -107,8 +156,97 @@ func (l *Library) SetupLapTimes(setupID int64) (SetupLaps, error) {
 			out.Versions = append(out.Versions, VersionLaps{VersionID: versions[i].ID, Seq: versions[i].Seq, LapStats: statsOf(vl)})
 		}
 	}
-	out.Sessions, err = l.db.SessionsForSetup(setupID)
+	sessions, err := l.db.SessionsForSetup(setupID)
+	for _, x := range sessions {
+		if strings.EqualFold(x.Track, track) {
+			out.Sessions = append(out.Sessions, x)
+		}
+	}
 	return out, err
+}
+
+// CopySetupToTrack makes a setup for another track from the version of a setup last driven there,
+// and gives it the laps driven there with that version (Q-AC1). Only on the user's button; the new
+// setup is put in the game folder when SetupMan manages it (D-73), else it is in the library.
+func (l *Library) CopySetupToTrack(setupID int64, track string) (EditResult, error) {
+	if l.db == nil {
+		return EditResult{}, ErrNoHistory
+	}
+	s, err := l.db.Setup(setupID)
+	if err != nil || s == nil {
+		return EditResult{}, history.ErrNotFound
+	}
+	if s.Ext != "" || strings.EqualFold(s.Track, track) {
+		return EditResult{}, errors.New("this setup can't be copied to that track")
+	}
+	laps, err := l.db.LapsForSetupOn(setupID, track)
+	if err != nil {
+		return EditResult{}, err
+	}
+	if len(laps) == 0 {
+		return EditResult{}, errors.New("this setup was not driven on that track")
+	}
+	old, err := l.db.Version(laps[len(laps)-1].VersionID)
+	if err != nil || old == nil || old.SetupID != s.ID {
+		return EditResult{}, errors.New("the version driven there is no longer stored")
+	}
+	name := s.Name
+	others, err := l.db.SetupsForTrack(s.Game, s.Car, track)
+	if err != nil {
+		return EditResult{}, err
+	}
+	taken := func(n string) bool {
+		for _, o := range others {
+			if strings.EqualFold(o.Name, n) {
+				return true
+			}
+		}
+		return false
+	}
+	for i := 2; taken(name); i++ {
+		name = fmt.Sprintf("%s (%d)", s.Name, i)
+	}
+	m := naming.ParseWith(name, l.Settings().TempRules)
+	ns := &store.Setup{Game: s.Game, Car: s.Car, Track: strings.ToLower(track), Name: name, Meta: m,
+		Session:         naming.GuessSession(m, l.historyConfig(s.Game).EnduranceMinutes),
+		ParentVersionID: old.ID, LinkKind: store.LinkManual, LinkScore: 100}
+	_, from := l.readableNames(s.Game, s.Car, s.Track)
+	v := &store.Version{Fingerprint: old.Fingerprint, Content: old.Content, Source: "edited", Note: fmt.Sprintf("Copied from %s (%s)", s.Name, from)}
+	err = l.db.Tx(func(q store.Q) error {
+		if err := q.InsertSetup(ns); err != nil {
+			return err
+		}
+		v.SetupID = ns.ID
+		if err := q.InsertVersion(v); err != nil {
+			return err
+		}
+		return q.MoveLapsOnTrack(s.ID, old.ID, track, ns.ID, v.ID)
+	})
+	if err != nil {
+		return EditResult{}, err
+	}
+	l.recMu.Lock() // a session being recorded there follows
+	for id, r := range l.recs {
+		if r != nil && id == s.Game && r.setupID == s.ID && r.versionID == old.ID && strings.EqualFold(r.track, track) {
+			r.setupID, r.versionID, r.setupName = ns.ID, v.ID, ns.Name
+		}
+	}
+	l.recMu.Unlock()
+	l.db.InsertEvent(store.Event{Game: s.Game, Kind: "edited-new", SetupID: ns.ID, VersionID: v.ID,
+		Details: map[string]any{"name": name, "from": s.Name, "changes": "copied to another track"}})
+	res := EditResult{SetupID: ns.ID, VersionID: v.ID}
+	_, to := l.readableNames(s.Game, s.Car, track)
+	res.Message = fmt.Sprintf("%s copied to %s with its laps there.", name, to)
+	defer l.publish(Event{Type: "history-changed"})
+	if l.managed(s.Game) {
+		sr, err := l.Stage(ns.ID, 0)
+		if err != nil {
+			res.Message += " It is in the library; it could not be put in the game folder: " + err.Error()
+			return res, nil
+		}
+		res.InGameFolder, res.Queued, res.GameRunning = true, sr.Queued, sr.GameRunning
+	}
+	return res, nil
 }
 
 // TrackLapTimes sums up all laps on a car and track (fills in the fuel calculator).

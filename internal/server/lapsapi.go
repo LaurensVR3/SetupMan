@@ -12,6 +12,7 @@ import (
 
 func (s *Server) registerLaps() {
 	s.mux.HandleFunc("GET /api/setups/{id}/laps", s.handleSetupLaps)
+	s.mux.HandleFunc("POST /api/setups/{id}/copy-to-track", s.handleCopyToTrack)
 	s.mux.HandleFunc("PUT /api/sessions/{id}/setup", s.handleSessionSetup)
 	s.mux.HandleFunc("PUT /api/sessions/{id}/stints/{n}/setup", s.handleStintSetup)
 	s.mux.HandleFunc("PUT /api/recording/setup", s.handleRecordingSetup)
@@ -52,12 +53,34 @@ func (s *Server) handleSetupLaps(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msgNoSetup)
 		return
 	}
-	d, err := s.lib.SetupLapTimes(id)
+	d, err := s.lib.SetupLapTimesOn(id, r.URL.Query().Get("track"))
+	if errors.Is(err, history.ErrNotFound) {
+		writeError(w, http.StatusNotFound, msgNoSetup)
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, d)
+}
+
+// handleCopyToTrack makes a setup for a track from one that was driven there (Q-AC1).
+func (s *Server) handleCopyToTrack(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	var in struct {
+		Track string `json:"track"`
+	}
+	if !ok || json.NewDecoder(r.Body).Decode(&in) != nil || in.Track == "" {
+		writeError(w, http.StatusBadRequest, msgBadRequest)
+		return
+	}
+	res, err := s.lib.CopySetupToTrack(id, in.Track)
+	if err != nil {
+		historyError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // handleSessionSetup lets the user say which setup was driven in a session (0 = unknown).

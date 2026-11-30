@@ -24,6 +24,7 @@ import (
 // recorder follows one game's current session.
 type recorder struct {
 	sessionID       int64
+	began           time.Time // when this session was first seen
 	car, track      string
 	kind            string
 	lastLaps        int
@@ -93,6 +94,8 @@ type recorder struct {
 type Choice struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	// Track: the readable track of a setup made for another track (Q-AC1), "" for this track
+	Track string `json:"track,omitempty"`
 }
 
 // Recording describes what is being recorded right now (for the top bar).
@@ -304,6 +307,13 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 			l.recs[id], changed = r, true
 		}
 	}
+	if newSession && r != nil && r.laps == 0 && !r.began.IsZero() && time.Since(r.began) < sessionSettle &&
+		strings.EqualFold(r.car, t.Car) && strings.EqualFold(r.track, t.Track) && r.kind == t.Session {
+		// The game named the new session a moment before it reset its lap counter (AC, rig 2026-11-28:
+		// a race that began with "6 laps done" was followed by a second one 2 s later): the same session.
+		r.lastLaps, r.startLaps, r.lapStartFuel = t.CompletedLaps, t.CompletedLaps, t.Fuel
+		r.matchPending, r.pitKey, newSession = true, "", false
+	}
 	if newSession {
 		s := &store.Session{Game: id, Car: t.Car, Track: strings.ToLower(t.Track), Kind: t.Session}
 		if err := l.db.InsertSession(s); err != nil {
@@ -315,6 +325,7 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 		r.matchPending = true
 		r.startLaps = t.CompletedLaps
 		r.stintStart = time.Now()
+		r.began = r.stintStart
 		l.recs[id], changed = r, true
 		logSession(g, t)
 		l.startExtra(g, s.ID) // extra telemetry log for this session (D-162)
@@ -355,6 +366,11 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 			l.noteTelemetryLaps(id, r)
 			changed = true
 		}
+	}
+	if inPits(t) && t.Fuel > 0 && t.CompletedLaps == r.startLaps && r.laps == 0 {
+		// Before the first lap the fuel in the pits is what that lap starts with: AC first reports a
+		// default 30 L, and the setup can still change it (rig 2026-11-28: "fuel used 22.43 L").
+		r.lapStartFuel = t.Fuel
 	}
 	if r.lapStartFuel <= 0 && t.Fuel > 0 {
 		r.lapStartFuel = t.Fuel // the first real fuel reading of the session (placeholders read 0 L)
@@ -442,6 +458,9 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 	}
 }
 
+// sessionSettle: how long a new session may take to settle (lap counter reset) and still be the same one.
+const sessionSettle = 10 * time.Second
+
 // lapRestartWait: how long after the lap clock went back the game may still count the lap (it
 // restarts the clock a reading or two before it counts; SetupMan reads every 2 seconds).
 var lapRestartWait = 5 * time.Second
@@ -467,6 +486,16 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 	setups, err := l.db.SetupsForTrack(g.ID(), r.car, r.track)
 	if err != nil {
 		return
+	}
+	// Setups made for another track (Q-AC1; rig 2026-11-28: a Road Atlanta setup driven at Most): when
+	// the folder has none for this track, the car's setups of every other track; AC's setups for any
+	// track always. Only the file the game opened, or the user, decides for them: the values of
+	// another track's setups say little.
+	homeSetups := len(setups)
+	setups = append(setups, l.otherTrackSetups(g, r, setups)...)
+	trackOf := map[int64]string{}
+	for _, s := range setups[homeSetups:] {
+		_, trackOf[s.ID] = l.readableNames(g.ID(), s.Car, s.Track)
 	}
 	root := l.folderOf(g.ID())
 	var ids, versions []int64
@@ -523,17 +552,25 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 		}
 		return out
 	}
-	all := make([]int, len(ids))
-	for i := range all {
-		all[i] = i
+	var all []int // this track's setups
+	for i := range ids {
+		if _, other := trackOf[ids[i]]; !other {
+			all = append(all, i)
+		}
 	}
 
 	// The choices for manual setup select: every setup in the folder for this car and track.
 	r.choices = r.choices[:0]
 	for k := range ids {
-		r.choices = append(r.choices, Choice{ID: ids[k], Name: names[k]})
+		r.choices = append(r.choices, Choice{ID: ids[k], Name: names[k], Track: trackOf[ids[k]]})
 	}
-	sort.Slice(r.choices, func(a, b int) bool { return strings.ToLower(r.choices[a].Name) < strings.ToLower(r.choices[b].Name) })
+	sort.SliceStable(r.choices, func(a, b int) bool { // this track first, then per track
+		x, y := r.choices[a], r.choices[b]
+		if x.Track != y.Track {
+			return x.Track < y.Track
+		}
+		return strings.ToLower(x.Name) < strings.ToLower(y.Name)
+	})
 
 	i, how := -1, ""
 	var short []int // equally likely setups, offered first in manual setup select
@@ -596,7 +633,7 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 	r.shortlist = r.shortlist[:0]
 	if i < 0 {
 		for _, k := range short {
-			r.shortlist = append(r.shortlist, Choice{ID: ids[k], Name: names[k]})
+			r.shortlist = append(r.shortlist, Choice{ID: ids[k], Name: names[k], Track: trackOf[ids[k]]})
 		}
 		inShort := false
 		for _, c := range r.shortlist {
@@ -627,6 +664,34 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 	}
 	r.setupID, r.versionID, r.setupName, r.manual, r.setKey = ids[i], versions[i], names[i], false, now
 	_ = l.db.SetSessionSetup(r.sessionID, ids[i], versions[i], "auto", false)
+}
+
+// anyTrack: AC's "generic" folder holds setups for any track.
+func anyTrack(gameID, track string) bool {
+	return gameID == "ac" && strings.EqualFold(track, "generic")
+}
+
+// otherTrackSetups returns the setups made for other tracks that may be driven here (Q-AC1), given
+// this track's setups.
+func (l *Library) otherTrackSetups(g game.Game, r *recorder, home []store.Setup) []store.Setup {
+	inFolder := false
+	for _, s := range home {
+		inFolder = inFolder || s.RelPath != ""
+	}
+	all, err := l.db.SetupsForGame(g.ID())
+	if err != nil {
+		return nil
+	}
+	var out []store.Setup
+	for _, s := range all {
+		if s.RelPath == "" || !strings.EqualFold(s.Car, r.car) || strings.EqualFold(s.Track, r.track) {
+			continue
+		}
+		if !inFolder || anyTrack(g.ID(), s.Track) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // noteTelemetryLaps notes whether the setup being driven has telemetry laps 0 in its file, so the
