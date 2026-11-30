@@ -231,6 +231,15 @@ func groupRank(g string) string {
 
 var corners = map[string]string{"FrontLeft": "FL", "FrontRight": "FR", "RearLeft": "RL", "RearRight": "RR", "Front": "front", "Rear": "rear"}
 
+// gameLabels: the names on the game's own setup screens (the owner's screenshots of 2026-11-28), where they
+// differ from the names in the file.
+var gameLabels = map[string]string{
+	"FrontBias": "Front bias", "MasterCylinderFront": "Front cylinder", "MasterCylinderRear": "Rear cylinder",
+	"PadCompound": "Pads/shoe", "GearsSet": "Gear set", "ARBStiffness": "Anti-roll bar stiffness",
+	"LSDRamps": "LSD power/coast ramp", "LSDFrictionPlates": "Plates number",
+	"ABS": "ABS map", "TCS": "TCS map",
+}
+
 // makeField: "Wheels.FrontLeft.TyrePressure" = "32.000000" → "Tyre pressure FL" (Tyres), 32.
 func makeField(key, val string) setup.Field {
 	parts := strings.Split(key, ".")
@@ -239,11 +248,8 @@ func makeField(key, val string) setup.Field {
 		corner = corners[parts[1]]
 	}
 	label := words(item)
-	switch item {
-	case "FrontBias":
-		label = "Brake bias"
-	case "ABS", "TCS":
-		label = item
+	if l := gameLabels[item]; l != "" {
+		label = l
 	}
 	if corner != "" {
 		label += " " + corner
@@ -263,7 +269,9 @@ func makeField(key, val string) setup.Field {
 			f.Unit, f.Step = "°", 1
 		case "SpringStiffness", "ARBStiffness":
 			f.Unit, f.Step = "N/m", 1
-		case "AdjusterRing":
+		case "SlowBump", "SlowRebound", "FastBump", "FastRebound":
+			f.Unit, f.Step = "Ns/m", 1
+		case "AdjusterRing", "Toe":
 			f.Unit, f.Step = "m", 1
 		case "LSDPreload":
 			f.Unit, f.Step = "Nm", 1
@@ -284,6 +292,8 @@ func makeField(key, val string) setup.Field {
 
 func section(group, item string) string {
 	switch {
+	case group == "Dampers":
+		return "Dampers"
 	case item == "TyrePressure":
 		return "Tyres"
 	case item == "Camber" || item == "Toe":
