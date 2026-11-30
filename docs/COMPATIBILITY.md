@@ -31,7 +31,7 @@ ten minutes of driving and is the fastest way to move a game up this table.
 | Race prep and fuel calculator | ✓ | ✓ | ✓ | – |
 | Share and import | ✓ | ✓ | ✓ | – |
 | Download and backups | ✓ | ✓ | ✓ | ✓ |
-| Telemetry: lap analysis | ✓ | Recorded by SetupMan | ✓ | – |
+| Telemetry: lap analysis | ✓ | Recorded by SetupMan | ✓ | Recorded by SetupMan (a stage counts as a lap) |
 | 3D track view | ✓ | – | – | – |
 | Timed race end from the race leader | ✓ | – | – | – |
 
@@ -44,7 +44,8 @@ Notes:
   stored in the setup file.
 - **AC lap recording**: AC does not report whether a lap was valid, so every lap counts.
 - **AC EVO live data** follows the interface its developer published; it still has to be tested on track.
-  **AC Rally** has no documented interface: SetupMan only detects that you drive.
+  **AC Rally** has no official documentation either: SetupMan records stages from the fields the community found the
+  game fills (stage clock, distance, position, car physics). Its game models no fuel use or tyre wear. Not driven yet.
 - **Telemetry** reads the MoTeC files ACC and AC EVO write (only read, never changed). AC writes none, so SetupMan
   records AC's telemetry itself.
 - **3D track view**: 24 circuits that have race track lines in OpenStreetMap; Mount Panorama does not.

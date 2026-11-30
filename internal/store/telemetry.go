@@ -673,8 +673,12 @@ func (s *Store) RefreshTelemetryFull(game string) error {
 	for t := range dists {
 		medD[t], medT[t] = middle(dists[t]), middle(turns[t])
 	}
+	rally := game == "acr" // stages: a spin or a slow corner taken faster is part of it; only the length counts (D-228)
 	shape := func(l lap) bool {
 		d := medD[l.track]
+		if rally {
+			return d > 0 && math.Abs(l.dist-d) <= FullLapLength*d
+		}
 		return d > 0 && math.Abs(l.dist-d) <= FullLapLength*d && math.Abs(l.turns-medT[l.track]) <= FullLapTurns
 	}
 	// the usual lowest speed in each part of each track, from the laps of the right shape

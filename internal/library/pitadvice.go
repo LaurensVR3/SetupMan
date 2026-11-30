@@ -118,7 +118,7 @@ func (l *Library) PitAdvice() PitAdvice {
 		return PitAdvice{}
 	}
 	t, running := src.Telemetry()
-	if !running {
+	if !running || t.Stage { // a rally stage has no pit stops (D-200)
 		return PitAdvice{}
 	}
 	laps, err := l.db.LapsForSession(sessionID)

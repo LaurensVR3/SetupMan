@@ -9,6 +9,7 @@ Have an idea? [Suggest it](https://github.com/LaurensVR3/SetupMan/issues/new?tem
   crosses the line just before the clock runs out.
 - **Assetto Corsa on track**: lap recording, setup recognition and pit stop advice in AC need players to
   drive with them.
+- **AC Rally on track**: stage times and telemetry per stage need players to drive with them.
 - **AC EVO on track**: lap recording, setup recognition and pit stop advice need players to drive with them.
 - **AC EVO and AC Rally setup values**: setting names and values compared with each game's setup screen.
 
@@ -16,7 +17,6 @@ Have an idea? [Suggest it](https://github.com/LaurensVR3/SetupMan/issues/new?tem
 
 - **The last AC EVO setting names**, so every value can be changed.
 - **Cloud backup** of the SetupMan library (OneDrive, Google Drive or Dropbox).
-- **Stage times per setup in AC Rally**, once its live data is known.
 
 ## Being considered
 

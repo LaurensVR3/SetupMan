@@ -227,7 +227,7 @@ func (l *Library) resumeSession(g game.Game, t game.Telemetry) *recorder {
 	}
 	laps, _ := l.db.LapsForSession(s.ID)
 	r := &recorder{sessionID: s.ID, car: s.Car, track: strings.ToLower(s.Track), kind: s.Kind, lastLaps: t.CompletedLaps,
-		lapStartFuel: t.Fuel, lapPit: true, wasInPits: inPits(t), matchPending: true, startLaps: t.CompletedLaps,
+		lapStartFuel: t.Fuel, lapPit: !t.Stage, wasInPits: inPits(t), matchPending: true, startLaps: t.CompletedLaps,
 		stintStart: time.Now(), laps: len(laps), setupID: s.SetupID, versionID: s.VersionID, manual: s.Match == "manual",
 		// the car's values now count as the ones of the kept setup, so a setup picked by hand still
 		// gives way once another setup is loaded (D-177); unknown yet ("") is filled in later
@@ -321,7 +321,7 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 			return
 		}
 		r = &recorder{sessionID: s.ID, car: t.Car, track: strings.ToLower(t.Track), kind: t.Session, lastLaps: t.CompletedLaps,
-			lapStartFuel: t.Fuel, lapPit: true, wasInPits: inPits(t)}
+			lapStartFuel: t.Fuel, lapPit: !t.Stage, wasInPits: inPits(t)}
 		r.matchPending = true
 		r.startLaps = t.CompletedLaps
 		r.stintStart = time.Now()

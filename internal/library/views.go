@@ -253,6 +253,9 @@ func (l *Library) Track(id, carID, trackID string) (TrackDetail, bool) {
 
 // ---------- helpers (callers hold l.mu) ----------
 
+// IsReadOnly: the game keeps its setups in a way SetupMan does not recognise loaded setups from (AC Rally).
+func (s GameSummary) IsReadOnly() bool { return s.ReadOnly != "" }
+
 func (l *Library) summary(g game.Game) GameSummary {
 	s := l.states[g.ID()]
 	sum := GameSummary{
@@ -269,7 +272,7 @@ func (l *Library) summary(g game.Game) GameSummary {
 		sum.Telemetry, sum.Recorded, sum.DetectedTelemetry = true, true, l.recordFolder(g.ID())
 	}
 	_, sum.ExtraLog = g.(game.ExtraLogger)
-	if c, ok := g.(game.SetupCacher); sum.Laps && (!ok || !c.CachesSetups()) {
+	if c, ok := g.(game.SetupCacher); sum.Laps && !sum.IsReadOnly() && (!ok || !c.CachesSetups()) {
 		sum.ByFile = true
 	}
 	if sum.Visibility == "" {

@@ -12,7 +12,7 @@ import { FuelGraph } from "../components/FuelGraph.js";
 import { LapColumns, colOn } from "../components/LapColumns.js";
 import { dateTime } from "../format.js";
 
-const KINDS = { race: "Race", qualifying: "Qualifying", practice: "Practice", hotlap: "Hotlap", hotstint: "Hotstint", superpole: "Superpole", "time attack": "Time attack" };
+const KINDS = { stage: "Stage", race: "Race", qualifying: "Qualifying", practice: "Practice", hotlap: "Hotlap", hotstint: "Hotstint", superpole: "Superpole", "time attack": "Time attack" };
 const NOTES = { out: "Out-lap", in: "In-lap", stop: "Pit stop" };
 const WHEELS = ["FL", "FR", "RL", "RR"];
 

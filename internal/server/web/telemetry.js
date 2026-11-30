@@ -148,7 +148,7 @@ export const CAR_FAMILIES = [
 export const WHEELS = [["FL", "LF"], ["FR", "RF"], ["RL", "LR"], ["RR", "RR"]];
 
 // Session kinds as ACC names them.
-export const KINDS = { race: "Race", qualifying: "Qualifying", practice: "Practice", hotlap: "Hotlap", hotstint: "Hotstint", superpole: "Superpole", "time attack": "Time attack" };
+export const KINDS = { stage: "Stage", race: "Race", qualifying: "Qualifying", practice: "Practice", hotlap: "Hotlap", hotstint: "Hotstint", superpole: "Superpole", "time attack": "Time attack" };
 export const kindLabel = (k) => KINDS[k] || "Session";
 
 // Class colour of a car (GT3, GT4 …), as on the rest of SetupMan.

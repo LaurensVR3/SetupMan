@@ -47,6 +47,8 @@ type recording struct {
 	time       int // column of TIME
 	lapsAt     int // reader value: laps completed (-1 = none)
 	lastAt     int // reader value: last lap ms (-1 = none)
+	runAt      int // reader value: counts recordings, each gets its own file (rally stages, D-228; -1 = one file per session)
+	run        float32
 
 	fix          *lapFix // a line crossing whose lap time is still to be made exact
 	unsaved      bool    // a lap was completed since the latest save (sampling loop only)
@@ -89,13 +91,15 @@ func (l *Library) runRecord(g game.Game, rec game.TelemetryRecorder, dir string,
 	defer guard("telemetry recording")
 	chans := rec.RecordChannels()
 	vals := make([]float32, len(chans))
-	r := &recording{id: g.ID(), dir: dir, time: -1, lapsAt: -1, lastAt: -1}
+	r := &recording{id: g.ID(), dir: dir, time: -1, lapsAt: -1, lastAt: -1, runAt: -1}
 	for i, c := range chans {
 		switch c.Name {
 		case "_LAPS":
 			r.lapsAt = i
 		case "_LAST_LAP":
 			r.lastAt = i
+		case "_RUN":
+			r.runAt = i
 		}
 		if strings.HasPrefix(c.Name, "_") {
 			continue
@@ -122,6 +126,7 @@ func (l *Library) runRecord(g game.Game, rec game.TelemetryRecorder, dir string,
 
 	// save writes the session so far when that is due; not on the sampling loop (takes a moment).
 	save := func() {
+		r := r // the recording now: a new one may begin while this one is saved
 		if !r.unsaved || !r.saveMu.TryLock() {
 			return
 		}
@@ -168,6 +173,18 @@ func (l *Library) runRecord(g game.Game, rec game.TelemetryRecorder, dir string,
 			timer.Reset(2 * time.Second)
 			continue
 		}
+		if r.runAt >= 0 && vals[r.runAt] != r.run {
+			if old := r; !old.started.IsZero() { // the stage is over or was restarted
+				saving.Add(1)
+				go func(cols [][]float32) {
+					defer saving.Done()
+					l.saveRecording(old, cols)
+				}(old.snap())
+				r = old.next()
+				driven, last = 0, time.Time{}
+			}
+			r.run = vals[r.runAt]
+		}
 		now := time.Now()
 		if r.started.IsZero() {
 			if !live {
@@ -179,6 +196,9 @@ func (l *Library) runRecord(g game.Game, rec game.TelemetryRecorder, dir string,
 				if t, ok := ts.Telemetry(); ok {
 					r.car, r.track, r.kind = t.Car, t.Track, t.Session
 				}
+			}
+			if r.runAt >= 0 {
+				driven = r.beforeStart(vals, dt)
 			}
 			log.Printf("telemetry recording started for %s (%s, %s)", r.id, r.track, r.car)
 		}
@@ -212,6 +232,32 @@ func (l *Library) runRecord(g game.Game, rec game.TelemetryRecorder, dir string,
 		save()
 		timer.Reset(time.Until(now.Add(time.Second / recordHz)))
 	}
+}
+
+// next is an empty recording with the same channels.
+func (r *recording) next() *recording {
+	return &recording{id: r.id, dir: r.dir, names: r.names, units: r.units, src: r.src, cols: make([][]float32, len(r.cols)),
+		time: r.time, lapsAt: r.lapsAt, lastAt: r.lastAt, runAt: r.runAt, run: r.run}
+}
+
+// beforeStart puts two seconds of standing still before a stage, with a clock that goes back at its start: so
+// the start line is a line crossing, as in a lap. It returns the seconds recorded.
+func (r *recording) beforeStart(vals []float32, dt float64) float64 {
+	const n = 2 * recordHz
+	for i := 0; i < n; i++ {
+		for c, src := range r.src {
+			v := vals[src]
+			switch r.names[c] {
+			case "TIME":
+				v = 10 + float32(float64(i)*dt)
+			case "SPEED":
+				v = 0
+			}
+			r.cols[c] = append(r.cols[c], v)
+		}
+	}
+	r.started = r.started.Add(-n * time.Second / recordHz)
+	return float64(n) * dt
 }
 
 // saveDue: whether to save the session so far after a lap. Every save writes the whole session again, so
@@ -300,6 +346,9 @@ func (l *Library) saveRecordingLocked(r *recording, cols [][]float32) {
 		}
 	}
 	laps := max(0, len(crossings)-1)
+	if r.runAt >= 0 && laps == 0 {
+		return // a stage that was not finished
+	}
 	// the time in the name is the end of the samples, as in ACC's names: the index takes the start of
 	// the session as that time minus the file's length (telemetry.IndexFile)
 	end := r.started.Add(time.Duration(n) * time.Second / recordHz)
