@@ -225,7 +225,12 @@ func (l *Library) teleSync(id string) {
 		return
 	}
 
-	entries, err := os.ReadDir(folder)
+	parse := telemetry.ParseName
+	namer, ownNames := g.(game.TelemetryNamer)
+	if ownNames {
+		parse = namer.ParseTelemetryName
+	}
+	entries, err := teleFiles(folder, ownNames)
 	t.mu.Lock()
 	if err != nil {
 		s.err = err.Error()
@@ -262,11 +267,8 @@ func (l *Library) teleSync(id string) {
 	}
 	failed, firstErr := 0, error(nil) // files that could not be saved: logged once per sync, shown on the page
 	for _, e := range entries {
-		name := e.Name()
+		name := e.rel
 		key := strings.ToLower(name)
-		if e.IsDir() || !strings.HasSuffix(key, ".ld") {
-			continue
-		}
 		info, err := e.Info()
 		if err != nil {
 			continue
@@ -284,6 +286,10 @@ func (l *Library) teleSync(id string) {
 			again(teleBusyFile - age)
 			continue
 		}
+		if _, err := os.Stat(strings.TrimSuffix(filepath.Join(folder, name), filepath.Ext(name)) + ".ldx"); ownNames && err != nil && age >= 0 && age < teleYoungFile {
+			again(teleBusyFile) // the laps are in the .ldx file, which the game may still have to write
+			continue
+		}
 		t.mu.Lock()
 		quitting := t.stopped
 		t.mu.Unlock()
@@ -294,7 +300,7 @@ func (l *Library) teleSync(id string) {
 			interrupted = true
 			break
 		}
-		f, laps, err := telemetry.IndexFile(folder, name, id)
+		f, laps, err := telemetry.IndexFileAs(folder, name, id, parse, ownNames)
 		if err != nil {
 			if age >= 0 && age < teleYoungFile {
 				again(teleBusyFile) // probably caught half written
@@ -366,6 +372,39 @@ func (l *Library) teleSync(id string) {
 	if retryIn > 0 {
 		time.AfterFunc(retryIn, func() { l.teleSync(id) })
 	}
+}
+
+// teleFile is one log in a telemetry folder; rel is its path inside the folder, with "/".
+type teleFile struct {
+	os.DirEntry
+	rel string
+}
+
+// teleFiles lists the .ld files of a telemetry folder, with its subfolders for games that use them.
+// Links are not followed. A subfolder that can't be read fails the whole list, so its files don't
+// count as removed.
+func teleFiles(folder string, deep bool) ([]teleFile, error) {
+	var out []teleFile
+	err := filepath.WalkDir(folder, func(p string, e os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() {
+			if p != folder && !deep {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.EqualFold(filepath.Ext(p), ".ld") {
+			rel, err := filepath.Rel(folder, p)
+			if err != nil {
+				return err
+			}
+			out = append(out, teleFile{e, filepath.ToSlash(rel)})
+		}
+		return nil
+	})
+	return out, err
 }
 
 // linkTelemetry links files to the sessions SetupMan recorded (D-160) and returns how many it linked.

@@ -54,14 +54,19 @@ export function shortPct(measured, fuelPerLap) {
   const v = measured?.races && fuelPerLap > 0 ? Math.round((measured.litres / fuelPerLap) * 100) : 0;
   return v > 0 && v <= 100 ? v : SHORT_FORMATION;
 }
-export function formationLaps(r, measured, fuelPerLap) {
+// full = the full formation lap of /api/laps: as measured once seen on this car and track, else one lap (Q-FU3).
+export function fullLaps(full, fuelPerLap) {
+  const v = full?.races && fuelPerLap > 0 ? full.litres / fuelPerLap : 0;
+  return v > 0 && v <= 2 ? v : 1;
+}
+export function formationLaps(r, measured, fuelPerLap, full) {
   if (r?.formation === "none") return 0;
-  if (r?.formation !== "short") return 1;
+  if (r?.formation !== "short") return fullLaps(full, fuelPerLap);
   const text = String(r.formationPct ?? "").trim().replace(",", ".");
   const n = text === "" ? shortPct(measured, fuelPerLap) : Number(text);
   return Number.isFinite(n) ? n / 100 : -1; // not a number: the calculator says what is wrong
 }
-const formationSub = (f) => (f === 1 ? " + formation lap" : f > 0 ? " + short formation lap" : "");
+const formationSub = (f) => (f > 0 ? " + formation lap" : "");
 
 export const PlanView = {
   props: { plan: Object, kind: String, basis: { type: Array, default: () => [] } },
@@ -100,6 +105,7 @@ export const FuelPage = {
     const qual = reactive({ plan: null, error: "" });
     const recorded = ref(null); // lap stats recorded on this car and track (D-44)
     const pitMeasured = ref(null); // pit stop time loss from recorded stops (D-173)
+    const formFull = ref(null);
     const formShort = ref(null); // the short formation lap measured in recorded races (Q-FU2)
     let loadedKey = "";
     let saveTimer;
@@ -129,6 +135,7 @@ export const FuelPage = {
         loadedKey = key;
         get(`/api/laps/${enc(g.id)}/${enc(c.id)}/${enc(trackId)}`).then((r) => {
           recorded.value = r.stats.laps ? r.stats : null;
+          formFull.value = r.formation?.full?.races ? r.formation.full : null;
           formShort.value = r.formation?.short?.races ? r.formation.short : null;
           calc();
           pitMeasured.value = r.pitLoss && r.pitLoss.seconds > 0 ? r.pitLoss : null;
@@ -147,7 +154,7 @@ export const FuelPage = {
       const r = inputs.race;
       const rq = { minutes: Number(r.minutes), avgLap: parseLap(r.avgLap), fuelPerLap: Number(String(r.fuelPerLap).replace(",", ".")),
         stops: Number(r.stops) || 0, pitLoss: Number(r.pitLoss) || 0, safety: Number(r.safety) || 0, tank: Number(r.tank) || 0,
-        windowOpen: Number(r.windowOpen) || 0, windowClose: Number(r.windowClose) || 0, formation: formationLaps(r, formShort.value, perLap()) };
+        windowOpen: Number(r.windowOpen) || 0, windowClose: Number(r.windowClose) || 0, formation: formationLaps(r, formShort.value, perLap(), formFull.value) };
       if (rq.minutes && rq.avgLap && rq.fuelPerLap) {
         try { race.plan = await post("/api/fuel/race", rq); race.error = ""; } catch (e) { race.plan = null; race.error = e.message; }
       } else { race.plan = null; race.error = ""; }
@@ -178,7 +185,7 @@ export const FuelPage = {
     const planned = () => pitPlanSeconds(pitMeasured.value, gameId());
     const useMeasuredPit = () => { inputs.race.pitLoss = planned().toFixed(1); };
     const pitText = () => pitSource(pitMeasured.value, gameId());
-    return { data, error, trackName, inputs, race, qual, recorded, useRecorded, lapTime, pitMeasured, useMeasuredPit, planned, pitText, DAMAGE_NOTE, formShort, pctHint, plural };
+    return { data, error, trackName, inputs, race, qual, recorded, useRecorded, lapTime, pitMeasured, useMeasuredPit, planned, pitText, DAMAGE_NOTE, formShort, formFull, pctHint, plural };
   },
   template: `
     <main class="page">
@@ -214,7 +221,8 @@ export const FuelPage = {
                   <option value="full">Full lap</option>
                   <option value="short">Short</option>
                   <option value="none">None</option>
-                </select></label>
+                </select>
+                <small v-if="formFull && inputs.race.formation === 'full'">Measured in {{ plural(formFull.races, 'recorded race') }}: {{ formFull.litres.toFixed(1) }} L. The safety margin does not need to cover the formation lap.</small></label>
               <label v-if="inputs.race.formation === 'short'">Short formation lap, part of a lap<span class="unit-input"><input v-model="inputs.race.formationPct" inputmode="decimal" :placeholder="pctHint()"> %</span>
                 <small v-if="formShort">Measured in {{ plural(formShort.races, 'recorded race') }}: {{ formShort.litres.toFixed(1) }} L. Used while this box is empty.</small></label>
               <label>Safety margin<span class="unit-input"><input v-model="inputs.race.safety" inputmode="decimal" placeholder="2"> L</span></label>

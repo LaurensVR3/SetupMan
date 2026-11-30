@@ -54,7 +54,7 @@ func TestParse(t *testing.T) {
 		"4[3].1":   "Tyre pressure RR|25.4|psi",
 		"4[1].2":   "Camber FR|-3|°",
 		"4[2].3":   "Toe RL|0|°", // left out of the file because it is 0
-		"3[0].3":   "Rebound FL|43|",
+		"3[0].3":   "Slow rebound FL|43|",
 		"5.1":      "TC|5|",
 		"6.5":      "Rear wing|4|",
 		"7.1":      "Fuel|14|L",

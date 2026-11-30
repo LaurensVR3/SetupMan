@@ -52,6 +52,22 @@ var motecChannels = map[string]known{
 	"TYRE_PRESS":      {"Tyre pressure", "Tyres", "psi", 1, false},
 	"TYRE_TAIR":       {"Tyre temperature", "Tyres", "°C", 1, false},
 	"WHEEL_SPEED":     {"Wheel speed", "Tyres", "km/h", 3.6, false},
+	// AC EVO's own (checked on the rig's files, 2026-11-30); the others it shares with ACC
+	"FUEL":               {"Fuel", "Engine", "L", 1, false},
+	"AIR_TEMP":           {"Air temperature", "Track", "°C", 1, false},
+	"ROAD_TEMP":          {"Track temperature", "Track", "°C", 1, false},
+	"AERO_BALANCE":       {"Aero balance", "Chassis", "%", 1, false},
+	"LSD_PRELOAD":        {"Differential preload", "Chassis", "N", 1, false},
+	"LSD_LOCKING_TORQUE": {"Differential locking torque", "Chassis", "N", 1, false},
+	"BRAKE_TORQUE":       {"Brake torque", "Brakes", "Nm", 1, false},
+	"L_SURF_TEMP":        {"Surface temperature left", "Tyres", "°C", 1, false},
+	"C_SURF_TEMP":        {"Surface temperature middle", "Tyres", "°C", 1, false},
+	"R_SURF_TEMP":        {"Surface temperature right", "Tyres", "°C", 1, false},
+	"WHEEL_SR":           {"Slip ratio", "Tyres", "", 1, false},
+	"WHEEL_ANG_SPEED":    {"Wheel rotation", "Tyres", "rad/s", 1, false},
+	"WHEEL_GROUND_SPEED": {"Wheel ground speed", "Tyres", "km/h", 3.6, false},
+	"BUMPSTOPUP_TRAVEL":  {"Bump stop travel (upper)", "Suspension", "mm", 1, false},
+	"BUMPSTOPDN_TRAVEL":  {"Bump stop travel (lower)", "Suspension", "mm", 1, false},
 }
 
 var wheelSuffix = map[string]string{"LF": "FL", "RF": "FR", "LR": "RL", "RR": "RR", "FL": "FL", "FR": "FR", "RL": "RL"}

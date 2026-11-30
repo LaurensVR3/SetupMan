@@ -22,7 +22,7 @@ type Race struct {
 	// minutes into the race. 0/0 = no window.
 	WindowOpen  float64 `json:"windowOpen"`
 	WindowClose float64 `json:"windowClose"`
-	// Formation lap before the start, in laps (issue #4, D-206): 1 = a full lap, 0.3 = a short one,
+	// Formation lap before the start, in laps (issue #4, D-206): 1 = a lap's fuel, 0.3 = a short one,
 	// 0 = none. nil = a full lap, as it always was.
 	Formation *float64 `json:"formation"`
 }
@@ -66,8 +66,8 @@ func CalcRace(in Race) (Plan, error) {
 	if in.Formation != nil {
 		formation = *in.Formation
 	}
-	if !(formation >= 0 && formation <= 1) {
-		return Plan{}, errors.New("the formation lap must be between 0 and 100 % of a lap")
+	if !(formation >= 0 && formation <= 2) { // a full one can use more than a racing lap (Q-FU3)
+		return Plan{}, errors.New("the formation lap must be between 0 and 200 % of a lap")
 	}
 	driving := in.Minutes*60 - float64(in.Stops)*in.PitLoss
 	if driving <= 0 {

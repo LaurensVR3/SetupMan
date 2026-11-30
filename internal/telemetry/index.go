@@ -13,7 +13,13 @@ import (
 // IndexFile reads what the library keeps about a MoTeC file: car, track, start, length and laps.
 // Only the header and the lap clock are read (about 1.5 MB for a two-hour session).
 func IndexFile(dir, name, game string) (*store.TeleFile, []store.TeleLap, error) {
-	track, car, saved, ok := ParseName(name)
+	return IndexFileAs(dir, name, game, ParseName, false)
+}
+
+// IndexFileAs is IndexFile for a game with its own file names; markers: a log without a lap clock gets its
+// laps from the .ldx file beside it.
+func IndexFileAs(dir, name, game string, parse func(string) (track, car string, saved time.Time, ok bool), markers bool) (*store.TeleFile, []store.TeleLap, error) {
+	track, car, saved, ok := parse(name)
 	if !ok {
 		return nil, nil, motec.ErrFormat
 	}
@@ -36,6 +42,9 @@ func IndexFile(dir, name, game string) (*store.TeleFile, []store.TeleLap, error)
 	ml, err := lf.Laps() // also works out when each channel starts
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(ml) == 0 && markers {
+		ml = lf.MarkerLaps()
 	}
 	for _, l := range ml {
 		laps = append(laps, store.TeleLap{N: l.N, StartMs: int64(math.Round(l.Start * 1000)), LapMs: int(math.Round(l.Time * 1000)), Complete: l.Complete})

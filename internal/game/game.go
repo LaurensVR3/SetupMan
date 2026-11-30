@@ -212,6 +212,12 @@ type TelemetryFolder interface {
 	TelemetryFolder() string // "" when not found
 }
 
+// TelemetryNamer is implemented by games that keep their telemetry files in subfolders, under names
+// other than ACC's (AC EVO). rel is the path inside the telemetry folder, with "/".
+type TelemetryNamer interface {
+	ParseTelemetryName(rel string) (track, car string, saved time.Time, ok bool)
+}
+
 // ExtraChannel is one value an ExtraLogger reads.
 type ExtraChannel struct {
 	Name string // e.g. "FUEL", "SLIP_ANGLE_FL"; LAP, LAP_TIME and LAST_LAP are required to line laps up

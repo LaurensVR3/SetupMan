@@ -35,9 +35,9 @@ var schema = map[string]known{
 	"2{w}.3.2": {"Rebound stop rate", "Mechanical balance", "N/m", false},
 	"2{w}.4":   {"Spring value 2.4", "Mechanical balance", "", false}, // only some cars (GT4, GT2)
 	"2{w}.5":   {"Spring value 2.5", "Mechanical balance", "", false},
-	"3{w}.1":   {"Bump", "Dampers", "", false},
+	"3{w}.1":   {"Slow bump", "Dampers", "", false},
 	"3{w}.2":   {"Fast bump", "Dampers", "", false},
-	"3{w}.3":   {"Rebound", "Dampers", "", false},
+	"3{w}.3":   {"Slow rebound", "Dampers", "", false},
 	"3{w}.4":   {"Fast rebound", "Dampers", "", false},
 	"4{w}.1":   {"Tyre pressure", "Tyres", "psi", false},
 	"4{w}.2":   {"Camber", "Alignment", "°", false},
@@ -46,10 +46,10 @@ var schema = map[string]known{
 	"4{w}.5":   {"Calculated value 4.5", "Alignment", "", true},
 	"4{w}.6":   {"Calculated value 4.6", "Alignment", "", true},
 	"5.1":      {"TC", "Electronics", "", false},
-	"5.2":      {"ABS", "Electronics", "", false},
-	"5.3":      {"Engine map", "Electronics", "", false},
+	"5.2":      {"Electronics value 5.2", "Electronics", "", false}, // Q-G3
+	"5.3":      {"ABS", "Electronics", "", false},                   // the MX-5 shows only ABS and Telemetry Laps, and only 5.3 and 5.5 are set (2026-11-28)
 	"5.4":      {"Electronics value 5.4", "Electronics", "", false},
-	"5.5":      {"Electronics value 5.5", "Electronics", "", false},
+	"5.5":      {"Telemetry laps", "Electronics", "", false}, // 1, 5, 15, 99 in the rig's files
 	"6.2":      {"Ride height front", "Aero balance", "mm", false},
 	"6.3":      {"Ride height rear", "Aero balance", "mm", false},
 	"6.4":      {"Aero value 6.4", "Aero balance", "", false},

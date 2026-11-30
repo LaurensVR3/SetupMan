@@ -50,6 +50,7 @@ type File struct {
 	size       int64
 	laps       []Lap
 	split      bool
+	path       string // "" when not opened from a file name
 }
 
 const (
@@ -72,6 +73,7 @@ func Open(path string) (*File, error) {
 		f.Close()
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	lf.path = path
 	return lf, nil
 }
 

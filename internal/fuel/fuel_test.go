@@ -38,7 +38,7 @@ func TestRaceFormationLap(t *testing.T) {
 	if a.Stints[0].Fuel != 57 || a.Stints[1].Fuel != 58 {
 		t.Errorf("one stop without formation lap: %+v", a.Stints)
 	}
-	for _, bad := range []float64{-0.1, 1.5} {
+	for _, bad := range []float64{-0.1, 2.5} {
 		if _, err := CalcRace(Race{Minutes: 60, AvgLap: 105, FuelPerLap: 3, Formation: f(bad)}); err == nil {
 			t.Errorf("formation lap %v was accepted", bad)
 		}

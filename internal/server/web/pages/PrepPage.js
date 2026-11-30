@@ -90,6 +90,7 @@ export const PrepPage = {
     const fuelSaved = ref({});
     const trackStats = ref(null);
     const pitMeasured = ref(null); // pit stop time loss from recorded stops on this track (D-173)
+    const formFull = ref(null);
     const formShort = ref(null); // short formation lap measured in recorded races (Q-FU2)
     let req = 0; // only the answer to the latest inputs is shown
     // keepChoice: a refresh (a setup shown or hidden, a new lap) keeps the setup you picked; new inputs pick the best match.
@@ -109,6 +110,7 @@ export const PrepPage = {
         list.value = r.setups;
         fuelSaved.value = f.race || {};
         trackStats.value = l.stats && l.stats.laps ? l.stats : null;
+        formFull.value = l.formation?.full?.races ? l.formation.full : null;
         formShort.value = l.formation?.short?.races ? l.formation.short : null;
         pitMeasured.value = l.pitLoss && l.pitLoss.seconds > 0 ? l.pitLoss : null;
         if (!keep) chosenId.value = r.setups[0]?.id || 0;
@@ -131,7 +133,7 @@ export const PrepPage = {
     const plan = reactive({ result: null, error: "", basis: [], missing: "" });
     const num = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(n) ? n : 0; };
     const defaultMinutes = () => (inp.session === "Q" ? 15 : 60);
-    watch([chosen, () => inp.minutes, () => inp.session, () => inp.stops, fuelSaved, trackStats, pitMeasured, formShort], async () => {
+    watch([chosen, () => inp.minutes, () => inp.session, () => inp.stops, fuelSaved, trackStats, pitMeasured, formShort, formFull], async () => {
       Object.assign(plan, { result: null, error: "", basis: [], missing: "" });
       const s = chosen.value, minutes = num(inp.minutes) || defaultMinutes(); // empty: the length shown in the box (rig 2026-11-21)
       if (!s) return;
@@ -154,11 +156,13 @@ export const PrepPage = {
           const pitLoss = pm ? pitPlanSeconds(pm, inp.game) : num(fs.pitLoss);
           plan.result = { kind: "r", plan: await post("/api/fuel/race", { minutes, avgLap: avg[0], fuelPerLap: fuelPerLap[0], stops, pitLoss,
             safety: fs.safety !== undefined && fs.safety !== "" ? num(fs.safety) : 2, tank: num(fs.tank), windowOpen: num(fs.windowOpen), windowClose: num(fs.windowClose),
-            formation: formationLaps(fs, formShort.value, fuelPerLap[0]) }) };
+            formation: formationLaps(fs, formShort.value, fuelPerLap[0], formFull.value) }) };
           plan.basis = [`Average lap ${lapTime(avg[0] * 1000)} (${avg[1]})`, `${fuelPerLap[0].toFixed(2)} L per lap (${fuelPerLap[1]})`,
             stops ? `${stops} mandatory ${stops === 1 ? "stop" : "stops"}` : "no mandatory stop"];
-          const form = formationLaps(fs, formShort.value, fuelPerLap[0]);
-          if (form < 1) plan.basis.push(form > 0 ? `Short formation lap, ${Math.round(form * 100)} % of a lap (the fuel calculator)` : "No formation lap (the fuel calculator)");
+          const form = formationLaps(fs, formShort.value, fuelPerLap[0], formFull.value);
+          const kind = fs.formation || "full";
+          if (kind === "full" && form !== 1) plan.basis.push(`Formation lap ${formFull.value.litres.toFixed(1)} L (measured in your races here)`);
+          if (kind !== "full") plan.basis.push(form > 0 ? `Short formation lap, ${Math.round(form * 100)} % of a lap (the fuel calculator)` : "No formation lap (the fuel calculator)");
           if (stops) plan.basis.push(...(pm ? pitLines(pm, inp.game, pitLoss) : [pitLoss ? `${pitLoss} s lost per pit stop (the fuel calculator)`
             : "Time lost per pit stop not known yet: counted as 0 s. Drive a full pit stop on this track, or enter it in the fuel calculator."]));
         }

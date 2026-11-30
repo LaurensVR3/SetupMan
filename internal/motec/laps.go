@@ -1,5 +1,14 @@
 package motec
 
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
 // Lap is one lap inside a log. Times are seconds from the start of the log.
 type Lap struct {
 	N        int     `json:"n"`        // 0 = from the start of the log to the first line crossing
@@ -39,6 +48,64 @@ func Laps(clock []float32, hz int) []Lap {
 	end := float64(len(clock)) * dt
 	if end-start > 1 {
 		laps = append(laps, Lap{N: len(laps), Start: start, Time: end - start})
+	}
+	return laps
+}
+
+var reMarker = regexp.MustCompile(`ClassName="BCN"[^>]*\bTime="([0-9.eE+]+)"`)
+
+// markers reads the line crossings (seconds from the start) from the .ldx file beside the log.
+func (lf *File) markers() []float64 {
+	if lf.path == "" {
+		return nil
+	}
+	f, err := os.Open(strings.TrimSuffix(lf.path, filepath.Ext(lf.path)) + ".ldx")
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 1<<20))
+	if err != nil {
+		return nil
+	}
+	var out []float64
+	for _, m := range reMarker.FindAllSubmatch(b, -1) {
+		if us, err := strconv.ParseFloat(string(m[1]), 64); err == nil {
+			out = append(out, us/1e6)
+		}
+	}
+	return out
+}
+
+// MarkerLaps splits the log with the line crossings in its .ldx file, for a game whose logs have no lap
+// clock (AC EVO).
+func (lf *File) MarkerLaps() []Lap { return markerLaps(lf.markers(), lf.Duration()) }
+
+// minMarkerLap: crossings closer together than this are no laps (AC EVO wrote four equal markers at
+// the end of a log in which the car stood still).
+const minMarkerLap = 10.0
+
+// markerLaps makes laps from line crossings, for logs without a lap clock (AC EVO, whose .ldx has
+// them in microseconds with six digits: a lap time is good to a few milliseconds, to about 10 ms
+// after 1000 s). The parts before the first and after the last crossing are partial laps.
+func markerLaps(at []float64, duration float64) []Lap {
+	var cross []float64
+	for _, t := range at {
+		if t <= 0 || t >= duration-0.05 || (len(cross) > 0 && t < cross[len(cross)-1]+minMarkerLap) {
+			continue
+		}
+		cross = append(cross, t)
+	}
+	if len(cross) == 0 {
+		return nil
+	}
+	laps := []Lap{{N: 0, Time: cross[0]}}
+	for i := 1; i < len(cross); i++ {
+		laps = append(laps, Lap{N: i, Start: cross[i-1], Time: cross[i] - cross[i-1], Complete: true})
+	}
+	last := cross[len(cross)-1]
+	if duration-last > 1 {
+		laps = append(laps, Lap{N: len(laps), Start: last, Time: duration - last})
 	}
 	return laps
 }
