@@ -45,15 +45,28 @@ export function pitLines(pm, gameId, seconds) {
   return out;
 }
 
+// The formation lap in laps (issue #4): a full lap unless the calculator says short or none. A short
+// one counts as the given part of a lap, SHORT_FORMATION % when empty.
+export const SHORT_FORMATION = 30;
+export function formationLaps(r) {
+  if (r?.formation === "none") return 0;
+  if (r?.formation !== "short") return 1;
+  const text = String(r.formationPct ?? "").trim().replace(",", ".");
+  const n = text === "" ? SHORT_FORMATION : Number(text);
+  return Number.isFinite(n) ? n / 100 : -1; // not a number: the calculator says what is wrong
+}
+const formationSub = (f) => (f === 1 ? " + formation lap" : f > 0 ? " + short formation lap" : "");
+
 export const PlanView = {
   props: { plan: Object, kind: String, basis: { type: Array, default: () => [] } },
+  setup: () => ({ formationSub }),
   template: `
     <div class="fuel-result">
       <div class="fuel-big">
         <div v-for="(s, i) in plan.stints" :key="i" class="fuel-amount">
           <span class="fa-label">{{ s.fuelLabel }}</span>
           <span class="fa-value">{{ s.fuel }} L</span>
-          <span class="fa-sub">{{ kind === 'q' ? 'out-lap + ' + s.laps + ' flying laps' : s.laps + ' laps' + (i === 0 ? ' + out-lap' : '') }}</span>
+          <span class="fa-sub">{{ kind === 'q' ? 'out-lap + ' + s.laps + ' flying laps' : s.laps + ' laps' + (i === 0 ? formationSub(plan.formation) : '') }}</span>
         </div>
       </div>
       <p class="fuel-total">{{ plan.laps }} laps in total<template v-if="plan.stints.length > 1">, {{ plan.total }} L in total</template>.</p>
@@ -74,7 +87,7 @@ export const FuelPage = {
     const { data, error } = usePageData((p) => (p.car ? get(`/api/games/${enc(p.game)}/cars/${enc(p.car)}`) : Promise.resolve({ standalone: true })));
     const trackName = ref("");
     const inputs = reactive({
-      race: { minutes: "", avgLap: "", fuelPerLap: "", stops: "0", pitLoss: "", safety: "2", tank: "", windowOpen: "", windowClose: "" },
+      race: { minutes: "", avgLap: "", fuelPerLap: "", stops: "0", pitLoss: "", safety: "2", tank: "", windowOpen: "", windowClose: "", formation: "full", formationPct: "" },
       q: { minutes: "", bestLap: "", fuelPerLap: "", tank: "" },
     });
     const race = reactive({ plan: null, error: "" });
@@ -123,7 +136,7 @@ export const FuelPage = {
       const r = inputs.race;
       const rq = { minutes: Number(r.minutes), avgLap: parseLap(r.avgLap), fuelPerLap: Number(String(r.fuelPerLap).replace(",", ".")),
         stops: Number(r.stops) || 0, pitLoss: Number(r.pitLoss) || 0, safety: Number(r.safety) || 0, tank: Number(r.tank) || 0,
-        windowOpen: Number(r.windowOpen) || 0, windowClose: Number(r.windowClose) || 0 };
+        windowOpen: Number(r.windowOpen) || 0, windowClose: Number(r.windowClose) || 0, formation: formationLaps(r) };
       if (rq.minutes && rq.avgLap && rq.fuelPerLap) {
         try { race.plan = await post("/api/fuel/race", rq); race.error = ""; } catch (e) { race.plan = null; race.error = e.message; }
       } else { race.plan = null; race.error = ""; }
@@ -154,7 +167,7 @@ export const FuelPage = {
     const planned = () => pitPlanSeconds(pitMeasured.value, gameId());
     const useMeasuredPit = () => { inputs.race.pitLoss = planned().toFixed(1); };
     const pitText = () => pitSource(pitMeasured.value, gameId());
-    return { data, error, trackName, inputs, race, qual, recorded, useRecorded, lapTime, pitMeasured, useMeasuredPit, planned, pitText, DAMAGE_NOTE };
+    return { data, error, trackName, inputs, race, qual, recorded, useRecorded, lapTime, pitMeasured, useMeasuredPit, planned, pitText, DAMAGE_NOTE, SHORT_FORMATION };
   },
   template: `
     <main class="page">
@@ -185,6 +198,13 @@ export const FuelPage = {
                 <small v-if="pitMeasured">{{ planned().toFixed(1) }} s = {{ pitText() }}. {{ DAMAGE_NOTE }}
                   <button v-if="Number(String(inputs.race.pitLoss).replace(',', '.')) !== Number(planned().toFixed(1))" type="button" class="btn-link" @click.prevent="useMeasuredPit">Use this</button></small>
                 <small v-else>Measured automatically once you drive a full pit stop on this track with SetupMan running.</small></label>
+              <label>Formation lap
+                <select v-model="inputs.race.formation" >
+                  <option value="full">Full lap</option>
+                  <option value="short">Short</option>
+                  <option value="none">None</option>
+                </select></label>
+              <label v-if="inputs.race.formation === 'short'">Short formation lap, part of a lap<span class="unit-input"><input v-model="inputs.race.formationPct" inputmode="decimal" :placeholder="SHORT_FORMATION"> %</span></label>
               <label>Safety margin<span class="unit-input"><input v-model="inputs.race.safety" inputmode="decimal" placeholder="2"> L</span></label>
               <label>Tank size (optional)<span class="unit-input"><input v-model="inputs.race.tank" inputmode="decimal" placeholder="e.g. 120"> L</span></label>
               <label v-if="Number(inputs.race.stops) > 0" class="fuel-window">Pit window (optional)

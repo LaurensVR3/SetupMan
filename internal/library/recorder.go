@@ -85,6 +85,8 @@ type recorder struct {
 	coldSince time.Time
 	lastHot   [4]float64
 	hotKnown  bool
+	// the setup driven has telemetry laps 0: the game saves no telemetry of these laps (D-206)
+	noTele bool
 }
 
 // Choice is one setup offered in manual setup select.
@@ -112,6 +114,8 @@ type Recording struct {
 	Air      float64 `json:"air,omitempty"`
 	Road     float64 `json:"road,omitempty"`
 	HasTemps bool    `json:"hasTemps,omitempty"`
+	// NoTelemetry: the setup driven has telemetry laps 0, so the game saves no telemetry (warning, D-206)
+	NoTelemetry bool `json:"noTelemetry,omitempty"`
 }
 
 // Recording returns the current recording state.
@@ -121,7 +125,7 @@ func (l *Library) Recording() Recording {
 	for id, r := range l.recs {
 		if r != nil && r.sessionID != 0 {
 			rec := Recording{Active: true, SessionID: r.sessionID, Game: id, Car: r.car, Track: r.track, SetupID: r.setupID, SetupName: r.setupName, Laps: r.laps,
-				Choices: append([]Choice(nil), r.choices...), Kind: r.kind, Air: r.lastAir, Road: r.lastRoad, HasTemps: r.hasTemps}
+				Choices: append([]Choice(nil), r.choices...), Kind: r.kind, Air: r.lastAir, Road: r.lastRoad, HasTemps: r.hasTemps, NoTelemetry: r.noTele}
 			if r.setupID == 0 {
 				rec.Likely = append([]Choice(nil), r.shortlist...)
 			}
@@ -339,6 +343,7 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 	if r.matchPending && t.Fuel > 0 && !inPits(t) {
 		r.matchPending = false
 		l.matchSetup(g, r, t)
+		l.noteTelemetryLaps(id, r)
 		changed = true
 	} else if inPits(t) && t.Fuel > 0 && t.CompletedLaps == r.startLaps {
 		// Before the first lap, look already in the pit box and pit lane (user, rig 2026-11-21:
@@ -347,6 +352,7 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 		if key := pitKey(t); key != r.pitKey {
 			r.pitKey = key
 			l.matchSetup(g, r, t)
+			l.noteTelemetryLaps(id, r)
 			changed = true
 		}
 	}
@@ -623,6 +629,55 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 	_ = l.db.SetSessionSetup(r.sessionID, ids[i], versions[i], "auto", false)
 }
 
+// noteTelemetryLaps notes whether the setup being driven has telemetry laps 0 in its file, so the
+// game saves no telemetry of these laps (D-206; the owner drove 70 minutes without telemetry). When
+// SetupMan isn't sure which setup it is: only when every likely one has 0. Reads only; one or a few
+// small files, when the setup is looked up.
+func (l *Library) noteTelemetryLaps(gameID string, r *recorder) {
+	field := telemetryLapsField[gameID]
+	if field == "" {
+		return
+	}
+	ids := []int64{r.setupID}
+	if r.setupID == 0 {
+		ids = ids[:0]
+		for _, c := range r.shortlist {
+			ids = append(ids, c.ID)
+		}
+	}
+	was := r.noTele
+	r.noTele = len(ids) > 0
+	for _, id := range ids {
+		r.noTele = r.noTele && l.telemetryLapsZero(gameID, field, id)
+	}
+	if r.noTele && !was {
+		log.Printf("rec %s: telemetry laps is 0 in the setup driven: the game saves no telemetry", gameID)
+	}
+}
+
+// telemetryLapsZero: the setup's file in the game folder has telemetry laps 0 (false when unknown).
+func (l *Library) telemetryLapsZero(gameID, field string, setupID int64) bool {
+	s, err := l.db.Setup(setupID)
+	root := l.folderOf(gameID)
+	if err != nil || s == nil || s.RelPath == "" || root == "" {
+		return false
+	}
+	raw, err := lastopened.ReadFile(filepath.Join(root, filepath.FromSlash(s.RelPath)))
+	if err != nil {
+		return false
+	}
+	fields, err := l.game(gameID).ParseSetup(raw)
+	if err != nil {
+		return false
+	}
+	for _, f := range fields {
+		if f.Path == field {
+			return f.IsNumber() && f.Num == 0
+		}
+	}
+	return false
+}
+
 // shortText names the equally likely setups for the log.
 func shortText(names []string, short []int) string {
 	if len(short) == 0 {
@@ -657,7 +712,7 @@ func (l *Library) SetSessionSetup(sessionID, setupID int64) error {
 		return err
 	}
 	l.recMu.Lock()
-	for _, r := range l.recs {
+	for id, r := range l.recs {
 		if r != nil && r.sessionID == sessionID {
 			r.setupID, r.versionID, r.setupName = setupID, versionID, ""
 			r.manual, r.setKey = setupID != 0, r.lastKey
@@ -665,6 +720,7 @@ func (l *Library) SetSessionSetup(sessionID, setupID int64) error {
 			if s, _ := l.db.Setup(setupID); s != nil {
 				r.setupName = s.Name
 			}
+			l.noteTelemetryLaps(id, r)
 		}
 	}
 	l.recMu.Unlock()
@@ -702,9 +758,10 @@ func (l *Library) SetRecordingSetup(setupID int64) error {
 	}
 	l.recMu.Lock()
 	var r *recorder
-	for _, x := range l.recs {
+	gameID := ""
+	for id, x := range l.recs {
 		if x != nil && x.sessionID != 0 {
-			r = x
+			r, gameID = x, id
 		}
 	}
 	if r == nil {
@@ -725,6 +782,7 @@ func (l *Library) SetRecordingSetup(setupID int64) error {
 		r.setupName = s.Name
 	}
 	r.manual, r.setKey, r.shortlist = true, r.lastKey, nil
+	l.noteTelemetryLaps(gameID, r)
 	log.Printf("rec: setup set by hand to %q (from %s)", r.setupName, from)
 	l.recMu.Unlock()
 	l.publish(Event{Type: "history-changed"})
@@ -767,13 +825,14 @@ func (l *Library) SetStintSetup(sessionID int64, stint int, setupID int64) error
 		_ = l.db.SetSessionSetup(sessionID, setupID, versionID, "manual", false)
 	}
 	l.recMu.Lock()
-	for _, r := range l.recs {
+	for id, r := range l.recs {
 		if r != nil && r.sessionID == sessionID && last {
 			r.setupID, r.versionID, r.setupName = setupID, versionID, ""
 			if s, _ := l.db.Setup(setupID); s != nil {
 				r.setupName = s.Name
 			}
 			r.manual, r.setKey, r.shortlist = setupID != 0, r.lastKey, nil
+			l.noteTelemetryLaps(id, r)
 		}
 	}
 	l.recMu.Unlock()

@@ -131,13 +131,12 @@ export function duration(ms) {
   return h ? `${h} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`;
 }
 
-// Channel sets of the analysis presets (D-159: driver, tyres, brakes, suspension, any channel).
+// Ready-made channel sets of Lap analysis (D-159). The user's own presets come after them (issue #6).
 export const PRESETS = [
   { id: "driver", label: "Driver", channels: ["SPEED", "THROTTLE", "BRAKE", "STEERANGLE", "STEER", "GEAR", "RPMS"] },
   { id: "tyres", label: "Tyres", channels: ["SPEED", "TYRE_PRESS_LF", "TYRE_PRESS_RF", "TYRE_PRESS_LR", "TYRE_PRESS_RR", "TYRE_TAIR_LF", "TYRE_TAIR_RF", "TYRE_TAIR_LR", "TYRE_TAIR_RR", "x:SLIP_ANGLE_FL", "x:SLIP_ANGLE_FR", "x:SLIP_ANGLE_RL", "x:SLIP_ANGLE_RR"] },
   { id: "brakes", label: "Brakes", channels: ["SPEED", "BRAKE", "ABS", "x:ABS_ACTIVE", "BRAKE_TEMP_LF", "BRAKE_TEMP_RF", "BRAKE_TEMP_LR", "BRAKE_TEMP_RR", "x:BRAKE_PRESS_FL", "x:BRAKE_PRESS_RL"] },
   { id: "suspension", label: "Suspension", channels: ["SPEED", "SUS_TRAVEL_LF", "SUS_TRAVEL_RF", "SUS_TRAVEL_LR", "SUS_TRAVEL_RR", "x:RIDE_HEIGHT_F", "x:RIDE_HEIGHT_R", "x:PITCH", "x:ROLL"] },
-  { id: "custom", label: "Custom", channels: [] },
 ];
 
 // Car view: per-wheel values at the cursor and averaged over each lap.

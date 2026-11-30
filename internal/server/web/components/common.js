@@ -12,18 +12,23 @@ export const TopBar = {
     const rec = ref({ active: false });
     const loadRec = () => get("/api/recording").then((r) => (rec.value = r)).catch(() => {});
     watch(() => [store.version, store.lapVersion, store.live], loadRec, { immediate: true });
-    return { store, live, rec };
+    // Telemetry laps 0 in the setup driven (D-206): can be dismissed for this session and setup.
+    const hidden = ref("");
+    const warnKey = computed(() => rec.value.sessionId + "/" + (rec.value.setupId || 0));
+    const teleWarn = computed(() => rec.value.active && rec.value.noTelemetry && hidden.value !== warnKey.value);
+    const hideTeleWarn = () => (hidden.value = warnKey.value);
+    return { store, live, rec, teleWarn, hideTeleWarn };
   },
   template: `
     <header class="topbar">
       <div class="topbar-inner">
         <router-link to="/" class="wordmark" aria-label="SetupMan home">Setup<b>Man</b></router-link>
+        <span v-if="store.app.test" class="test-tag" title="Started with --test: uses only its test folder">Test run</span>
         <nav class="crumbs" aria-label="You are here">
           <template v-for="(c, i) in store.crumbs" :key="i">
             <span class="crumb-sep" aria-hidden="true">/</span>
             <router-link v-if="c.to && i < store.crumbs.length - 1" :to="c.to">{{ c.label }}</router-link>
             <span v-else aria-current="page">{{ c.label }}</span>
-        <span v-if="store.app.test" class="test-tag" title="Started with --test: uses only its test folder">Test run</span>
           </template>
         </nav>
         <router-link v-if="rec.active" :to="rec.setupId ? '/setup/' + rec.setupId : '/'" class="live live-rec" :title="rec.setupName ? 'Lap times are recorded for ' + rec.setupName : 'Lap times are recorded; SetupMan is not sure which setup you are using'">
@@ -66,6 +71,12 @@ export const TopBar = {
            Not in a race once the first lap is done: the setup can't be swapped there (D-178) -->
       <div v-if="rec.active && (rec.choices || []).length && !(rec.kind === 'race' && rec.laps > 0)" class="ss-strip">
         <div class="topbar-inner"><SetupSelect :rec="rec" compact /></div>
+      </div>
+      <div v-if="teleWarn" class="tele-warn" role="alert">
+        <div class="topbar-inner">
+          <p><b>No telemetry is being saved.</b> Telemetry laps is 0 in {{ rec.setupName || 'the setups that fit this car' }}. Set it to 99 in the pits (Electronics tab).</p>
+          <button type="button" class="btn btn-sm" @click="hideTeleWarn">Dismiss</button>
+        </div>
       </div>
       <div v-if="store.offline" class="offline" role="alert">SetupMan isn't running. Start SetupMan.exe again; this page reloads by itself.</div>
     </header>`,

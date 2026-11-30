@@ -22,6 +22,9 @@ type Race struct {
 	// minutes into the race. 0/0 = no window.
 	WindowOpen  float64 `json:"windowOpen"`
 	WindowClose float64 `json:"windowClose"`
+	// Formation lap before the start, in laps (issue #4, D-206): 1 = a full lap, 0.3 = a short one,
+	// 0 = none. nil = a full lap, as it always was.
+	Formation *float64 `json:"formation"`
 }
 
 // Qualifying is the input for qualifying (D-58, D-64, D-66: uses the best lap).
@@ -41,11 +44,12 @@ type Stint struct {
 
 // Plan is the result.
 type Plan struct {
-	Laps     int      `json:"laps"`     // total laps
-	Stints   []Stint  `json:"stints"`   // in order
-	Total    float64  `json:"total"`    // all fuel used, litres
-	Steps    []string `json:"steps"`    // how it was calculated, in plain words
-	Warnings []string `json:"warnings"` // e.g. more than the tank holds
+	Laps      int      `json:"laps"`      // total laps
+	Stints    []Stint  `json:"stints"`    // in order
+	Total     float64  `json:"total"`     // all fuel used, litres
+	Steps     []string `json:"steps"`     // how it was calculated, in plain words
+	Warnings  []string `json:"warnings"`  // e.g. more than the tank holds
+	Formation float64  `json:"formation"` // race: the formation lap counted in the start fuel, in laps
 }
 
 func ceil(x float64) float64 { return math.Ceil(x - 1e-9) } // tolerate float noise (3.2*27 etc.)
@@ -58,11 +62,18 @@ func CalcRace(in Race) (Plan, error) {
 	if in.Stops < 0 || in.PitLoss < 0 || in.Safety < 0 {
 		return Plan{}, errors.New("stops, pit-stop time and safety margin can't be negative")
 	}
+	formation := 1.0
+	if in.Formation != nil {
+		formation = *in.Formation
+	}
+	if !(formation >= 0 && formation <= 1) {
+		return Plan{}, errors.New("the formation lap must be between 0 and 100 % of a lap")
+	}
 	driving := in.Minutes*60 - float64(in.Stops)*in.PitLoss
 	if driving <= 0 {
 		return Plan{}, errors.New("the pit stops take longer than the race")
 	}
-	p := Plan{Laps: int(ceil(driving / in.AvgLap)), Steps: []string{}, Warnings: []string{}}
+	p := Plan{Laps: int(ceil(driving / in.AvgLap)), Formation: formation, Steps: []string{}, Warnings: []string{}}
 	p.Steps = append(p.Steps, fmt.Sprintf("Time driving: %s race − %d × %.0f s in the pits = %.0f s.",
 		minutes(in.Minutes), in.Stops, in.PitLoss, driving))
 	p.Steps = append(p.Steps, fmt.Sprintf("Laps: %.0f s ÷ %s = %.2f, rounded up to %d laps.", driving, lapText(in.AvgLap), driving/in.AvgLap, p.Laps))
@@ -82,10 +93,11 @@ func CalcRace(in Race) (Plan, error) {
 	for i, laps := range stints {
 		var st Stint
 		if i == 0 {
-			// Start fuel: first stint + the out-lap (formation lap), plus the safety margin.
-			st = Stint{Laps: laps, Fuel: ceil(float64(laps+1)*in.FuelPerLap + in.Safety), FuelLabel: "Start with"}
-			p.Steps = append(p.Steps, fmt.Sprintf("Start: (%d laps + 1 out-lap) × %.2f L + %.0f L safety = %.1f L, rounded up to %.0f L.",
-				laps, in.FuelPerLap, in.Safety, float64(laps+1)*in.FuelPerLap+in.Safety, st.Fuel))
+			// Start fuel: first stint + the formation lap, plus the safety margin.
+			need := (float64(laps)+formation)*in.FuelPerLap + in.Safety
+			st = Stint{Laps: laps, Fuel: ceil(need), FuelLabel: "Start with"}
+			p.Steps = append(p.Steps, fmt.Sprintf("Start: (%d laps + %s) × %.2f L + %.0f L safety = %.1f L, rounded up to %.0f L.",
+				laps, formationText(formation), in.FuelPerLap, in.Safety, need, st.Fuel))
 		} else {
 			// At a stop: only this stint's laps; the safety margin is still in the tank.
 			st = Stint{Laps: laps, Fuel: ceil(float64(laps) * in.FuelPerLap), FuelLabel: fmt.Sprintf("Add at stop %d", i)}
@@ -232,6 +244,17 @@ func CalcQualifying(in Qualifying) (Plan, error) {
 		}
 	}
 	return p, nil
+}
+
+// formationText names the formation lap in the calculation steps.
+func formationText(f float64) string {
+	switch f {
+	case 0:
+		return "no formation lap"
+	case 1:
+		return "1 formation lap"
+	}
+	return fmt.Sprintf("%.2f formation lap", f)
 }
 
 func minutes(m float64) string {

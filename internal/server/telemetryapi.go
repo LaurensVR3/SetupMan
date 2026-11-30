@@ -23,8 +23,88 @@ func (s *Server) registerTelemetry() {
 	s.mux.HandleFunc("PUT /api/telemetry/files/{id}/setup", s.handleTelemetrySetup)
 	s.mux.HandleFunc("PUT /api/telemetry/files/{id}/note", s.handleTelemetryNote)
 	s.mux.HandleFunc("PUT /api/telemetry/files/{id}/laps/{n}/reference", s.handleTelemetryReference)
+	s.mux.HandleFunc("GET /api/telemetry/presets", s.handleGetPresets)
+	s.mux.HandleFunc("PUT /api/telemetry/presets", s.handlePutPresets)
 	s.mux.HandleFunc("GET /api/setups/{id}/telemetry", s.handleSetupTelemetry)
 	s.mux.HandleFunc("GET /api/sessions/{id}/telemetry", s.handleSessionTelemetry)
+}
+
+// telePreset is one of the user's own channel sets in Lap analysis (issue #6, D-206). They are kept
+// in SetupMan's library, so every browser and device shares them and full backups include them.
+type telePreset struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Channels []string `json:"channels"`
+}
+
+const (
+	telePresetsKey = "telemetry-presets"
+	maxTelePresets = 20
+)
+
+// handleGetPresets: presets is null until the user has saved any (the page then offers its old Custom set).
+func (s *Server) handleGetPresets(w http.ResponseWriter, r *http.Request) {
+	v, err := s.lib.GetSaved(telePresetsKey)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	var list []telePreset
+	if v != "" && json.Unmarshal([]byte(v), &list) != nil {
+		list = nil
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"presets": list})
+}
+
+func (s *Server) handlePutPresets(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Presets []telePreset `json:"presets"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in); err != nil || in.Presets == nil {
+		writeError(w, http.StatusBadRequest, msgBadRequest)
+		return
+	}
+	if len(in.Presets) > maxTelePresets {
+		writeError(w, http.StatusBadRequest, "SetupMan keeps at most 20 presets of your own. Delete one first.")
+		return
+	}
+	ids, names := map[string]bool{}, map[string]bool{"driver": true, "tyres": true, "brakes": true, "suspension": true}
+	for i := range in.Presets {
+		p := &in.Presets[i]
+		p.Name = strings.TrimSpace(p.Name)
+		if p.Name == "" || len([]rune(p.Name)) > 30 {
+			writeError(w, http.StatusBadRequest, "A preset name has 1 to 30 characters.")
+			return
+		}
+		if low := strings.ToLower(p.Name); names[low] {
+			writeError(w, http.StatusBadRequest, "There is already a preset named "+p.Name+".")
+			return
+		} else {
+			names[low] = true
+		}
+		if p.ID == "" || len(p.ID) > 40 || ids[p.ID] || builtinPreset(p.ID) || len(p.Channels) > 200 {
+			writeError(w, http.StatusBadRequest, msgBadRequest)
+			return
+		}
+		ids[p.ID] = true
+		if p.Channels == nil {
+			p.Channels = []string{}
+		}
+	}
+	b, err := json.Marshal(in.Presets)
+	if err == nil {
+		err = s.lib.SetSaved(telePresetsKey, string(b))
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"presets": in.Presets})
+}
+
+// builtinPreset: the ids of the ready-made sets (telemetry.js).
+func builtinPreset(id string) bool {
+	return id == "driver" || id == "tyres" || id == "brakes" || id == "suspension"
 }
 
 func telemetryError(w http.ResponseWriter, err error) {

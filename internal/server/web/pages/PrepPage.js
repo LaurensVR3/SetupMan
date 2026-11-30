@@ -7,7 +7,7 @@ import { store, stagingDone, showToast } from "../store.js";
 import { setCrumbs, EmptyState } from "../components/common.js";
 import { SessionBadge } from "../components/FamilyTree.js";
 import { lapTime } from "../components/LapTimes.js";
-import { PlanView, pitPlanSeconds, pitLines } from "./FuelPage.js";
+import { PlanView, pitPlanSeconds, pitLines, formationLaps } from "./FuelPage.js";
 
 const SESSIONS = [["Q", "Qualifying"], ["R", "Race"], ["Endurance", "Endurance"]];
 
@@ -151,9 +151,11 @@ export const PrepPage = {
           const pm = pitMeasured.value;
           const pitLoss = pm ? pitPlanSeconds(pm, inp.game) : num(fs.pitLoss);
           plan.result = { kind: "r", plan: await post("/api/fuel/race", { minutes, avgLap: avg[0], fuelPerLap: fuelPerLap[0], stops, pitLoss,
-            safety: fs.safety !== undefined && fs.safety !== "" ? num(fs.safety) : 2, tank: num(fs.tank), windowOpen: num(fs.windowOpen), windowClose: num(fs.windowClose) }) };
+            safety: fs.safety !== undefined && fs.safety !== "" ? num(fs.safety) : 2, tank: num(fs.tank), windowOpen: num(fs.windowOpen), windowClose: num(fs.windowClose),
+            formation: formationLaps(fs) }) };
           plan.basis = [`Average lap ${lapTime(avg[0] * 1000)} (${avg[1]})`, `${fuelPerLap[0].toFixed(2)} L per lap (${fuelPerLap[1]})`,
             stops ? `${stops} mandatory ${stops === 1 ? "stop" : "stops"}` : "no mandatory stop"];
+          if (formationLaps(fs) < 1) plan.basis.push(formationLaps(fs) > 0 ? `Short formation lap, ${Math.round(formationLaps(fs) * 100)} % of a lap (the fuel calculator)` : "No formation lap (the fuel calculator)");
           if (stops) plan.basis.push(...(pm ? pitLines(pm, inp.game, pitLoss) : [pitLoss ? `${pitLoss} s lost per pit stop (the fuel calculator)`
             : "Time lost per pit stop not known yet: counted as 0 s. Drive a full pit stop on this track, or enter it in the fuel calculator."]));
         }

@@ -17,6 +17,34 @@ func TestRaceNoStop(t *testing.T) { // D-54: 45 min, 1:45.0, 3.2 L/lap, 2 L safe
 	}
 }
 
+// Issue #4: the formation lap counts in the start fuel as a full lap (also when not given), a part
+// of a lap, or not at all. Nordschleife 24h: 60 min, 8:30.0, 13 L per lap.
+func TestRaceFormationLap(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	for _, c := range []struct {
+		formation *float64
+		want      float64
+	}{{nil, 119}, {f(1), 119}, {f(0.3), 110}, {f(0), 106}} { // 8 laps: 104 + 2 L + 13 / 13 / 3.9 / 0 L
+		p, err := CalcRace(Race{Minutes: 60, AvgLap: 510, FuelPerLap: 13, Safety: 2, Formation: c.formation})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Laps != 8 || p.Stints[0].Fuel != c.want {
+			t.Errorf("formation %v: %d laps, start fuel %v, want %v", p.Formation, p.Laps, p.Stints[0].Fuel, c.want)
+		}
+	}
+	// only the first stint has the formation lap
+	a, _ := CalcRace(Race{Minutes: 60, AvgLap: 105, FuelPerLap: 3.2, Stops: 1, PitLoss: 25, Safety: 2, Formation: f(0)})
+	if a.Stints[0].Fuel != 57 || a.Stints[1].Fuel != 58 {
+		t.Errorf("one stop without formation lap: %+v", a.Stints)
+	}
+	for _, bad := range []float64{-0.1, 1.5} {
+		if _, err := CalcRace(Race{Minutes: 60, AvgLap: 105, FuelPerLap: 3, Formation: f(bad)}); err == nil {
+			t.Errorf("formation lap %v was accepted", bad)
+		}
+	}
+}
+
 func TestRaceOneStopWithPitLoss(t *testing.T) { // D-63: 45 min, 1 stop, 25 s, 1:45.0 → 26 laps
 	p, err := CalcRace(Race{Minutes: 45, AvgLap: 105, FuelPerLap: 3.2, Stops: 1, PitLoss: 25, Safety: 2})
 	if err != nil {

@@ -54,6 +54,36 @@ func newTest(t *testing.T) (*Server, string) {
 	return New(lib, store, logos.New(filepath.Join(dir, "logos"))), setups
 }
 
+// Own telemetry presets (issue #6): kept by SetupMan, names unique and not those of the ready-made sets.
+func TestTelemetryPresets(t *testing.T) {
+	s, _ := newTest(t)
+	const url = "/api/telemetry/presets"
+	if b := do(t, s, "GET", url, "").Body.String(); !strings.Contains(b, `"presets":null`) {
+		t.Errorf("nothing saved yet: %s", b)
+	}
+	if rec := do(t, s, "PUT", url, `{"presets":[{"id":"p1","name":" Kerbs ","channels":["SPEED","x:ROLL"]},{"id":"p2","name":"Empty"}]}`); rec.Code != 200 {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body)
+	}
+	if b := do(t, s, "GET", url, "").Body.String(); !strings.Contains(b, `"name":"Kerbs","channels":["SPEED","x:ROLL"]`) || !strings.Contains(b, `"name":"Empty","channels":[]`) {
+		t.Errorf("saved presets: %s", b)
+	}
+	for _, bad := range []string{
+		`{}`, `{"presets":[{"id":"p1","name":" "}]}`, `{"presets":[{"id":"p1","name":"Tyres"}]}`,
+		`{"presets":[{"id":"driver","name":"Mine"}]}`, `{"presets":[{"id":"a","name":"X"},{"id":"b","name":"x"}]}`,
+		`{"presets":[{"id":"a","name":"X"},{"id":"a","name":"Y"}]}`, `{"presets":[{"id":"a","name":"` + strings.Repeat("n", 31) + `"}]}`,
+	} {
+		if rec := do(t, s, "PUT", url, bad); rec.Code != 400 {
+			t.Errorf("%s: %d, want 400", bad, rec.Code)
+		}
+	}
+	if rec := do(t, s, "PUT", url, `{"presets":[]}`); rec.Code != 200 {
+		t.Errorf("deleting the last preset: %d", rec.Code)
+	}
+	if b := do(t, s, "GET", url, "").Body.String(); !strings.Contains(b, `"presets":[]`) {
+		t.Errorf("deleted presets must not come back: %s", b)
+	}
+}
+
 func do(t *testing.T, s *Server, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, "http://127.0.0.1:8765"+path, strings.NewReader(body))

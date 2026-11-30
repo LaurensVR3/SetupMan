@@ -17,9 +17,9 @@ import { ExtBadge, addLapsToPack } from "../components/DataPack.js";
 
 const ALWAYS = ["SPEED", "THROTTLE", "BRAKE"]; // corner table
 const CAR = CAR_FAMILIES.flatMap((f) => WHEELS.map(([, ld]) => f.base + "_" + ld));
+// the single Custom set this browser kept before presets could be added (issue #6); becomes the first preset
 const CUSTOM_KEY = "setupman.telemetry.custom";
 const readCustom = () => { try { return JSON.parse(localStorage.getItem(CUSTOM_KEY)) || []; } catch { return []; } };
-const saveCustom = (list) => { try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(list)); } catch { /* private window */ } };
 // 3D view (D-190): 2D or 3D map and the wall's channels, remembered per browser
 const MAP3D_KEY = "setupman.telemetry.map3d";
 const readMap3D = () => {
@@ -193,28 +193,77 @@ export const AnalysisPage = {
       for (const l of laps.value) for (const c of files[l.fileId].channels) if (!m.has(c.name)) m.set(c.name, c);
       return m;
     });
-    const preset = ref(PRESETS.some((p) => p.id === route.query.view) ? route.query.view : "driver");
-    const custom = ref(readCustom());
-    const shownChannels = computed(() => {
-      const list = preset.value === "custom" ? custom.value : PRESETS.find((p) => p.id === preset.value).channels;
-      return list.filter((n) => available.value.has(n));
-    });
+    // Own presets (issue #6) are kept by SetupMan, shared by every browser and device.
+    const own = ref([]); // [{ id, name, channels }]
+    const ownReady = ref(false);
+    const preset = ref(String(route.query.view || "driver"));
+    const ownPreset = computed(() => own.value.find((p) => p.id === preset.value) || null);
+    const current = computed(() => ownPreset.value || PRESETS.find((p) => p.id === preset.value) || PRESETS[0]);
+    const currentId = computed(() => current.value.id);
+    const shownChannels = computed(() => current.value.channels.filter((n) => available.value.has(n)));
+    get("/api/telemetry/presets").then((r) => {
+      if (r.presets) own.value = r.presets;
+      else if (readCustom().length) own.value = [{ id: "custom", name: "Custom", channels: readCustom() }];
+      ownReady.value = true;
+    }).catch((e) => showToast(e.message));
+    let saving = Promise.resolve();
+    function saveOwn(list) {
+      const before = own.value;
+      own.value = list;
+      // one after the other, so a quick second change never arrives before the first
+      saving = saving.then(() => put("/api/telemetry/presets", { presets: list })).catch((e) => {
+        showToast(e.message);
+        if (own.value === list) own.value = before;
+      });
+    }
+    const presetEdit = reactive({ mode: "", name: "" }); // "" | "rename" | "delete"
+    function freeName(base) {
+      const used = new Set([...PRESETS.map((p) => p.label), ...own.value.map((p) => p.name)].map((n) => n.toLowerCase()));
+      for (let i = 1; ; i++) { const n = i === 1 ? base : `${base} ${i}`; if (!used.has(n.toLowerCase())) return n; }
+    }
+    function newPreset(channels) {
+      if (!ownReady.value) return;
+      const p = { id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: freeName("Custom"), channels: [...channels] };
+      saveOwn([...own.value, p]);
+      setPreset(p.id);
+    }
+    function addPreset() { newPreset(current.value.channels); if (ownPreset.value) startRename(); }
+    function startRename() { presetEdit.mode = "rename"; presetEdit.name = ownPreset.value.name; }
+    function renamePreset() {
+      const name = presetEdit.name.trim(), p = ownPreset.value;
+      if (!p || !name) return;
+      const same = (n) => n.toLowerCase() === name.toLowerCase();
+      if (PRESETS.some((x) => same(x.label)) || own.value.some((x) => x.id !== p.id && same(x.name))) { showToast(`There is already a preset named ${name}.`); return; }
+      saveOwn(own.value.map((x) => (x.id === p.id ? { ...x, name } : x)));
+      presetEdit.mode = "";
+    }
+    function deletePreset() {
+      const id = ownPreset.value?.id;
+      setPreset("driver");
+      if (id) saveOwn(own.value.filter((x) => x.id !== id));
+    }
     // the page stays when only the address changes (back button, links): follow it
     watch(() => route.query.laps, (q) => { const next = parseLaps(q); if (next.map(lapKey).join() !== req.value.map(lapKey).join()) req.value = next; });
-    watch(() => route.query.view, (v) => { preset.value = PRESETS.some((p) => p.id === v) ? v : "driver"; });
+    watch(() => route.query.view, (v) => {
+      const next = String(v || "driver");
+      if (next !== preset.value) { preset.value = next; presetEdit.mode = ""; }
+    });
     function setPreset(id) {
       preset.value = id;
+      presetEdit.mode = "";
       router.replace({ query: { ...route.query, view: id === "driver" ? undefined : id } });
     }
-    function toCustom(list) {
-      custom.value = list;
-      saveCustom(list);
-      if (preset.value !== "custom") setPreset("custom");
+    // Changing the channels changes the own preset; on a ready-made set it makes a new own preset.
+    // Channels these laps don't have (another game) stay in the preset.
+    function changeChannels(list) {
+      const p = ownPreset.value;
+      if (p) saveOwn(own.value.map((x) => (x.id === p.id ? { ...x, channels: list } : x)));
+      else newPreset(list);
     }
-    const removeChart = (name) => toCustom(shownChannels.value.filter((n) => n !== name));
+    const removeChart = (name) => changeChannels(current.value.channels.filter((n) => n !== name));
     function toggleChannel(name) {
-      const cur = shownChannels.value;
-      toCustom(cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name]);
+      const cur = current.value.channels;
+      changeChannels(cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name]);
     }
     const picker = ref(false);
     const pickQ = ref("");
@@ -431,7 +480,7 @@ export const AnalysisPage = {
     // data packs (D-201): this lap with its telemetry
     const addToPack = (l) => addLapsToPack([{ fileId: l.fileId, n: l.n, label: lapTime(l.meta.lapMs) + " · " + [l.file.carName, l.setup || l.when, "lap " + l.meta.lap].filter(Boolean).join(", ") }]);
 
-    return { addToPack, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, preset, setPreset,
+    return { addToPack, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
       picker, pickQ, groups, shownChannels, toggleChannel, removeChart, zoomTo, wholeLap, makeFirst, removeLap, finalDelta, backTo,
       facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d };
   },
@@ -539,8 +588,26 @@ export const AnalysisPage = {
           <section class="ta-card ta-charts">
             <div class="ta-toolbar">
               <div class="segmented" role="radiogroup" aria-label="Graphs">
-                <button v-for="p in PRESETS" :key="p.id" type="button" role="radio" :aria-checked="preset === p.id" :class="{ on: preset === p.id }" @click="setPreset(p.id)">{{ p.label }}</button>
+                <button v-for="p in PRESETS" :key="p.id" type="button" role="radio" :aria-checked="currentId === p.id" :class="{ on: currentId === p.id }" @click="setPreset(p.id)">{{ p.label }}</button>
+                <button v-for="p in own" :key="p.id" type="button" role="radio" :aria-checked="currentId === p.id" :class="{ on: currentId === p.id }" @click="setPreset(p.id)">{{ p.name }}</button>
               </div>
+              <form v-if="presetEdit.mode === 'rename' && ownPreset" class="ta-preset-edit" @submit.prevent="renamePreset">
+                <input v-model="presetEdit.name" maxlength="30" aria-label="Preset name" v-focus @keydown.esc="presetEdit.mode = ''">
+                <button type="submit" class="btn btn-sm btn-primary" :disabled="!presetEdit.name.trim()">Save name</button>
+                <button type="button" class="btn btn-sm" @click="presetEdit.mode = ''">Cancel</button>
+              </form>
+              <span v-else-if="presetEdit.mode === 'delete' && ownPreset" class="ta-preset-edit">
+                <span>Delete preset {{ ownPreset.name }}?</span>
+                <button type="button" class="btn btn-sm" @click="deletePreset">Delete preset</button>
+                <button type="button" class="btn btn-sm" @click="presetEdit.mode = ''">Cancel</button>
+              </span>
+              <span v-else class="ta-preset-edit">
+                <button type="button" class="btn btn-sm" :disabled="!ownReady || own.length >= 20" @click="addPreset">Add preset</button>
+                <template v-if="ownPreset">
+                  <button type="button" class="btn btn-sm" @click="startRename">Rename</button>
+                  <button type="button" class="btn btn-sm" @click="presetEdit.mode = 'delete'">Delete</button>
+                </template>
+              </span>
               <button type="button" class="btn btn-sm" @click="picker = !picker" :aria-expanded="picker">Channels</button>
               <span class="ta-cursor">
                 <template v-if="atCursor"><b>{{ atCursor.km }} km</b><span v-for="(t, i) in atCursor.times" :key="i" :style="{ color: t.color }">{{ t.t !== null ? clock(t.t) : '' }}</span></template>
@@ -550,7 +617,7 @@ export const AnalysisPage = {
             <div v-if="picker" class="ta-picker">
               <div class="ta-picker-head">
                 <input v-model="pickQ" type="search" class="search" placeholder="Find a channel" aria-label="Find a channel" v-focus>
-                <span class="ta-picker-note">Ticked channels are shown as graphs. Changing them makes your Custom set.</span>
+                <span class="ta-picker-note">Ticked channels are shown as graphs. {{ ownPreset ? 'Changes are saved in ' + ownPreset.name + '.' : 'Changing them creates a preset of your own.' }}</span>
                 <button type="button" class="btn btn-sm" @click="picker = false">Done</button>
               </div>
               <div class="ta-picker-groups">
