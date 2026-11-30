@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -92,12 +93,23 @@ func (s *Server) registerDataPacks() {
 	s.mux.HandleFunc("POST /api/datapacks/inspect", s.handlePackInspect)
 	s.mux.HandleFunc("POST /api/datapacks/import", s.handlePackImport)
 	s.mux.HandleFunc("GET /api/datapacks", s.handlePackList)
-	s.mux.HandleFunc("GET /api/datapacks/best-laps/{game}", s.handleBestLaps)
+	s.mux.HandleFunc("GET /api/pack-sources", s.handlePackSources)
+	s.mux.HandleFunc("GET /api/pack-defs", s.handlePackDefs)
+	s.mux.HandleFunc("POST /api/pack-defs", s.handleSavePackDef)
+	s.mux.HandleFunc("GET /api/pack-defs/{id}", s.handlePackDef)
+	s.mux.HandleFunc("PUT /api/pack-defs/{id}", s.handleSavePackDef)
+	s.mux.HandleFunc("DELETE /api/pack-defs/{id}", s.handleDeletePackDef)
 	s.mux.HandleFunc("DELETE /api/datapacks/{id}", s.handlePackRemove)
 }
 
-func readPackRequest(w http.ResponseWriter, r *http.Request) (library.PackRequest, bool) {
-	var req library.PackRequest
+// packRequest is a request with the saved pack it belongs to ("" = none).
+type packRequest struct {
+	library.PackRequest
+	DefID string `json:"defId"`
+}
+
+func readPackRequest(w http.ResponseWriter, r *http.Request) (packRequest, bool) {
+	var req packRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, msgBadRequest)
 		return req, false
@@ -110,7 +122,7 @@ func (s *Server) handlePackPreview(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, err := s.lib.PreviewPack(req)
+	p, err := s.lib.PreviewPackDef(req.DefID, req.PackRequest)
 	if err != nil {
 		historyError(w, err)
 		return
@@ -129,7 +141,8 @@ func (s *Server) handlePackCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	name, err := s.lib.WritePack(req, f)
+	items, _ := s.lib.PackItems(req.PackRequest) // before writing: a new version meanwhile shows as changed next time
+	name, err := s.lib.WritePack(req.PackRequest, f)
 	size, _ := f.Seek(0, io.SeekCurrent)
 	if cerr := f.Close(); err == nil {
 		err = cerr
@@ -138,6 +151,11 @@ func (s *Server) handlePackCreate(w http.ResponseWriter, r *http.Request) {
 		os.Remove(f.Name())
 		historyError(w, err)
 		return
+	}
+	if req.DefID != "" {
+		if err := s.lib.NotePackExport(req.DefID, items); err != nil {
+			log.Printf("data pack: the export could not be noted: %v", err)
+		}
 	}
 	tok := s.packs.add(f.Name(), name)
 	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "name": name, "bytes": size})
@@ -240,12 +258,58 @@ func (s *Server) handlePackRemove(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// handleBestLaps lists the user's fastest lap of every car on every track (a best-laps pack).
-func (s *Server) handleBestLaps(w http.ResponseWriter, r *http.Request) {
-	list, err := s.lib.BestLaps(r.PathValue("game"))
+// Saved data packs (Q-DP5, Q-FB2).
+func (s *Server) handlePackSources(w http.ResponseWriter, r *http.Request) {
+	list, err := s.lib.PackSources()
 	if err != nil {
 		historyError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) handlePackDefs(w http.ResponseWriter, r *http.Request) {
+	list, err := s.lib.PackDefs()
+	if err != nil {
+		historyError(w, err)
+		return
+	}
+	for i := range list {
+		list[i].Items = nil // only needed to compare
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) handlePackDef(w http.ResponseWriter, r *http.Request) {
+	d, err := s.lib.PackDef(r.PathValue("id"))
+	if err != nil {
+		historyError(w, err)
+		return
+	}
+	d.Items = nil
+	writeJSON(w, http.StatusOK, d)
+}
+
+func (s *Server) handleSavePackDef(w http.ResponseWriter, r *http.Request) {
+	var d library.PackDef
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&d); err != nil {
+		writeError(w, http.StatusBadRequest, msgBadRequest)
+		return
+	}
+	d.ID = r.PathValue("id")
+	res, err := s.lib.SavePackDef(d)
+	if err != nil {
+		historyError(w, err)
+		return
+	}
+	res.Items = nil
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleDeletePackDef(w http.ResponseWriter, r *http.Request) {
+	if err := s.lib.DeletePackDef(r.PathValue("id")); err != nil {
+		historyError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

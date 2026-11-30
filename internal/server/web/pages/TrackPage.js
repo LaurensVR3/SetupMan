@@ -16,7 +16,7 @@ import { SimilarityGrid } from "../components/SimilarityGrid.js";
 import { CompareTable } from "../components/CompareTable.js";
 import { SessionBadge, FamilyNode } from "../components/FamilyTree.js";
 import { DuplicatesDialog } from "../components/Duplicates.js";
-import { ExtBadge, addSetupsToPack, openPackFile } from "../components/DataPack.js";
+import { ExtBadge, openPackFile } from "../components/DataPack.js";
 
 const TABS = [["setups", "Setups"], ["compare", "Compare"], ["map", "Similarity map"], ["families", "Families"]];
 const SESSION_RANK = { Q: 1, R: 2, Endurance: 3 };
@@ -218,9 +218,7 @@ export const TrackPage = {
     // Clicking anywhere on a row selects it, except on its links and buttons.
     function rowClick(e, r) { if (!e.target.closest("a, button, input, select, label")) toggle(r); }
     const G = computed(() => data.value?.game?.short || "the game"); // short game name, e.g. "AC EVO"
-    function addToPack() { addSetupsToPack(rows.value.filter((r) => r.id && isSel(r) && !r.ext)); }
-    const selOwn = computed(() => rows.value.some((r) => r.id && isSel(r) && !r.ext));
-    return { addToPack, selOwn, G, autoPicked, selCount, chosenLaps, rowClick, delBlocked, delIds, data, error, TABS, tab, setTab, tabCount, sorted, sortBy, sortMark, selected, isSel, toggle, allSelected, toggleAll, dupDlg,
+    return { G, autoPicked, selCount, chosenLaps, rowClick, delBlocked, delIds, data, error, TABS, tab, setTab, tabCount, sorted, sortBy, sortMark, selected, isSel, toggle, allSelected, toggleAll, dupDlg,
       selShown, selHidden, chosen, pair, pickPair, groupCount, unassigned, assign, rows, families, bigFamilies, loners,
       busy, freshSetups, stage, unstage, keep, hideSelected, showSelected, showOnlySelected, tidyNames, downloadIds, delDlg, askDelete, doDelete,
       importFiles, imported, dateTime, pct, plural, kindLabel };
@@ -301,7 +299,6 @@ export const TrackPage = {
               <button type="button" class="btn btn-sm" :disabled="busy || !selHidden.length" @click="showSelected">Show in {{ G }}</button>
             </template>
             <button v-if="!data.game.readOnly" type="button" class="btn btn-sm" :disabled="busy || !selected.length" @click="tidyNames" title="Initials, session, temperature, game version, your codes, then the rest of the old name">Apply naming standard</button>
-            <button type="button" class="btn btn-sm" :disabled="!selOwn" @click="addToPack" title="Send setups with your laps and telemetry to other SetupMan users (one .zip file)">Add to data pack</button>
             <a class="btn btn-sm btn-quiet" :href="'/api/export?ids=' + downloadIds" download :title="data.game.readOnly ? 'The settings of each setup, as SetupMan read them, in a .zip' : 'Plain ' + G + ' setup files (' + data.game.ext + ') in a .zip, without SetupMan notes'">Download {{ selected.length ? 'selected' : 'all' }}</a>
             <template v-if="!data.game.readOnly">
               <button type="button" class="btn btn-sm btn-danger" :disabled="busy || !selected.length" @click="askDelete">Delete…</button>

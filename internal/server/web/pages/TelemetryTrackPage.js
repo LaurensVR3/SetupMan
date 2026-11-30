@@ -17,7 +17,7 @@ import { bytes, duration, lapColors, MAX_LAPS, parseLaps, lapKey, when, dayLabel
 import { showToast } from "../store.js";
 import { LapColumns, colOn } from "../components/LapColumns.js";
 import { TeleDelete } from "../components/TeleDelete.js";
-import { ExtBadge, addLapsToPack, addSetupsToPack } from "../components/DataPack.js";
+import { ExtBadge } from "../components/DataPack.js";
 
 const TABS = [["laps", "Best laps"], ["setups", "Setups"], ["sessions", "Sessions"]];
 const PERIODS = [["all", "All time"], ["365", "Last 12 months"], ["90", "Last 3 months"], ["30", "Last 30 days"], ["7", "Last 7 days"]];
@@ -265,30 +265,13 @@ export const TelemetryTrackPage = {
     // An invalid lap can be faster than the fastest valid one: it gets a minus sign, never "+-".
     const gap = (ms, to) => (!to || ms === to ? "" : (ms > to ? "+" : "−") + (Math.abs(ms - to) / 1000).toFixed(3));
     const isBest = (l) => shownBest.value && !l.ext && l.lapMs === shownBest.value;
-    // data packs (D-201): the picked laps, or every lap with data of an opened session
-    function packSel() { addLapsToPack(sel.value.map((l) => ({ fileId: l.fileId, n: l.n, label: selInfo(l).time + " · " + selInfo(l).label }))); }
-    // a whole session with its setup: one stint → the setup with this session; else the laps by hand
-    // plus the setups of the stints
-    async function packSession(f) {
-      if (!details[fk(f)]) { try { await load(f); } catch (e) { showToast(e.message); return; } }
-      if (f.setupId && stints(f).length <= 1) {
-        addSetupsToPack([{ id: f.setupId, name: f.setupName, telemetry: "chosen", sessions: [`${f.id}-${f.part || f.sessionId || 0}`] }]);
-        return;
-      }
-      const d = details[fk(f)];
-      addSetupsToPack(stints(f).map((x) => ({ id: x.id, name: x.name, telemetry: "none" })), false);
-      const list = d.laps.filter((l) => l.complete && !noData(l)).map((l) => ({ fileId: l.fileId, n: l.n,
-        label: lapTime(l.lapMs) + " · " + [many.value ? f.carName : "", l.lapSetupName || f.setupName || when(f.startedAt), "lap " + l.lap].filter(Boolean).join(", ") }));
-      if (!list.length) { showToast("This session has no laps with telemetry."); return; }
-      addLapsToPack(list);
-    }
     const carBest = (l) => carOf(l.car)?.bestMs === l.lapMs;
 
     return { stints, stintSession, sessionBest, data, error, tab, setTab, TABS, PERIODS, colors, allCars, carsWithLaps, chosen, carOn, toggleCar, allCarsOn, shownCars, many, carOf,
       laps, files, best, overallBest, shownBest, refLapNo, recentLaps, fSetup, fKind, fPeriod, fValid, fPit, shown, kinds, anyInvalid, anyPit, anyTemps, setupsWithLaps, knownSetups,
       filtered, filtersOn, resetFilters, sel, selIndex, pick, clearSel, selInfo, lapLabel, analyse, ref0, bestVsRef, compareCars, setupSel, toggleSetup,
       setupBy, compareSetups, setupGroups, showEmpty, days, months, jumpTo, firstOfMonth, emptyCount, sessionsWithLaps, open, details, toggle, fk, flags,
-      delDlg, refreshOpen, reload, colOn, lapCols, sessCols, noData, anySessionFuel, anySessionTemps, timedLaps, setSetup, setRef, editing, draft, editNote, saveNote, gap, isBest, carBest, packSel, packSession,
+      delDlg, refreshOpen, reload, colOn, lapCols, sessCols, noData, anySessionFuel, anySessionTemps, timedLaps, setSetup, setRef, editing, draft, editNote, saveNote, gap, isBest, carBest,
       lapTime, plural, bytes, duration, when, dateLabel, kindLabel, classCls, PAGE, MAX_LAPS };
   },
   template: `
@@ -460,7 +443,6 @@ export const TelemetryTrackPage = {
                     <router-link v-if="f.setupId" :to="'/setup/' + f.setupId" class="ts-setup-open" title="Open this setup">Open</router-link>
                   </span>
                   <span class="ts-tags">
-                    <button v-if="!f.ext && f.laps" type="button" class="btn btn-sm" @click="packSession(f)" title="Send this whole session (every lap with telemetry) and its setup to other SetupMan users">Add to data pack</button>
                     <ExtBadge :by="f.ext" />
                     <span v-if="f.hasExtra" class="tag tag-ok" title="Extra telemetry log: car position, fuel, lap validity and more">Extra log</span>
                     <span v-if="f.match === 'session' && !f.ext" class="tag" title="Linked to the session SetupMan recorded">Recorded</span>
@@ -526,7 +508,6 @@ export const TelemetryTrackPage = {
             <span v-for="(l, i) in sel" :key="l.fileId + ':' + l.n" class="sel-lap" :style="{ '--c': colors[i] }" :title="selInfo(l).time + ' ' + selInfo(l).label"><b>{{ selInfo(l).time }}</b><span class="sel-text">{{ selInfo(l).label }}</span></span>
             <span class="selbar-gap"></span>
             <button type="button" class="btn btn-quiet" @click="clearSel">Clear</button>
-            <button type="button" class="btn" @click="packSel" title="Send these laps with their telemetry to other SetupMan users">Add to data pack</button>
             <button type="button" class="btn btn-primary" @click="analyse(sel)">{{ sel.length === 1 ? 'Analyse lap' : 'Compare laps' }}</button>
           </template>
         </div>

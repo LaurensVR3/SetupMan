@@ -4,13 +4,13 @@ import { ref, reactive, computed, onMounted, watch, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { get, put, post, enc, api } from "../api.js";
 import { store, applyTheme, showToast } from "../store.js";
-import { dateTime } from "../format.js";
+import { dateTime, plural } from "../format.js";
 import { setCrumbs } from "../components/common.js";
 import { FolderPicker } from "../components/FolderPicker.js";
 import { FamilyTree } from "../components/FamilyTree.js";
 import { LastOpenedNotice } from "../components/LastOpenedNotice.js";
 import { TeleLapsDialog } from "../components/TeleLaps.js";
-import { ExtBadge, openPackFile, addLapsToPack } from "../components/DataPack.js";
+import { ExtBadge, openPackFile } from "../components/DataPack.js";
 import { lapTime } from "../components/LapTimes.js";
 
 const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemetry"], ["compare", "Comparing & history"], ["backups", "Backups & bin"], ["packs", "Data packs"], ["network", "Network"], ["about", "About"]];
@@ -253,9 +253,10 @@ export const SettingsPage = {
     }
 
     // Imported data packs (D-201): what each brought, and Remove.
-    const packs = reactive({ list: [], asking: null, busy: false, exporting: "" });
+    const packs = reactive({ list: [], defs: [], asking: null, busy: false });
     const packDlg = ref(null);
-    const loadPacks = async () => { packs.list = await get("/api/datapacks").catch(() => []); };
+    const loadPacks = async () => { packs.list = await get("/api/datapacks").catch(() => []); packs.defs = await get("/api/pack-defs").catch(() => []); };
+    const packText = (d) => [d.rules?.length ? plural(d.rules.length, "rule") : "", d.setups?.length ? plural(d.setups.length, "setup") : "", d.laps?.length ? plural(d.laps.length, "lap") : ""].filter(Boolean).join(", ") || "Empty";
     function askRemovePack(p) { packs.asking = p; packDlg.value.showModal(); }
     async function removePack() {
       packs.busy = true;
@@ -265,17 +266,6 @@ export const SettingsPage = {
         packDlg.value.close();
         loadPacks();
       } catch (e) { showToast(e.message, 7000); } finally { packs.busy = false; }
-    }
-    // Export my fastest laps (D-201): the fastest lap of every car on every track, with the extra log
-    // where available, as reference laps for other users.
-    async function exportFastest(g) {
-      packs.exporting = g.id;
-      try {
-        const list = await get(`/api/datapacks/best-laps/${g.id}`);
-        if (!list.length) { showToast(`There are no ${g.short} laps with telemetry yet.`); return; }
-        addLapsToPack(list.map((b) => ({ fileId: b.fileId, n: b.n,
-          label: `${lapTime(b.lapMs)} · ${b.trackName} · ${b.carName}` + (b.extra ? " · extra log" : "") })));
-      } catch (e) { showToast(e.message, 7000); } finally { packs.exporting = ""; }
     }
     async function openPack(ev) {
       const f = ev.target.files[0];
@@ -468,7 +458,7 @@ export const SettingsPage = {
     return { issueUrl, lfmId, saveLfm, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
       hist, preview, applyHistory, countNodes, setEndurance, autostart, setAutostart,
       manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
-      teleValue, useTeleFolder, browseTele, setExtraLog, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, backupDirs, openFolder, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, exportFastest, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
+      teleValue, useTeleFolder, browseTele, setExtraLog, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, backupDirs, openFolder, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
   },
   template: `
     <main class="page page-narrow">
@@ -835,15 +825,20 @@ export const SettingsPage = {
         </section>
 
         <section v-if="tab === 'packs'" class="settings-section">
-          <h2>Export</h2>
+          <h2>My data packs</h2>
           <div class="setting setting-stack">
             <div class="setting-text">
-              <p>Exports your fastest valid lap of every car on every track as one data pack: telemetry and, where recorded, SetupMan's extra log. Setups are not included. Other users can compare their laps with these laps or use them as reference laps.</p>
-              <p class="muted-small">Individual setups, sessions and laps: use <b>Add to data pack</b> on a setup page, the setup list of a track page, a Telemetry session or Lap analysis.</p>
+              <p>A data pack sends setups, laps and telemetry to other SetupMan users as one ZIP file. SetupMan keeps what you chose, so you can edit a data pack later and export it again with the newest data.</p>
             </div>
-            <div class="row-actions">
-              <button v-for="g in teleGames" :key="g.id" type="button" class="btn btn-primary" :disabled="!!packs.exporting" @click="exportFastest(g)">Export my fastest laps as data pack<template v-if="teleGames.length > 1"> ({{ g.short }})</template></button>
-            </div>
+            <ul v-if="packs.defs.length" class="backup-list">
+              <li v-for="d in packs.defs" :key="d.id">
+                <span class="bk-when">{{ d.name }}</span>
+                <span class="bk-why">{{ packText(d) }}. {{ d.exported ? 'Last exported ' + dateTime(d.exported) : 'Not exported yet' }}.</span>
+                <span class="bk-actions"><router-link class="btn btn-sm" :to="'/datapack/' + d.id">Edit</router-link></span>
+              </li>
+            </ul>
+            <p v-else class="panel-hint">No data packs yet.</p>
+            <div class="row-actions"><router-link class="btn btn-primary" to="/datapack/new">Create data pack</router-link></div>
           </div>
         </section>
         <section v-if="tab === 'packs'" class="settings-section">

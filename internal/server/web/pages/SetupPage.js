@@ -15,7 +15,7 @@ import { CompareTable } from "../components/CompareTable.js";
 import { SetupSheet } from "../components/SetupSheet.js";
 import { LapTimes } from "../components/LapTimes.js";
 import { TeleLinks } from "../components/TeleLinks.js";
-import { ExtBadge, addSetupsToPack } from "../components/DataPack.js";
+import { ExtBadge } from "../components/DataPack.js";
 
 const TABS = [["setup", "Setup"], ["history", "History"], ["laps", "Lap times"], ["notes", "Notes & details"]];
 
@@ -228,10 +228,6 @@ export const SetupPage = {
         showToast(`Renamed to ${r.name}.`);
       } catch (e) { showToast(e.message, 7000); } finally { busy.value = false; }
     }
-    function addToPack() {
-      if (menu.value) menu.value.open = false;
-      addSetupsToPack([{ id: data.value.setup.id, name: data.value.setup.name }]);
-    }
     const temp = reactive({ air: "", track: "", plan: null, error: "" });
     async function proposeTemp() {
       temp.plan = null; temp.error = "";
@@ -292,7 +288,7 @@ export const SetupPage = {
       open, diffs, toggleDiff, cmp, parentCols, compareWithParent, versionText,
       busy, stage, unstage, inAcc, sheet, viewVersion, saving, saveEdits, diskSeq, diskBehind, laps, lapTrack, copyToTrack, writeSave, assignSession,
       delDlg, doDelete, undelete,
-      panel, menu, openPanel, newName, rename, temp, proposeTemp, saveTemp, addToPack };
+      panel, menu, openPanel, newName, rename, temp, proposeTemp, saveTemp };
   },
   template: `
     <main class="page">
@@ -323,7 +319,6 @@ export const SetupPage = {
               <div class="menu-list" role="menu">
                 <button v-if="!data.readOnly" type="button" role="menuitem" @click="openPanel('rename')">Rename</button>
                 <button v-if="data.canEdit && ['acc', 'ac'].includes(data.setup.game)" type="button" role="menuitem" @click="openPanel('temp')">Adjust for another temperature</button>
-                <button v-if="!data.readOnly && !data.setup.ext" type="button" role="menuitem" @click="addToPack">Add to data pack…</button>
                 <a role="menuitem" :href="'/api/export?ids=' + data.setup.id" download @click="menu.open = false">{{ data.readOnly ? 'Download settings (.txt)' : 'Download ' + G + ' setup file (' + (data.ext || '.json') + ')' }}</a>
                 <button v-if="!data.readOnly" type="button" role="menuitem" class="menu-danger" @click="menu.open = false; delDlg.showModal()">Delete…</button>
               </div>

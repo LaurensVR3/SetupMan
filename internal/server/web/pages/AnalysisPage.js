@@ -13,7 +13,7 @@ import { lapTime } from "../components/LapTimes.js";
 import { when, kindLabel } from "../telemetry.js";
 import { lapTrack, series, delta, valueAt, signed, lapColors, parseLaps, lapKey, aligner, sameLap, PRESETS, CAR_FAMILIES, WHEELS } from "../telemetry.js";
 import { showToast } from "../store.js";
-import { ExtBadge, addLapsToPack } from "../components/DataPack.js";
+import { ExtBadge } from "../components/DataPack.js";
 
 const ALWAYS = ["SPEED", "THROTTLE", "BRAKE"]; // corner table
 const CAR = CAR_FAMILIES.flatMap((f) => WHEELS.map(([, ld]) => f.base + "_" + ld));
@@ -478,9 +478,8 @@ export const AnalysisPage = {
     const pct = (v) => (v === null ? "–" : v.toFixed(0) + "%");
     const kmh = (v) => (v === null ? "–" : v.toFixed(0));
     // data packs (D-201): this lap with its telemetry
-    const addToPack = (l) => addLapsToPack([{ fileId: l.fileId, n: l.n, label: lapTime(l.meta.lapMs) + " · " + [l.file.carName, l.setup || l.when, "lap " + l.meta.lap].filter(Boolean).join(", ") }]);
 
-    return { addToPack, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
+    return { req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
       picker, pickQ, groups, shownChannels, toggleChannel, removeChart, zoomTo, wholeLap, makeFirst, removeLap, finalDelta, backTo,
       facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d };
   },
@@ -516,7 +515,6 @@ export const AnalysisPage = {
               <button v-if="i" type="button" class="btn-link" @click="makeFirst(i)" title="Compare the other laps with this one">Compare against this</button>
               <button v-if="l.meta.complete" type="button" class="btn-link ta-ref" :class="{ on: l.meta.reference }" @click="toggleRef(l)" :aria-pressed="!!l.meta.reference"
                 :title="l.meta.reference ? 'Reference lap for the ' + l.file.carName + ' on this track. Click to clear.' : 'Make this the reference lap for the ' + l.file.carName + ' on this track (one per car)'">{{ l.meta.reference ? '★ Reference lap' : '☆ Make reference' }}</button>
-              <button v-if="!l.file.ext" type="button" class="btn-link" @click="addToPack(l)" title="Send this lap with its telemetry to other SetupMan users">Add to data pack</button>
               <button v-if="laps.length > 1" type="button" class="btn-link" @click="removeLap(i)">Remove</button>
             </span>
           </li>

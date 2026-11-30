@@ -43,24 +43,27 @@ const (
 // PackRequest is what the user ticked in the Create data pack window.
 type PackRequest struct {
 	Setups []PackSetupReq `json:"setups"`
-	Laps   []PackLapReq   `json:"laps"`  // laps picked by hand (a session, Lap analysis)
-	Extra  *bool          `json:"extra"` // the extra log with the telemetry (default on)
+	Laps   []PackLapReq   `json:"laps"`            // laps picked by hand (a session, Lap analysis)
+	Extra  *bool          `json:"extra"`           // the extra log with the telemetry (default on)
+	Rules  []PackRule     `json:"rules,omitempty"` // setups and laps looked up at every export (Q-FB2)
 }
 
 // PackSetupReq is one setup in the pack.
 type PackSetupReq struct {
 	ID        int64    `json:"id"`
-	History   bool     `json:"history"`   // every version, not just the newest (Q-DP2)
-	Note      bool     `json:"note"`      // the user's notes (off by default, as D-94)
-	LapTimes  bool     `json:"lapTimes"`  // lap time summary
-	Telemetry string   `json:"telemetry"` // PackTele…
-	Sessions  []string `json:"sessions"`  // with PackTeleChosen: PackSession.Key of each session
+	Name      string   `json:"name,omitempty"` // as shown when it was picked (saved packs)
+	History   bool     `json:"history"`        // every version, not just the newest (Q-DP2)
+	Note      bool     `json:"note"`           // the user's notes (off by default, as D-94)
+	LapTimes  bool     `json:"lapTimes"`       // lap time summary
+	Telemetry string   `json:"telemetry"`      // PackTele…
+	Sessions  []string `json:"sessions"`       // with PackTeleChosen: PackSession.Key of each session
 }
 
 // PackLapReq is one telemetry lap: the file that holds it and its lap number there.
 type PackLapReq struct {
-	FileID int64 `json:"fileId"`
-	N      int   `json:"n"`
+	FileID int64  `json:"fileId"`
+	N      int    `json:"n"`
+	Label  string `json:"label,omitempty"` // as shown when it was picked (saved packs)
 }
 
 // PackPreview is what a pack would hold, for the window before saving.
@@ -70,6 +73,7 @@ type PackPreview struct {
 	Bytes    int64              `json:"bytes"` // about this big
 	By       string             `json:"by"`    // the user's initials ("" = to be filled in first)
 	Warnings []string           `json:"warnings"`
+	Changes  *PackChanges       `json:"changes,omitempty"` // since the last export of a saved pack
 }
 
 // PackPreviewSetup is one setup as the window lists it.
@@ -121,6 +125,10 @@ func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
 	if l.db == nil {
 		return nil, ErrNoHistory
 	}
+	req, err := l.expandRules(req)
+	if err != nil {
+		return nil, err
+	}
 	c := &packChoice{reqs: map[int64]PackSetupReq{}, laps: map[[2]int64]packLap{}, counts: map[int64][4]int{}, sessions: map[int64][]PackSession{}}
 	files := map[int64]*store.TeleFile{}
 	fileOf := func(id int64) *store.TeleFile {
@@ -139,8 +147,19 @@ func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
 			continue
 		}
 		s, err := l.db.Setup(r.ID)
-		if err != nil || s == nil || !s.DeletedAt.IsZero() {
-			return nil, history.ErrNotFound
+		if err != nil {
+			return nil, err
+		}
+		if s == nil || !s.DeletedAt.IsZero() { // a saved pack can hold setups that were deleted since
+			name := r.Name
+			if s != nil {
+				name = s.Name
+			}
+			if name == "" {
+				name = "A setup"
+			}
+			c.warnings = append(c.warnings, name+" is no longer in SetupMan and is left out.")
+			continue
 		}
 		if s.Ext != "" {
 			c.warnings = append(c.warnings, fmt.Sprintf("%s is from %s's data pack and can't be exported.", s.Name, s.Ext))
@@ -196,7 +215,7 @@ func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
 		chosen := map[string][]store.TeleLapRow{PackTeleBest: best, PackTeleSession: perSession, PackTeleAll: mine, PackTeleChosen: picked}[r.Telemetry]
 		c.counts[s.ID] = [4]int{len(best), len(perSession), len(mine), len(chosen)}
 		for _, row := range chosen {
-			if f := fileOf(row.FileID); f != nil && !f.Missing {
+			if f := fileOf(row.FileID); f != nil && !f.Missing && !logsWithoutClock(l.game(f.Game)) {
 				add(f, row.TeleLap)
 			}
 		}
@@ -204,6 +223,15 @@ func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
 	for _, r := range req.Laps {
 		f := fileOf(r.FileID)
 		if f == nil || f.Missing {
+			name := r.Label
+			if name == "" {
+				name = "A lap"
+			}
+			c.warnings = append(c.warnings, name+": its telemetry is no longer there, so it is left out.")
+			continue
+		}
+		if logsWithoutClock(l.game(f.Game)) {
+			c.warnings = append(c.warnings, "Laps of "+game.Short(l.game(f.Game))+" can't be put in a data pack yet.")
 			continue
 		}
 		if f.Ext != "" {
@@ -228,6 +256,25 @@ func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
 		return nil, errors.New("select at least one setup or lap for the data pack")
 	}
 	return c, nil
+}
+
+// PreviewPackDef is PreviewPack for a saved pack: with what changed since its last export.
+func (l *Library) PreviewPackDef(id string, req PackRequest) (*PackPreview, error) {
+	p, err := l.PreviewPack(req)
+	if err != nil || id == "" {
+		return p, err
+	}
+	d, err := l.PackDef(id)
+	if err != nil || d.Exported == nil {
+		return p, nil
+	}
+	items, err := l.PackItems(req)
+	if err != nil {
+		return nil, err
+	}
+	ch := packChanges(d.Items, items)
+	p.Changes = &ch
+	return p, nil
 }
 
 // PreviewPack says what a pack would hold and about how big it would be.

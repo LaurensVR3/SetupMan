@@ -1271,9 +1271,6 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .ext-badge { display: inline-block; font: 600 11px/1 var(--display); letter-spacing: .03em; padding: 3px 6px 2px; border-radius: 5px;
   color: var(--ext); background: var(--ext-bg); border: 1px solid color-mix(in srgb, var(--ext) 45%, transparent); vertical-align: middle; white-space: nowrap;
   width: fit-content; justify-self: start; align-self: start; }
-.pack-chip { position: fixed; right: 20px; bottom: 20px; z-index: 15; font: 600 14px var(--display); letter-spacing: .02em; padding: 10px 16px; border-radius: 999px;
-  border: 1px solid var(--ext); background: var(--surface); color: var(--ext); box-shadow: var(--shadow-hover); cursor: pointer; }
-.pack-chip:hover { background: var(--ext-bg); }
 .pack-dialog { width: min(720px, 96vw); max-height: 90vh; }
 .pack-dialog h2 .ext-badge { margin-left: 6px; font-size: 13px; }
 .pack-section { margin-top: 14px; }
@@ -1305,3 +1302,21 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .pack-session { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 14px; padding: 3px 0; }
 .pack-session .pack-where { display: inline; }
 .pack-section .pack-laps { max-height: 280px; overflow: auto; }
+
+/* ---------- create / edit a data pack (Q-DP5) ---------- */
+.pk-name { display: grid; gap: 4px; max-width: 520px; margin: 0 0 16px; color: var(--ink-2); font-size: 13.5px; }
+.pk-name input, .pk-filter select, .pk-filter input { font: inherit; font-size: 15px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-2); color: var(--ink); min-width: 0; max-width: 100%; }
+.pk-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.pk-main { display: grid; gap: 14px; min-width: 0; justify-items: stretch; }
+.pk-main > .segmented { justify-self: start; }
+.pk-side { position: sticky; top: 76px; display: grid; gap: 10px; }
+.pk-side .pack-laps { max-height: 50vh; overflow: auto; }
+.pk-side .btn-primary { justify-self: start; }
+.pk-filter { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 8px 0; }
+.pk-filter label { display: grid; gap: 4px; color: var(--ink-2); font-size: 13.5px; min-width: 0; }
+.pk-check { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; cursor: pointer; overflow-wrap: anywhere; }
+.pk-track { margin-top: 10px; }
+.pk-track-head { display: flex; gap: 12px; align-items: baseline; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.pk-laps { max-height: 420px; overflow: auto; }
+.pk-changes ul { margin: 4px 0 8px; padding-left: 20px; }
+@media (max-width: 860px) { .pk-layout { grid-template-columns: minmax(0, 1fr); } .pk-side { position: static; } }

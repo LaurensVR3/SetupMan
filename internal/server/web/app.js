@@ -5,12 +5,13 @@ import { post, needPin } from "./api.js";
 import { createRouter, createWebHashHistory } from "vue-router";
 import { store, loadSettings, listen } from "./store.js";
 import { TopBar } from "./components/common.js";
-import { DataPackDialog, PackImportDialog, PackChip } from "./components/DataPack.js";
+import { PackImportDialog } from "./components/DataPack.js";
 import { OverviewPage } from "./pages/OverviewPage.js";
 import { GamePage } from "./pages/GamePage.js";
 import { CarPage } from "./pages/CarPage.js";
 import { TrackPage } from "./pages/TrackPage.js";
 import { SettingsPage } from "./pages/SettingsPage.js";
+import { PackPage } from "./pages/PackPage.js";
 import { SetupPage } from "./pages/SetupPage.js";
 import { FuelPage } from "./pages/FuelPage.js";
 import { ManualPage } from "./pages/ManualPage.js";
@@ -27,6 +28,7 @@ const router = createRouter({
     { path: "/", component: OverviewPage },
     { path: "/settings", component: SettingsPage },
     { path: "/setup/:id", component: SetupPage },
+    { path: "/datapack/:id", component: PackPage },
     { path: "/:game", component: GamePage },
     { path: "/:game/:car", component: CarPage },
     { path: "/:game/:car/:track", component: TrackPage },
@@ -67,7 +69,7 @@ const PinScreen = {
 };
 
 const App = {
-  components: { TopBar, PinScreen, DataPackDialog, PackImportDialog, PackChip },
+  components: { TopBar, PinScreen, PackImportDialog },
   setup: () => ({ store, needPin }),
   template: `
     <PinScreen v-if="needPin" />
@@ -75,9 +77,7 @@ const App = {
     <TopBar />
     <!-- Pages are keyed by path, not fullPath: switching tabs (?tab=) keeps the page and its selection. -->
     <router-view v-if="store.settings" v-slot="{ Component, route }"><component :is="Component" :key="route.path" /></router-view>
-    <DataPackDialog v-if="store.settings" />
     <PackImportDialog v-if="store.settings" />
-    <PackChip />
     <div v-if="store.toast" class="toast" role="status">{{ store.toast }}</div>
     <div v-if="store.dropHint" class="drop-overlay" aria-hidden="true"><div class="drop-box">{{ store.dropHint }}</div></div>
     </template>`,
