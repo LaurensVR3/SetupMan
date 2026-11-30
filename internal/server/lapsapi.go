@@ -201,7 +201,9 @@ func (s *Server) handleTrackLaps(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"stats": st, "unassigned": un, "perSetup": per, "pitLoss": pl})
+	full, short := s.lib.FormationLaps(game, car, track)
+	writeJSON(w, http.StatusOK, map[string]any{"stats": st, "unassigned": un, "perSetup": per, "pitLoss": pl,
+		"formation": map[string]any{"full": full, "short": short}})
 }
 
 func (s *Server) handleRecording(w http.ResponseWriter, r *http.Request) {

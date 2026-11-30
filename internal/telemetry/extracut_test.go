@@ -94,3 +94,54 @@ func TestExtraLogCutReal(t *testing.T) {
 	}
 	t.Logf("%d laps cut and read back", n)
 }
+
+// The formation lap (Q-FU2): the clock starts with it and restarts at the line without a counted lap
+// (ACC, rig 2026-11-29). A grid start (AC) or a log that begins during it gives none.
+func TestFormation(t *testing.T) {
+	type seg struct {
+		secs           int
+		lap            float32
+		clock0, clock1 float32
+		pos0, pos1     float32
+		fuel0, fuel1   float32
+	}
+	build := func(segs ...seg) *ExtraLog {
+		x := &ExtraLog{Header: ExtraHeader{Hz: 10}}
+		for _, n := range []string{ExtraLapCount, ExtraLapTime, "LAP_POS", "FUEL"} {
+			x.Header.Channels = append(x.Header.Channels, ExtraChannel{Name: n})
+		}
+		x.Data = make([][]float32, 4)
+		for _, s := range segs {
+			for i := 0; i < s.secs*10; i++ {
+				f := float32(i) / float32(s.secs*10)
+				x.T = append(x.T, float32(len(x.T))/10)
+				for c, v := range []float32{s.lap, s.clock0 + (s.clock1-s.clock0)*f, s.pos0 + (s.pos1-s.pos0)*f, s.fuel0 + (s.fuel1-s.fuel0)*f} {
+					x.Data[c] = append(x.Data[c], v)
+				}
+			}
+		}
+		return x
+	}
+	load := seg{20, 0, 0, 0, .998, .998, 0, 0}
+	race := seg{100, 0, 0, 100000, 0, 1, 57.2, 54.2}
+	full := build(load, seg{30, 0, 0, 0, .998, .998, 61, 61}, seg{240, 0, 0, 240000, 0, 1, 61, 57.2}, race)
+	if f, short, ok := full.Formation(); !ok || short || f < 3.7 || f > 3.9 {
+		t.Errorf("full: %v %v %v", f, short, ok)
+	}
+	part := build(load, seg{30, 0, 0, 0, .8, .8, 61, 61}, seg{60, 0, 0, 60000, .8, 1, 61, 60.2}, seg{100, 0, 0, 100000, 0, 1, 60.2, 57.2})
+	if f, short, ok := part.Formation(); !ok || !short || f < 0.7 || f > 0.9 {
+		t.Errorf("short: %v %v %v", f, short, ok)
+	}
+	for name, x := range map[string]*ExtraLog{
+		"grid start":        build(seg{120, 0, 0, 0, .99, .99, 19, 19}, seg{100, 0, 0, 100000, 0, 1, 19, 17.4}, seg{100, 1, 0, 100000, 0, 1, 17.4, 16}),
+		"started during it": build(seg{100, 0, 90000, 190000, .4, 1, 59, 57.2}, race),
+		"back to the pits":  build(load, seg{30, 0, 0, 0, .998, .998, 61, 61}, seg{60, 0, 0, 60000, 0, .4, 61, 60}, race),
+		"waiting at line":   build(load, seg{60, 0, 0, 60000, .99, .999, 61, 60.95}, seg{100, 0, 0, 100000, 0, 1, 60.95, 58}),
+		"only loading":      build(load),
+		"no channels":       {T: []float32{0, 1}},
+	} {
+		if f, _, ok := x.Formation(); ok {
+			t.Errorf("%s: found a formation lap of %.1f L", name, f)
+		}
+	}
+}

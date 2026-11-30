@@ -1088,6 +1088,25 @@ func (q Q) SessionsForSetup(setupID int64) ([]Session, error) {
 	return out, rows.Err()
 }
 
+// RaceSessions returns the newest recorded races on a car and track.
+func (q Q) RaceSessions(game, car, track string, limit int) ([]int64, error) {
+	rows, err := q.ex.Query(`SELECT id FROM sessions WHERE game = ? AND car = ? COLLATE NOCASE AND track = ? COLLATE NOCASE AND kind = 'race' AND ext = ''
+		ORDER BY started_at DESC LIMIT ?`, game, car, track, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // UnassignedSessions returns sessions on a car and track with laps but no known setup, newest first.
 func (q Q) UnassignedSessions(game, car, track string) ([]Session, error) {
 	rows, err := q.ex.Query(`SELECT s.id, s.game, s.car, s.track, s.kind, s.started_at, s.match,

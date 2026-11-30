@@ -8,6 +8,7 @@ import (
 	"setupman/internal/history"
 	"setupman/internal/naming"
 	"setupman/internal/store"
+	"setupman/internal/telemetry"
 )
 
 // LapStats sums up laps (spec D-44, D-48).
@@ -259,6 +260,44 @@ func (l *Library) TrackLapTimes(gameID, car, track string) (LapStats, error) {
 		return LapStats{}, err
 	}
 	return statsOf(laps), nil
+}
+
+// FormationLap is the fuel a formation lap took on a car and track, from the own recorded races (Q-FU2).
+type FormationLap struct {
+	Litres float64 `json:"litres"` // average
+	Races  int     `json:"races"`  // how many races it comes from
+}
+
+// FormationLaps measures full and short formation laps in the last races on a car and track that have
+// an extra log; at most three of each. Races = 0: not seen yet.
+func (l *Library) FormationLaps(gameID, car, track string) (full, short FormationLap) {
+	if l.db == nil || l.TelemetryDir == "" {
+		return
+	}
+	ids, err := l.db.RaceSessions(gameID, car, track, 10)
+	if err != nil {
+		return
+	}
+	add := func(f *FormationLap, litres float64) {
+		if f.Races < 3 {
+			f.Litres = (f.Litres*float64(f.Races) + litres) / float64(f.Races+1)
+			f.Races++
+		}
+	}
+	for _, id := range ids {
+		x, err := telemetry.ReadExtra(telemetry.ExtraPath(l.TelemetryDir, gameID, id))
+		if err != nil {
+			continue
+		}
+		if fuel, isShort, ok := x.Formation(); ok {
+			if isShort {
+				add(&short, fuel)
+			} else {
+				add(&full, fuel)
+			}
+		}
+	}
+	return
 }
 
 // TrackSetupLapTimes sums up the laps of each setup on a car and track (lap times in Compare, D-141).

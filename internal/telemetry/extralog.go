@@ -303,6 +303,56 @@ func clockRestart(prev, cur float32) bool {
 	return cur < 3000 && prev > cur+1000
 }
 
+// Formation finds the formation lap at the start of a race's log (Q-FU2): the fuel it used, and
+// whether it was a short one (the car started part-way round the lap). The game's lap clock starts
+// with the formation lap and restarts at the line without a lap being counted. ok = false when there
+// is none (a standing start from the grid, AC) or it can't be read reliably: SetupMan started
+// during it, or the car did not go round to the line.
+func (x *ExtraLog) Formation() (fuel float64, short, ok bool) {
+	li, ti, pi, fi := x.Index(ExtraLapCount), x.Index(ExtraLapTime), x.Index("LAP_POS"), x.Index("FUEL")
+	if li < 0 || ti < 0 || pi < 0 || fi < 0 {
+		return 0, false, false
+	}
+	lap, clock, pos, tank := x.Data[li], x.Data[ti], x.Data[pi], x.Data[fi]
+	n := len(x.T)
+	i := 0
+	for i < n && tank[i] <= 0 { // while loading the game reports 0 L
+		i++
+	}
+	if i == n || clock[i] >= 3000 || lap[i] != 0 {
+		return 0, false, false
+	}
+	start := i
+	for start < n && lap[start] == 0 && clock[start] < 1000 { // waiting on the grid
+		start++
+	}
+	if start == n {
+		return 0, false, false
+	}
+	for k := start + 1; k < n && lap[k] == 0 && x.T[k]-x.T[start] < 15*60; k++ {
+		if !clockRestart(clock[k-1], clock[k]) {
+			continue
+		}
+		used := float64(tank[start] - tank[k])
+		p0 := pos[start]
+		isShort := p0 > 0.05 && p0 < 0.95
+		// A car that waits just before the line restarts the clock too (rig, sessions 20 and 27: 0.04 L):
+		// a full formation lap goes round the whole track, a short one at least a twentieth of it.
+		round := [4]bool{}
+		for j := start; j < k; j++ {
+			if p := pos[j]; p >= 0 && p < 1 {
+				round[int(p*4)] = true
+			}
+		}
+		if clock[k-1] < 20000 || used <= 0.1 || used > 30 || (pos[k-1] < 0.9 && pos[k-1] > 0.1) ||
+			!isShort && round != [4]bool{true, true, true, true} {
+			return 0, false, false
+		}
+		return used, isShort, true
+	}
+	return 0, false, false
+}
+
 // FindLap returns the first extra-log lap with this lap time (within 3 ms). Two laps of one session
 // with the same time to the millisecond are rare enough to ignore.
 func (x *ExtraLog) FindLap(lapMs int) (ExtraLap, bool) {
