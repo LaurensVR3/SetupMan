@@ -4,6 +4,7 @@ package acr
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -13,6 +14,7 @@ import (
 
 	"setupman/internal/compare"
 	"setupman/internal/game"
+	"setupman/internal/games/acc"
 	"setupman/internal/games/gamekit"
 	"setupman/internal/lastopened"
 	"setupman/internal/setup"
@@ -23,14 +25,16 @@ const SaveFile = "CarSetupsDataSaveSlot.sav"
 
 // Game is the AC Rally implementation of game.Game.
 type Game struct {
-	live gamekit.ProcessLive
+	live   *acc.Live
+	logged time.Time // when the live data was last written to the log (R-44)
 }
 
 // New creates the AC Rally game.
 func New() *Game {
-	// acr.exe is the name the user gave (Q-G2), but AC Rally 0.7 never showed as running with it
-	// (Q-ACR1). The real program name is to be read on the rig while the game runs (R-14, D-136).
-	return &Game{live: gamekit.ProcessLive{Exes: []string{"acr.exe"}}}
+	// The name the user gave (Q-G2); detection works with it (owner 2026-11-30, Q-PA3).
+	g := &Game{}
+	g.live = acc.NewLive(g.read, "acr.exe")
+	return g
 }
 
 func (g *Game) ID() string       { return "acr" }
@@ -43,7 +47,24 @@ func (g *Game) ReadOnlyReason() string {
 	return "AC Rally keeps all setups in one save file. SetupMan can change the values of a setup in it, after a backup; rename, add or remove AC Rally setups in the game."
 }
 
-// Live reports whether AC Rally runs (driving isn't detected yet).
+// read looks at AC Rally's live data. Players report that it fills the same pages as ACC; that is not
+// documented, so SetupMan only uses them for "driving or not" and writes what they hold to its log
+// every 20 seconds while driving. Recording stages follows once that is checked (R-44).
+func (g *Game) read() acc.Sample {
+	s := acc.ReadPages()
+	if s.OK && s.Status == 2 && time.Since(g.logged) >= 20*time.Second {
+		g.logged = time.Now()
+		t := s.T
+		log.Printf("acr live data: car %q track %q session %q laps %d current %d last %d pos %.3f speed %.0f fuel %.1f pit %v lane %v valid %v air %.1f road %.1f press %.1f temps %.0f",
+			t.Car, t.Track, t.Session, t.CompletedLaps, t.CurrentLapMs, t.LastLapMs, t.LapProgress, s.Speed, t.Fuel, t.InPit, t.InPitLane, t.ValidLap, t.AirTemp, t.RoadTemp, t.Pressures, t.TyreTemps)
+	}
+	return s
+}
+
+// StartedAt returns when AC Rally's program started (false when it isn't running).
+func (g *Game) StartedAt() (time.Time, bool) { return gamekit.StartedAt("acr.exe") }
+
+// Live reports whether the player is driving (AC Rally's live data isn't documented, see read).
 func (g *Game) Live() game.LiveState { return g.live.Live() }
 
 // Detect looks for the save folder in %LOCALAPPDATA%\acr\Saved\SaveGames.

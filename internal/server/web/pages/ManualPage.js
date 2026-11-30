@@ -60,8 +60,8 @@ export const ManualPage = {
               <ul>
                 <li><b>Assetto Corsa Competizione (ACC)</b>: everything in this manual.</li>
                 <li><b>Assetto Corsa (AC)</b>: setups (.ini files) are read, compared and kept with their history; with folder management, SetupMan controls which setups AC lists. Values can be changed, and laps are recorded with pit stop advice (see <a href="#/manual" @click.prevent="go('recognition')">Which setup you drive</a> for what AC reports). Car and track names come from the installed game.</li>
-                <li><b>Assetto Corsa EVO (AC EVO)</b>: setups (.carsetup files) are read, compared and kept with their history; with folder management, SetupMan controls which setups AC EVO lists. The file does not name its settings, so some setting names are SetupMan's best reading and may change.</li>
-                <li><b>Assetto Corsa Rally (AC Rally)</b>: setups are read, compared and kept with their history. AC Rally keeps all setups in one save file, so SetupMan never changes, renames or removes them; do that in the game.</li>
+                <li><b>Assetto Corsa EVO (AC EVO)</b>: setups (.carsetup files) are read, compared and kept with their history; with folder management, SetupMan controls which setups AC EVO lists. The file does not name its settings: the settings SetupMan is sure of can be changed, the others are only shown. Laps are recorded while you drive, and its telemetry is read.</li>
+                <li><b>Assetto Corsa Rally (AC Rally)</b>: setups are read, compared and kept with their history. AC Rally keeps all setups in one save file. Change numbers in SetupMan, then select <b>Write to AC Rally</b> with the game closed; a backup is made first (Settings → Backups &amp; bin restores it). New setups are made, renamed and removed in the game.</li>
               </ul>
               <p>Settings → <router-link to="/settings?tab=about">About</router-link> has a table of the features per game.</p>
             </section>

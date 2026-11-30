@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"setupman/internal/folderbackup"
 	"setupman/internal/game"
@@ -14,8 +15,10 @@ import (
 // saveGame is a fake game that keeps its setups in one save file: here, setup "a"'s file content.
 type saveGame struct {
 	fakeGame
-	fail bool
+	fail, running bool
 }
+
+func (g *saveGame) StartedAt() (time.Time, bool) { return time.Now(), g.running }
 
 func (g *saveGame) ReadOnlyReason() string { return "one save file" }
 func (g *saveGame) SaveFileName() string   { return "save.dat" }
@@ -65,7 +68,11 @@ func TestWriteSave(t *testing.T) {
 	if _, err := l.WriteSave(id); err == nil {
 		t.Error("written while the game runs")
 	}
-	g.live, g.fail = game.LiveUnknown, true
+	g.live, g.running = game.LiveUnknown, true
+	if _, err := l.WriteSave(id); err == nil {
+		t.Error("written although Windows says the game runs")
+	}
+	g.running, g.fail = false, true
 	if _, err := l.WriteSave(id); err == nil {
 		t.Error("written although it was not safe")
 	}

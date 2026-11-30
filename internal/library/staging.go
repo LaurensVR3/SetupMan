@@ -851,6 +851,11 @@ func (l *Library) WriteSave(setupID int64) (EditResult, error) {
 		if l.NoLive {
 			return true // a test run uses its own folders (D-207)
 		}
+		if st, ok := g.(game.StartTimer); ok { // ask Windows itself: the live state is a moment behind
+			if _, running := st.StartedAt(); running {
+				return false
+			}
+		}
 		lr, ok := g.(game.LiveReader)
 		return ok && lr.Live() == game.LiveUnknown
 	}

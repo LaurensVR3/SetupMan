@@ -424,7 +424,11 @@ func (l *Library) linkTelemetry(id string) int {
 	n := 0
 	for _, f := range files {
 		end := f.StartedAt.Add(time.Duration(f.DurationMs)*time.Millisecond + 2*time.Minute)
-		sessions, err := l.db.SessionsBetween(id, f.Car, f.Track, f.StartedAt.Add(-15*time.Minute), end)
+		track := f.Track
+		if n, ok := l.game(id).(game.TelemetryNamer); ok {
+			track = n.SessionTrack(strings.ToLower(track)) // the sessions' track has no layout (AC EVO)
+		}
+		sessions, err := l.db.SessionsBetween(id, f.Car, track, f.StartedAt.Add(-15*time.Minute), end)
 		if err != nil || len(sessions) == 0 {
 			continue
 		}

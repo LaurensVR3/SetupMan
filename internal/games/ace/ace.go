@@ -5,8 +5,11 @@ package ace
 import (
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"setupman/internal/game"
+	"setupman/internal/games/acc"
 	"setupman/internal/games/gamekit"
 	"setupman/internal/setup"
 )
@@ -16,14 +19,20 @@ const SteamAppID = "3058630"
 
 // Game is the AC EVO implementation of game.Game.
 type Game struct {
-	// The program names are not confirmed yet (Q-G2); any of them counts as "AC EVO runs".
-	live gamekit.ProcessLive
+	live         *acc.Live
+	namesMu      sync.Mutex
+	namesAt      time.Time
+	cars, tracks []string
 }
+
+// exe is AC EVO's program, confirmed by the user (Q-G2, Q-PA3).
+const exe = "AssettoCorsaEVO.exe"
 
 // New creates the AC EVO game.
 func New() *Game {
-	// Program name confirmed by the user (Q-G2).
-	return &Game{live: gamekit.ProcessLive{Exes: []string{"AssettoCorsaEVO.exe"}}}
+	g := &Game{}
+	g.live = acc.NewLive(g.read, exe)
+	return g
 }
 
 func (g *Game) ID() string       { return "ace" }
@@ -31,7 +40,7 @@ func (g *Game) Name() string     { return "Assetto Corsa EVO" }
 func (g *Game) Short() string    { return "AC EVO" }
 func (g *Game) SetupExt() string { return ".carsetup" }
 
-// Live reports whether AC EVO runs (driving isn't detected yet).
+// Live reports whether the player is driving (D-215).
 func (g *Game) Live() game.LiveState { return g.live.Live() }
 
 // Detect looks for AC EVO via Steam and for its setups folder in Saved Games.

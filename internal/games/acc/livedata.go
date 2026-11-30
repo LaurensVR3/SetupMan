@@ -304,7 +304,10 @@ type liveReader struct {
 	once  sync.Once
 	state atomic.Value // game.LiveState
 	tele  atomic.Value // *game.Telemetry (nil pointer = game not running)
-	bc    *broadcast   // ACC's broadcasting connection for the race leader (D-198); nil for AC
+	// read takes a sample of a game with its own live data (AC EVO); nil = the shared pages of ACC and AC.
+	// Such a game counts as running, not driving, when its data can't be read.
+	read func() sample
+	bc   *broadcast // ACC's broadcasting connection for the race leader (D-198); nil for AC
 }
 
 func newLiveReader() *liveReader {
@@ -389,7 +392,18 @@ func (r *liveReader) step(d *driveState) (wait time.Duration) {
 		r.leader(nil)
 		return gameCheckEvery
 	}
-	s := readSample(r.lay)
+	var s sample
+	if r.read != nil {
+		s = r.read()
+	} else {
+		s = readSample(r.lay)
+	}
+	if !s.ok && r.read != nil {
+		r.state.Store(game.LiveNotDriving)
+		r.tele.Store((*game.Telemetry)(nil))
+		*d = driveState{}
+		return gameCheckEvery
+	}
 	if !s.ok {
 		r.state.Store(game.LiveUnknown)
 		r.tele.Store((*game.Telemetry)(nil))
@@ -415,6 +429,43 @@ func readSample(lay layout) sample {
 	}
 	st, _ := readShared(staticMapName, staticReadSize) // optional
 	return lay.parse(p, g, st)
+}
+
+// Sample is one reading of a game's live data, for games that read it themselves (AC EVO).
+type Sample struct {
+	OK     bool  // the data could be read
+	Status int32 // 0 off, 1 replay, 2 live, 3 pause
+	InPit  bool
+	Speed  float32 // km/h
+	T      game.Telemetry
+}
+
+// ReadShared copies the first size bytes of a named shared memory block (read-only).
+func ReadShared(name string, size int) ([]byte, error) { return readShared(name, size) }
+
+// Live watches a game that reads its own live data, with ACC's rhythm and driving detection.
+type Live struct{ r *liveReader }
+
+// NewLive watches the game whose program file is one of exes; read takes one sample.
+func NewLive(read func() Sample, exes ...string) *Live {
+	r := newLiveReaderFor(layout{}, exes...)
+	r.read = func() sample {
+		s := read()
+		return sample{ok: s.OK, status: s.Status, inPit: s.InPit, speed: s.Speed, t: s.T}
+	}
+	return &Live{r}
+}
+
+// Live reports whether the player is driving.
+func (l *Live) Live() game.LiveState { return l.r.State() }
+
+// Telemetry returns the latest snapshot (false when the game isn't running).
+func (l *Live) Telemetry() (game.Telemetry, bool) { return l.r.Telemetry() }
+
+// ReadPages takes one sample of ACC's pages (AC Rally uses the same ones).
+func ReadPages() Sample {
+	s := readSample(accLayout)
+	return Sample{OK: s.ok, Status: s.status, InPit: s.inPit, Speed: s.speed, T: s.t}
 }
 
 // ACLive reads Assetto Corsa's live data. AC uses the same shared memory names as ACC (ACC's

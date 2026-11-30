@@ -216,6 +216,8 @@ type TelemetryFolder interface {
 // other than ACC's (AC EVO). rel is the path inside the telemetry folder, with "/".
 type TelemetryNamer interface {
 	ParseTelemetryName(rel string) (track, car string, saved time.Time, ok bool)
+	// SessionTrack is the track of the recorded sessions a telemetry track belongs to.
+	SessionTrack(track string) string
 }
 
 // ExtraChannel is one value an ExtraLogger reads.

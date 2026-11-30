@@ -19,14 +19,15 @@ const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemet
 const FEATURE_GAMES = ["ACC", "AC", "AC EVO", "AC Rally"];
 const FEATURES = [
   ["Read, compare and keep every version", true, true, true, true],
-  ["Change values", true, true, false, false],
+  ["Change values", true, true, "Most settings", "Numbers, game closed"],
   ["Values in real units (degrees, mm, N/m)", true, "With AC installed", true, "As stored"],
   ["Choose which setups the game lists", true, true, true, false],
   ["Rename, remove duplicates, naming standard", true, true, true, false],
-  ["Record laps and recognise the setup driven", true, "No valid-lap flag", false, false],
-  ["Pit stop advice", true, true, false, false],
+  ["Record laps and recognise the setup driven", true, "No valid-lap flag", "To be tested", false],
+  ["Pit stop advice", true, true, "To be tested", false],
   ["Adjust for temperature", true, true, false, false],
   ["Race prep and fuel calculator", true, true, true, false],
+  ["Telemetry and lap analysis", true, "Recorded by SetupMan", "From its MoTeC files", false],
   ["Data packs: share and import setups and laps", true, true, true, false],
   ["Download and backups", true, true, true, true],
 ];
