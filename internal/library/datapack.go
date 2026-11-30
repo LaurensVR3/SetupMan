@@ -260,19 +260,19 @@ func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
 
 // PreviewPackDef is PreviewPack for a saved pack: with what changed since its last export.
 func (l *Library) PreviewPackDef(id string, req PackRequest) (*PackPreview, error) {
-	p, err := l.PreviewPack(req)
-	if err != nil || id == "" {
-		return p, err
+	c, err := l.choosePack(req)
+	if err != nil {
+		return nil, err
+	}
+	p := l.previewOf(c)
+	if id == "" {
+		return p, nil
 	}
 	d, err := l.PackDef(id)
 	if err != nil || d.Exported == nil {
 		return p, nil
 	}
-	items, err := l.PackItems(req)
-	if err != nil {
-		return nil, err
-	}
-	ch := packChanges(d.Items, items)
+	ch := packChanges(d.Items, l.packItems(c))
 	p.Changes = &ch
 	return p, nil
 }
@@ -283,6 +283,10 @@ func (l *Library) PreviewPack(req PackRequest) (*PackPreview, error) {
 	if err != nil {
 		return nil, err
 	}
+	return l.previewOf(c), nil
+}
+
+func (l *Library) previewOf(c *packChoice) *PackPreview {
 	p := &PackPreview{Setups: []PackPreviewSetup{}, Warnings: c.warnings, By: l.Settings().Initials}
 	if p.Warnings == nil {
 		p.Warnings = []string{}
@@ -313,7 +317,7 @@ func (l *Library) PreviewPack(req PackRequest) (*PackPreview, error) {
 			p.Bytes += int64(float64(pl.file.Size) * float64(pl.lap.LapMs+1500) / float64(pl.file.DurationMs) * 0.5)
 		}
 	}
-	return p, nil
+	return p
 }
 
 // packSession is a run of consecutive laps of one file: one cut log in the pack.
@@ -480,7 +484,7 @@ func (l *Library) packSession(zw *datapack.Writer, run packSession, withExtra bo
 	saved := start.Add(time.Duration(res.Duration * float64(time.Second))).Truncate(time.Second)
 	name := ""
 	for {
-		name = fmt.Sprintf("telemetry/%s-%s-%d-%s.ld", track, f.Car, len(run.laps), saved.Format("2006.01.02-15.04.05"))
+		name = "telemetry/" + recordName(track, f.Car, len(run.laps), saved) // a dash in an id is written as "~"
 		if !used[name] {
 			break
 		}

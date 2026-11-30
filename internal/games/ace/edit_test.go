@@ -129,3 +129,18 @@ func TestEditRealFiles(t *testing.T) {
 	}
 	t.Logf("%d edits in %d files", edits, files)
 }
+
+// Toe and camber can go through zero (review 2026-11-30); other settings can't.
+func TestEditThroughZero(t *testing.T) {
+	src := append([]byte(nil), pb{}.msg(4, pb{}.f32(1, 25).f32(2, 0.1).f32(3, 0.02)).msg(4, pb{}.f32(1, 25).f32(2, -3)).msg(7, pb{}.f32(1, 14))...)
+	out, err := New().EditSetup(src, map[string]string{"4[0].3": "-0.01", "4[0].2": "-0.2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := values(t, out); math.Abs(v["4[0].3"]+0.01) > 1e-6 || math.Abs(v["4[0].2"]+0.2) > 1e-6 {
+		t.Errorf("%v", v)
+	}
+	if _, err := New().EditSetup(src, map[string]string{"4[0].1": "-1"}); err == nil {
+		t.Error("a tyre pressure below zero was accepted")
+	}
+}

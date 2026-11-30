@@ -327,10 +327,17 @@ func (l *Library) keepRun(dir string, src store.TeleFile, run []store.TeleLap) (
 	start := src.StartedAt.Add(time.Duration(res.Offset * float64(time.Second)))
 	saved := start.Add(time.Duration(res.Duration * float64(time.Second))).Truncate(time.Second)
 	base := ""
-	for {
+	for try := 0; ; try++ {
 		base = recordName(src.Track, src.Car, len(run), saved)
-		if _, err := os.Lstat(filepath.Join(dir, base)); errors.Is(err, os.ErrNotExist) {
+		_, err := os.Lstat(filepath.Join(dir, base))
+		if errors.Is(err, os.ErrNotExist) {
 			break
+		}
+		if err != nil {
+			return k, err // the folder can't be read, the name is too long, …: nothing is deleted
+		}
+		if try > 1000 {
+			return k, errors.New("no free file name was found")
 		}
 		saved = saved.Add(time.Second)
 	}

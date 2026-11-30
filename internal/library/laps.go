@@ -3,6 +3,7 @@ package library
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"setupman/internal/history"
@@ -268,6 +269,38 @@ type FormationLap struct {
 	Races  int     `json:"races"`  // how many races it comes from
 }
 
+// formationFound is what one race's extra log says about its formation lap.
+type formationFound struct {
+	fuel      float64
+	short, ok bool
+	size      int64 // of the log when it was read
+}
+
+// formationOf reads a race's log once: a formation lap that was found stays the same; a log without one is
+// only read again when it has grown (the race is still being recorded).
+func (l *Library) formationOf(path string) formationFound {
+	st, err := os.Stat(path)
+	if err != nil {
+		return formationFound{}
+	}
+	l.formMu.Lock()
+	defer l.formMu.Unlock()
+	if f, seen := l.formations[path]; seen && (f.ok || f.size == st.Size()) {
+		return f
+	}
+	x, err := telemetry.ReadExtra(path)
+	if err != nil {
+		return formationFound{}
+	}
+	f := formationFound{size: st.Size()}
+	f.fuel, f.short, f.ok = x.Formation()
+	if l.formations == nil {
+		l.formations = map[string]formationFound{}
+	}
+	l.formations[path] = f
+	return f
+}
+
 // FormationLaps measures full and short formation laps in the last races on a car and track that have
 // an extra log; at most three of each. Races = 0: not seen yet.
 func (l *Library) FormationLaps(gameID, car, track string) (full, short FormationLap) {
@@ -285,15 +318,11 @@ func (l *Library) FormationLaps(gameID, car, track string) (full, short Formatio
 		}
 	}
 	for _, id := range ids {
-		x, err := telemetry.ReadExtra(telemetry.ExtraPath(l.TelemetryDir, gameID, id))
-		if err != nil {
-			continue
-		}
-		if fuel, isShort, ok := x.Formation(); ok {
-			if isShort {
-				add(&short, fuel)
+		if f := l.formationOf(telemetry.ExtraPath(l.TelemetryDir, gameID, id)); f.ok {
+			if f.short {
+				add(&short, f.fuel)
 			} else {
-				add(&full, fuel)
+				add(&full, f.fuel)
 			}
 		}
 	}

@@ -76,10 +76,13 @@ type Library struct {
 	// D-162); set by main. "" = no extra log.
 	TelemetryDir string
 	// Maps keeps the 3D telemetry view's terrain and offline photos (D-190); set by main.
-	Maps     *maps3d.Maps
-	scene3D  scene3DCache
-	teleOnce sync.Once
-	teleD    *teleData
+	Maps    *maps3d.Maps
+	scene3D scene3DCache
+	// formation laps read from the races' extra logs, by path (Q-FU2)
+	formMu     sync.Mutex
+	formations map[string]formationFound
+	teleOnce   sync.Once
+	teleD      *teleData
 }
 
 type state struct {

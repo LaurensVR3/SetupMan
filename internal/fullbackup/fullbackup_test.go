@@ -94,3 +94,43 @@ func TestCreateRestore(t *testing.T) {
 		t.Error("path traversal id accepted")
 	}
 }
+
+// Kept laps have no other copy: they must come back whatever their car and track are called (review 2026-11-30:
+// names over 64 characters were left out of the restore without a word).
+func TestKeptLapsComeBack(t *testing.T) {
+	dataDir := t.TempDir()
+	db, err := store.Open(filepath.Join(dataDir, "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"nurburgring_24h-lamborghini_huracan_gt3_evo2-1-2026.11.17-22.06.38.ld", "nurburgring_24h-lamborghini_huracan_gt3_evo2-1-2026.11.17-22.06.38.ldx",
+		"rt track (v2)-my~car [mod]-3-2026.11.17-22.06.38.ld"}
+	kept := filepath.Join(dataDir, TelemetryDir, "kept", "acc")
+	os.MkdirAll(kept, 0o755)
+	for _, n := range names {
+		os.WriteFile(filepath.Join(kept, n), []byte(n), 0o644)
+	}
+	fb := &Store{DataDir: dataDir}
+	sum, err := fb.Create(ReasonManual, db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fb.ScheduleRestore(sum.ID); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	os.RemoveAll(kept)
+	if ok, err := fb.ApplyPending(func() error { return nil }, filepath.Join(dataDir, "backups")); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	for _, n := range names {
+		if b, err := os.ReadFile(filepath.Join(kept, n)); err != nil || string(b) != n {
+			t.Errorf("%s did not come back: %v", n, err)
+		}
+	}
+	for _, bad := range []string{"", ".ld", "a.txt", "..ld", "a\\b.ld", "a/b.ld", "c:x.ld", "a\x00.ld", ".hidden.ld"} {
+		if validLogName(bad) {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+}

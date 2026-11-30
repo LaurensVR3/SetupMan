@@ -103,8 +103,8 @@ export const PackPage = {
     // preview
     let timer = 0, seq = 0;
     const request = () => ({ defId: pack.id, extra: pack.extra, rules: pack.rules,
-      setups: pack.setups.map((s) => ({ id: s.id, telemetry: s.telemetry, sessions: s.sessions || [], lapTimes: s.lapTimes, history: s.history, note: s.note })),
-      laps: pack.laps.map((l) => ({ fileId: l.fileId, n: l.n })) });
+      setups: pack.setups.map((s) => ({ id: s.id, name: s.name, telemetry: s.telemetry, sessions: s.sessions || [], lapTimes: s.lapTimes, history: s.history, note: s.note })),
+      laps: pack.laps.map((l) => ({ fileId: l.fileId, n: l.n, label: l.label })) });
     const empty = computed(() => !pack.setups.length && !pack.laps.length && !pack.rules.length);
     async function refresh() {
       const my = ++seq;

@@ -30,6 +30,12 @@ func editStep(path string) float64 {
 	return 0
 }
 
+// signed: settings that can be below zero.
+func signed(path string) bool {
+	k, _, _ := lookup(path)
+	return k.label == "Camber" || k.label == "Toe"
+}
+
 // EditSetup changes values in an AC EVO setup file (path → new value). Everything else keeps its bytes;
 // the result is read back, and refused unless exactly the asked values differ. A value the file
 // doesn't have (it is 0, or the car has no such setting) can't be changed.
@@ -50,7 +56,7 @@ func (g *Game) EditSetup(content []byte, edits map[string]string) ([]byte, error
 		want[path] = v
 	}
 	for _, b := range before {
-		if v, ok := want[b.path]; ok && b.num > 0 && v < 0 {
+		if v, ok := want[b.path]; ok && b.num > 0 && v < 0 && !signed(b.path) {
 			return nil, fmt.Errorf("%s can't be below 0", b.path)
 		}
 	}

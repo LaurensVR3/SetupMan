@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"setupman/internal/game"
+	"setupman/internal/store"
+	"setupman/internal/telemetry"
 )
 
 // Deleting a session's telemetry (issue #5): only to the Recycle Bin, only the files the user saw, kept laps
@@ -159,5 +161,39 @@ func TestDeleteTelemetry(t *testing.T) {
 	}
 	if again, _ := l.db.TelemetryFiles("acc", "ferrari_296_gt3", "spa"); len(again) != 1 {
 		t.Errorf("a kept file could not be deleted: %+v", again)
+	}
+}
+
+// A kept folder that can't be used ends in an error, not in an endless search for a name (review 2026-11-30).
+func TestKeepNameTooLong(t *testing.T) {
+	dir := t.TempDir()
+	writeLD(t, filepath.Join(dir, "a.ld"))
+	g := &motecGame{tele: dir}
+	g.installed, g.folder = true, setupFolder(t)
+	l, _ := newLib(t, &g.fakeGame)
+	l.games = []game.Game{g}
+	l.TelemetryDir = t.TempDir()
+	l.Apply()
+	done := make(chan error, 1)
+	go func() {
+		_, err := l.keepRun(t.TempDir(), store.TeleFile{Game: "acc", Name: "a.ld", Car: strings.Repeat("c", 300), Track: "spa"}, []store.TeleLap{{N: 1, LapMs: 3000}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("no error")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("still searching for a name")
+	}
+}
+
+// Dashes in a mod's car or track id survive a data pack (review 2026-11-30).
+func TestPackNameWithDash(t *testing.T) {
+	name := recordName("my-track", "abc_gt3-evo", 2, time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local))
+	track, car, _, ok := telemetry.ParseName(name)
+	if !ok || track != "my-track" || car != "abc_gt3-evo" {
+		t.Errorf("%s: %q %q %v", name, track, car, ok)
 	}
 }

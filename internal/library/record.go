@@ -2,7 +2,7 @@ package library
 
 // Telemetry recording for games that write no telemetry files of their own (AC, spec D-204).
 // While a session is recorded, SetupMan reads the game's live data 50 times per second and keeps it
-// in memory; after every lap and when the session ends, it saves the session so far as a MoTeC file
+// in memory; after laps (see saveDue) and when the session ends, it saves the session so far as a MoTeC file
 // in %APPDATA%\SetupMan\telemetry\recorded\<game>, named like ACC's files (track, car, laps so far,
 // time of the save) and replacing its previous save. The Telemetry pages then index and show these
 // files exactly like ACC's.
@@ -49,6 +49,7 @@ type recording struct {
 	lastAt     int // reader value: last lap ms (-1 = none)
 
 	fix          *lapFix // a line crossing whose lap time is still to be made exact
+	unsaved      bool    // a lap was completed since the latest save (sampling loop only)
 	saveMu       sync.Mutex
 	saved        string // file name of the latest save ("" = none yet)
 	samplesSaved int    // samples in the latest save
@@ -119,6 +120,25 @@ func (l *Library) runRecord(g game.Game, rec game.TelemetryRecorder, dir string,
 		l.saveRecording(r, r.snap()) // the session so far, when it ends or SetupMan quits
 	}()
 
+	// save writes the session so far when that is due; not on the sampling loop (takes a moment).
+	save := func() {
+		if !r.unsaved || !r.saveMu.TryLock() {
+			return
+		}
+		if !saveDue(len(r.cols[r.time]), r.samplesSaved, l.Live() == game.LiveDriving) {
+			r.saveMu.Unlock()
+			return
+		}
+		r.unsaved = false
+		cols := r.snap()
+		saving.Add(1)
+		go func() {
+			defer saving.Done()
+			defer r.saveMu.Unlock()
+			l.saveRecordingLocked(r, cols)
+		}()
+	}
+
 	const dt = 1.0 / recordHz
 	driven := 0.0      // seconds since the first live reading
 	var last time.Time // previous reading
@@ -168,6 +188,7 @@ func (l *Library) runRecord(g game.Game, rec game.TelemetryRecorder, dir string,
 		last = now
 		if !live {
 			r.hold(driven, dt) // paused: the time runs on (so the file's times stay real times), the car stands
+			save()
 			timer.Reset(recordIdle)
 			continue
 		}
@@ -185,17 +206,20 @@ func (l *Library) runRecord(g game.Game, rec game.TelemetryRecorder, dir string,
 				r.fix = &lapFix{at: n, laps: vals[r.lapsAt], last: vals[r.lastAt], deadline: n + 3*recordHz}
 			}
 		}
-		if r.fixLap(vals, dt) && r.saveMu.TryLock() { // a lap done: save; not on the sampling loop (takes a moment)
-			cols := r.snap()
-			saving.Add(1)
-			go func() {
-				defer saving.Done()
-				defer r.saveMu.Unlock()
-				l.saveRecordingLocked(r, cols)
-			}()
+		if r.fixLap(vals, dt) {
+			r.unsaved = true
 		}
+		save()
 		timer.Reset(time.Until(now.Add(time.Second / recordHz)))
 	}
+}
+
+// saveDue: whether to save the session so far after a lap. Every save writes the whole session again, so
+// saving after every lap of a long race wrote many times its size (a 24 hour race: about 200 GB).
+// While driving it is saved once it has grown by a quarter (all saves together are then about five times the
+// final file), in the pits and menus after any new lap.
+func saveDue(samples, saved int, driving bool) bool {
+	return !driving || samples-saved >= saved/4
 }
 
 // hold adds samples up to time t while the game is paused or in a replay: the values of the last

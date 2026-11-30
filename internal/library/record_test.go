@@ -116,3 +116,21 @@ func TestRecordTelemetry(t *testing.T) {
 		t.Errorf("lap markers: %v", err)
 	}
 }
+
+// All saves of a long recording together stay a small multiple of the final file (review 2026-11-30).
+func TestSaveDue(t *testing.T) {
+	const lap = 105 * recordHz
+	written, saved, saves := 0, 0, 0
+	final := 24 * 3600 * recordHz
+	for n := lap; n <= final; n += lap {
+		if saveDue(n, saved, true) {
+			written, saved, saves = written+n, n, saves+1
+		}
+	}
+	if written > 6*final || saves < 10 {
+		t.Errorf("%d saves wrote %.1f times the final file", saves, float64(written)/float64(final))
+	}
+	if !saveDue(1000, 0, true) || !saveDue(1001, 1000, false) || saveDue(1100, 1000, true) {
+		t.Error("first lap, in the pits, on track")
+	}
+}

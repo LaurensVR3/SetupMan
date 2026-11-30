@@ -137,7 +137,7 @@ func makeField(v pbValue) setup.Field {
 	}
 	f.EditStep = editStep(v.path)
 	f.NoEdit = f.EditStep == 0 || f.Num == 0 // a value of 0 isn't in the file
-	f.Signed = k.label == "Camber" || k.label == "Toe"
+	f.Signed = signed(v.path)
 	return f
 }
 

@@ -141,7 +141,10 @@ func (s *Server) handlePackCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	items, _ := s.lib.PackItems(req.PackRequest) // before writing: a new version meanwhile shows as changed next time
+	var items []library.PackItem
+	if req.DefID != "" { // before writing: a new version meanwhile shows as changed next time
+		items, _ = s.lib.PackItems(req.PackRequest)
+	}
 	name, err := s.lib.WritePack(req.PackRequest, f)
 	size, _ := f.Seek(0, io.SeekCurrent)
 	if cerr := f.Close(); err == nil {

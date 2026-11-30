@@ -96,6 +96,21 @@ func validID(id string) bool {
 	return true
 }
 
+// validLogName: a MoTeC log's file name that can be restored: car and track ids of mods can be long and hold
+// spaces or brackets, but the name must stay inside its folder.
+func validLogName(name string) bool {
+	ext := path.Ext(name)
+	if (ext != ".ld" && ext != ".ldx") || len(name) > 240 || len(name) <= len(ext) || name[0] == '.' {
+		return false
+	}
+	for _, r := range name {
+		if r < 32 || strings.ContainsRune(`\/:*?"<>|`, r) {
+			return false
+		}
+	}
+	return true
+}
+
 // Snapshotter writes a consistent copy of the library database to a file.
 type Snapshotter interface{ BackupTo(path string) error }
 
@@ -406,8 +421,7 @@ func (s *Store) extractAll(pending, folderDir string) error {
 			if len(parts) == 4 {
 				name = parts[3]
 			}
-			ext := path.Ext(name)
-			if len(parts) != 4 || !validID(parts[2]) || (ext != ".ld" && ext != ".ldx") || !validID(strings.NewReplacer(".", "_", "~", "_").Replace(strings.TrimSuffix(name, ext))) {
+			if len(parts) != 4 || !validID(parts[2]) || !validLogName(name) {
 				continue
 			}
 			dst = filepath.Join(s.DataDir, TelemetryDir, parts[1], parts[2], name)
