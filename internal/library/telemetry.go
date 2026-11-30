@@ -27,11 +27,19 @@ import (
 )
 
 const (
-	teleDebounce  = 10 * time.Second // the game writes a log over a while: wait until it is quiet
-	teleFirstSync = 5 * time.Second  // after start, so SetupMan's own start stays quick
-	teleBusyFile  = 30 * time.Second // a file changed this recently is still being written
+	teleFirstSync = 5 * time.Second // after start, so SetupMan's own start stays quick
 	extraEvery    = 100 * time.Millisecond
 	extraIdle     = time.Second // menus, pause, replay: look less often
+)
+
+// Short waits (Q-TL24): ACC writes even a 60 MB save within about a second, and a pit stop can be
+// shorter than half a minute (rig 2026-11-29: with a 30 s wait, a save made at the start of a 28 s stop was
+// only read at the next stop, 9 minutes later). A file caught half written is read again when it
+// has changed. Variables for the tests.
+var (
+	teleDebounce  = 3 * time.Second  // wait until the folder is quiet
+	teleBusyFile  = 3 * time.Second  // a file changed this recently may still be being written
+	teleYoungFile = 30 * time.Second // a file this new that can't be read yet is tried again
 )
 
 type teleState struct {
@@ -245,7 +253,13 @@ func (l *Library) teleSync(id string) {
 		return
 	}
 	seen := map[string]bool{}
-	added, retry, interrupted, moved := 0, false, false, false
+	added, interrupted, moved := 0, false, false
+	retryIn := time.Duration(0) // > 0: a file was too new, look again after this time
+	again := func(d time.Duration) {
+		if d = max(d, 250*time.Millisecond); retryIn == 0 || d > retryIn {
+			retryIn = d
+		}
+	}
 	failed, firstErr := 0, error(nil) // files that could not be saved: logged once per sync, shown on the page
 	for _, e := range entries {
 		name := e.Name()
@@ -265,8 +279,9 @@ func (l *Library) teleSync(id string) {
 			}
 			continue
 		}
-		if time.Since(info.ModTime()) < teleBusyFile {
-			retry = true // still being written
+		age := time.Since(info.ModTime())
+		if age >= 0 && age < teleBusyFile { // (a date in the future is no reason to wait)
+			again(teleBusyFile - age)
 			continue
 		}
 		t.mu.Lock()
@@ -281,6 +296,10 @@ func (l *Library) teleSync(id string) {
 		}
 		f, laps, err := telemetry.IndexFile(folder, name, id)
 		if err != nil {
+			if age >= 0 && age < teleYoungFile {
+				again(teleBusyFile) // probably caught half written
+				continue
+			}
 			if !t.failed[key] {
 				t.failed[key] = true
 				if !errors.Is(err, motec.ErrFormat) {
@@ -344,8 +363,8 @@ func (l *Library) teleSync(id string) {
 		s.pending = true
 	}
 	t.mu.Unlock()
-	if retry {
-		time.AfterFunc(teleBusyFile, func() { l.teleChanged(id) })
+	if retryIn > 0 {
+		time.AfterFunc(retryIn, func() { l.teleSync(id) })
 	}
 }
 
