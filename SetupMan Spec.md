@@ -580,6 +580,7 @@ Passed: P-1, P-2, R-1, R-3, R-4, R-5, R-8, R-11 (via setupman.lan), R-13, R-14 (
 - R-30. **Brakes over the session** (D-170): after a stint of 10+ laps with SetupMan running, open the session on the Telemetry track page → Show brake wear and temperatures: pad life goes down a little every lap on all four wheels (front faster than rear is normal), the values look like millimetres (around 29 when new), and the brake temperatures are close to ACC's own (the MoTeC brake temperature for the last laps).
 - R-29. **No FPS impact with the extra log** (D-13): same check as R-4 while the extra log runs (10 readings per second).
 - R-40. **AC telemetry** (D-204): drive a few laps in AC with SetupMan running, then leave the session. The Telemetry page shows an AC choice; the session is there with its laps, the lap times match the Lap times tab, and the setup is the recognised one. In Lap analysis: speed, pedals, Steering (left negative?), gear and engine speed look right; the track map is not mirrored; Lateral G is positive in the same corners as in ACC. No FPS impact (as R-4).
+- R-46. **3D of a modded AC track** (D-222): open a lap at Most in Lap analysis, Track, 3D, when OpenStreetMap is not busy: the track is placed by itself, with terrain. Location… shows how it was found.
 
 ### Backlog (decided, waiting)
 - Cloud backup (D-93, D-97): waits for the user's choice of OneDrive / Google Drive / Dropbox and a one-time
