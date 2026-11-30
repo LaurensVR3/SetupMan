@@ -8,6 +8,8 @@ import { usePageData } from "./load.js";
 import { Loading, setCrumbs } from "../components/common.js";
 import { lapTime } from "../components/LapTimes.js";
 import { TeleLinks } from "../components/TeleLinks.js";
+import { FuelGraph } from "../components/FuelGraph.js";
+import { LapColumns, colOn } from "../components/LapColumns.js";
 import { dateTime } from "../format.js";
 
 const KINDS = { race: "Race", qualifying: "Qualifying", practice: "Practice", hotlap: "Hotlap", hotstint: "Hotstint", superpole: "Superpole", "time attack": "Time attack" };
@@ -15,7 +17,7 @@ const NOTES = { out: "Out-lap", in: "In-lap", stop: "Pit stop" };
 const WHEELS = ["FL", "FR", "RL", "RR"];
 
 export const SessionPage = {
-  components: { Loading, TeleLinks },
+  components: { Loading, TeleLinks, FuelGraph, LapColumns },
   setup() {
     const route = useRoute();
     const { data, error, reload } = usePageData(() => get(`/api/sessions/${route.params.id}`), { laps: true });
@@ -40,6 +42,12 @@ export const SessionPage = {
     const best = computed(() => data.value?.summary.bestMs || 0);
     const hasPressures = computed(() => !!data.value?.laps.some((l) => l.hasPressures));
     const hasTemps = computed(() => !!data.value?.laps.some((l) => l.hasTemps));
+    const hasTank = computed(() => !!data.value?.laps.some((l) => l.fuelEnd > 0));
+    const hasFuel = computed(() => hasTank.value || !!data.value?.laps.some((l) => l.fuelUsed > 0));
+    const hasTyreTemps = computed(() => !!data.value?.laps.some((l) => l.hasTyreTemps));
+    const cols = computed(() => [["gap", true], ["fuel", hasFuel.value], ["tank", hasTank.value], ["road", hasTemps.value], ["air", hasTemps.value], ["pressures", hasPressures.value],
+      ["tyretemps", hasTyreTemps.value], ["version", versions.value], ["flags", true]].filter((c) => c[1]).map((c) => c[0]));
+    const on = (id) => cols.value.includes(id) && colOn(id);
     const versions = computed(() => new Set((data.value?.laps || []).map((l) => l.seq).filter(Boolean)).size > 1);
     const gap = (l) => (!best.value || l.best ? "" : (l.lapMs >= best.value ? "+" : "−") + (Math.abs(l.lapMs - best.value) / 1000).toFixed(3));
     const note = (l) => [NOTES[l.kind], l.valid ? "" : "Invalid"].filter(Boolean).join(", ");
@@ -51,7 +59,7 @@ export const SessionPage = {
       const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
       return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
     }
-    return { data, error, busy, setStint, kind, lapTime, dateTime, gap, note, psi, range, temp, duration, hasPressures, hasTemps, versions, WHEELS };
+    return { data, error, busy, setStint, kind, lapTime, dateTime, gap, note, psi, range, temp, duration, hasPressures, hasTemps, hasFuel, cols, on, versions, WHEELS };
   },
   template: `
     <main class="page page-wide">
@@ -107,25 +115,33 @@ export const SessionPage = {
             </div>
           </section>
 
+          <section v-if="hasFuel" class="panel session-panel" aria-labelledby="fuel-h">
+            <h2 id="fuel-h" class="panel-title">Fuel</h2>
+            <FuelGraph :laps="data.laps" :stints="data.stints" />
+          </section>
+
           <section class="panel session-panel" aria-labelledby="laps-h">
-            <h2 id="laps-h" class="panel-title">Laps</h2>
+            <div class="panel-head-row"><h2 id="laps-h" class="panel-title">Laps</h2><LapColumns :has="cols" /></div>
             <p class="panel-hint">Fuel is the amount used during the lap. Tyre pressures are hot averages over the lap, in psi.</p>
             <div class="table-scroll">
             <table class="compare-table lap-table session-laps">
-              <thead><tr><th class="ct-label">Lap</th><th class="ct-val">Time</th><th class="ct-val">Gap to best</th><th class="ct-val">Fuel</th>
-                <template v-if="hasTemps"><th class="ct-val">Track</th><th class="ct-val">Air</th></template>
-                <template v-if="hasPressures"><th v-for="w in WHEELS" :key="w" class="ct-val">{{ w }}</th></template>
-                <th v-if="versions" class="ct-val">Version</th><th class="ct-label">Note</th></tr></thead>
+              <thead><tr><th class="ct-label">Lap</th><th class="ct-val">Time</th><th v-if="on('gap')" class="ct-val">Gap to best</th><th v-if="on('fuel')" class="ct-val">Fuel</th><th v-if="on('tank')" class="ct-val">Fuel left</th>
+                <th v-if="on('road')" class="ct-val">Track</th><th v-if="on('air')" class="ct-val">Air</th>
+                <template v-if="on('pressures')"><th v-for="w in WHEELS" :key="w" class="ct-val">{{ w }}</th></template>
+                <template v-if="on('tyretemps')"><th v-for="w in WHEELS" :key="'t' + w" class="ct-val">{{ w }} °C</th></template>
+                <th v-if="on('version')" class="ct-val">Version</th><th v-if="on('flags')" class="ct-label">Note</th></tr></thead>
               <tbody>
                 <tr v-for="l in data.laps" :key="l.n" :class="{ 'lap-best': l.best, 'lap-invalid': !l.valid, 'lap-pit': l.kind }">
                   <td class="ct-label">{{ l.n }}</td>
                   <td class="ct-val">{{ lapTime(l.lapMs) }}</td>
-                  <td class="ct-val">{{ l.best ? 'Best' : gap(l) }}</td>
-                  <td class="ct-val">{{ l.fuelUsed > 0 ? l.fuelUsed.toFixed(2) + ' L' : '–' }}</td>
-                  <template v-if="hasTemps"><td class="ct-val">{{ l.hasTemps ? temp(l.road) + ' °C' : '–' }}</td><td class="ct-val">{{ l.hasTemps ? temp(l.air) + ' °C' : '–' }}</td></template>
-                  <template v-if="hasPressures"><td v-for="(w, i) in WHEELS" :key="w" class="ct-val">{{ l.hasPressures ? psi(l.pressures[i]) : '–' }}</td></template>
-                  <td v-if="versions" class="ct-val">{{ l.seq || '–' }}</td>
-                  <td class="ct-label">{{ note(l) }}</td>
+                  <td v-if="on('gap')" class="ct-val">{{ l.best ? 'Best' : gap(l) }}</td>
+                  <td v-if="on('fuel')" class="ct-val">{{ l.fuelUsed > 0 ? l.fuelUsed.toFixed(2) + ' L' : '–' }}</td>
+                  <td v-if="on('tank')" class="ct-val">{{ l.fuelEnd > 0 ? l.fuelEnd.toFixed(1) + ' L' : '–' }}</td>
+                  <td v-if="on('road')" class="ct-val">{{ l.hasTemps ? temp(l.road) + ' °C' : '–' }}</td><td v-if="on('air')" class="ct-val">{{ l.hasTemps ? temp(l.air) + ' °C' : '–' }}</td>
+                  <template v-if="on('pressures')"><td v-for="(w, i) in WHEELS" :key="w" class="ct-val">{{ l.hasPressures ? psi(l.pressures[i]) : '–' }}</td></template>
+                  <template v-if="on('tyretemps')"><td v-for="(w, i) in WHEELS" :key="'t' + w" class="ct-val">{{ l.hasTyreTemps ? l.tyreTemps[i].toFixed(0) : '–' }}</td></template>
+                  <td v-if="on('version')" class="ct-val">{{ l.seq || '–' }}</td>
+                  <td v-if="on('flags')" class="ct-label">{{ note(l) }}</td>
                 </tr>
               </tbody>
             </table>

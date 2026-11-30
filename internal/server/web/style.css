@@ -1139,6 +1139,25 @@ th.tt-num { text-align: right; }
 .ta-legend i { width: 18px; height: 5px; border-radius: 3px; display: inline-block; }
 .lg-gain { background: var(--t-gain); }
 .lg-loss { background: var(--t-loss); margin-left: 10px; }
+.panel-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lap-cols { position: relative; margin-left: auto; width: max-content; }
+.lap-cols-btn { width: 32px; height: 32px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
+.lap-cols-btn:hover { color: var(--ink); }
+.lap-cols-btn svg { width: 20px; height: 20px; fill: currentColor; display: block; }
+.lap-cols-menu { position: absolute; right: 0; top: 38px; z-index: 5; display: grid; gap: 6px; min-width: 210px; margin: 0; padding: 10px 14px 14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); font-size: 14px; }
+.lap-cols-menu legend { float: left; width: 100%; padding: 0; font-weight: 600; }
+.lap-cols-menu label { display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+.fuel-graph svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.fg-title { font: 600 12.5px var(--text); fill: var(--ink-2); }
+.fg-label { font: 12px var(--text); fill: var(--ink-3); font-variant-numeric: tabular-nums; }
+.fg-grid { stroke: var(--line); stroke-width: 1; }
+.fg-line { fill: none; stroke: var(--link); stroke-width: 2; stroke-linejoin: round; }
+.fg-dot { fill: var(--link); stroke: var(--surface); stroke-width: 2; }
+.fg-at { fill: var(--surface-2); }
+svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg .fg-bad { fill: var(--bad); }
+.fg-read { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 4px 0; min-height: 24px; font-size: 14px; color: var(--ink-2); }
+.fg-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 5px 0 10px; }
+.fg-legend .fg-ok { background: var(--link); } .fg-legend .fg-pit { background: var(--line-strong); } .fg-legend .fg-bad { background: var(--bad); }
 .lap-tracks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .lap-tracks select { margin-left: 6px; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--ink); }
 .ta-preset-edit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }

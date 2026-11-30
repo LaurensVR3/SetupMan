@@ -11,6 +11,8 @@ import (
 )
 
 func (s *Server) registerLaps() {
+	s.mux.HandleFunc("GET /api/lap-columns", s.handleGetLapColumns)
+	s.mux.HandleFunc("PUT /api/lap-columns", s.handlePutLapColumns)
 	s.mux.HandleFunc("GET /api/setups/{id}/laps", s.handleSetupLaps)
 	s.mux.HandleFunc("POST /api/setups/{id}/copy-to-track", s.handleCopyToTrack)
 	s.mux.HandleFunc("PUT /api/sessions/{id}/setup", s.handleSessionSetup)
@@ -44,6 +46,40 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, d)
+}
+
+// The hidden columns of the lap tables (Q-LT1): one choice for every table and device. hidden is null
+// until the user chose.
+func (s *Server) handleGetLapColumns(w http.ResponseWriter, r *http.Request) {
+	v, err := s.lib.GetSaved("lap-columns")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	var hidden []string
+	if v != "" && json.Unmarshal([]byte(v), &hidden) != nil {
+		hidden = nil
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"hidden": hidden})
+}
+
+func (s *Server) handlePutLapColumns(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Hidden []string `json:"hidden"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil || in.Hidden == nil || len(in.Hidden) > 50 {
+		writeError(w, http.StatusBadRequest, msgBadRequest)
+		return
+	}
+	b, err := json.Marshal(in.Hidden)
+	if err == nil {
+		err = s.lib.SetSaved("lap-columns", string(b))
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // handleSetupLaps returns the recorded lap times of a setup (spec D-44, D-48).

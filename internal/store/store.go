@@ -139,6 +139,9 @@ func migrate(db *sql.DB) error {
 	if err := ensureLapTyreTemps(db); err != nil { // D-189
 		return err
 	}
+	if err := ensureLapFuelEnd(db); err != nil { // Q-LT2
+		return err
+	}
 	added, err := ensureTelemetry(db) // at every start (see there)
 	if err != nil {
 		return err
@@ -181,6 +184,16 @@ func ensureLapTyreTemps(db *sql.DB) error {
 	}
 	_, err = db.Exec(`ALTER TABLE laps ADD COLUMN t_fl REAL; ALTER TABLE laps ADD COLUMN t_fr REAL;
 ALTER TABLE laps ADD COLUMN t_rl REAL; ALTER TABLE laps ADD COLUMN t_rr REAL;`)
+	return err
+}
+
+// ensureLapFuelEnd adds the fuel left at the end of a lap (Q-LT2) when it is missing.
+func ensureLapFuelEnd(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('laps') WHERE name = 'fuel_end'`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	_, err := db.Exec(`ALTER TABLE laps ADD COLUMN fuel_end REAL NOT NULL DEFAULT 0`)
 	return err
 }
 
@@ -802,6 +815,7 @@ type Lap struct {
 	Valid     bool      `json:"valid"`
 	Pit       bool      `json:"pit"`      // out-lap, in-lap or a lap with a stop (not counted in the average, D-48)
 	FuelUsed  float64   `json:"fuelUsed"` // litres; 0 = unknown
+	FuelEnd   float64   `json:"fuelEnd"`  // litres in the tank at the end of the lap; 0 = unknown (Q-LT2)
 	Air       float64   `json:"air"`
 	Road      float64   `json:"road"`
 	HasTemps  bool      `json:"hasTemps"`
@@ -921,8 +935,8 @@ func (q Q) InsertLap(l *Lap) error {
 			tt[i] = v
 		}
 	}
-	res, err := q.ex.Exec(`INSERT INTO laps (session_id, setup_id, version_id, at, lap_ms, valid, pit, fuel_used, air, road, p_fl, p_fr, p_rl, p_rr, wet, t_fl, t_fr, t_rl, t_rr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		l.SessionID, nullID(l.SetupID), nullID(l.VersionID), ms(l.At), l.LapMs, l.Valid, l.Pit, l.FuelUsed, air, road, pr[0], pr[1], pr[2], pr[3], l.Wet, tt[0], tt[1], tt[2], tt[3])
+	res, err := q.ex.Exec(`INSERT INTO laps (session_id, setup_id, version_id, at, lap_ms, valid, pit, fuel_used, air, road, p_fl, p_fr, p_rl, p_rr, wet, t_fl, t_fr, t_rl, t_rr, fuel_end) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		l.SessionID, nullID(l.SetupID), nullID(l.VersionID), ms(l.At), l.LapMs, l.Valid, l.Pit, l.FuelUsed, air, road, pr[0], pr[1], pr[2], pr[3], l.Wet, tt[0], tt[1], tt[2], tt[3], l.FuelEnd)
 	if err != nil {
 		return err
 	}
@@ -932,7 +946,7 @@ func (q Q) InsertLap(l *Lap) error {
 
 func (q Q) laps(where string, args ...any) ([]Lap, error) {
 	rows, err := q.ex.Query(`SELECT l.id, l.session_id, COALESCE(l.setup_id,0), COALESCE(l.version_id,0), l.at, l.lap_ms, l.valid, l.pit, l.fuel_used,
-		l.air, l.road, l.p_fl, l.p_fr, l.p_rl, l.p_rr, l.wet, l.t_fl, l.t_fr, l.t_rl, l.t_rr FROM laps l JOIN sessions s ON s.id = l.session_id `+where+` ORDER BY l.at`, args...)
+		l.air, l.road, l.p_fl, l.p_fr, l.p_rl, l.p_rr, l.wet, l.t_fl, l.t_fr, l.t_rl, l.t_rr, l.fuel_end FROM laps l JOIN sessions s ON s.id = l.session_id `+where+` ORDER BY l.at`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -944,7 +958,7 @@ func (q Q) laps(where string, args ...any) ([]Lap, error) {
 		var air, road sql.NullFloat64
 		var pr, tt [4]sql.NullFloat64
 		if err := rows.Scan(&l.ID, &l.SessionID, &l.SetupID, &l.VersionID, &at, &l.LapMs, &l.Valid, &l.Pit, &l.FuelUsed, &air, &road,
-			&pr[0], &pr[1], &pr[2], &pr[3], &l.Wet, &tt[0], &tt[1], &tt[2], &tt[3]); err != nil {
+			&pr[0], &pr[1], &pr[2], &pr[3], &l.Wet, &tt[0], &tt[1], &tt[2], &tt[3], &l.FuelEnd); err != nil {
 			return nil, err
 		}
 		if tt[0].Valid && tt[1].Valid && tt[2].Valid && tt[3].Valid {

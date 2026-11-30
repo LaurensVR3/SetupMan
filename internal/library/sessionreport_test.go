@@ -3,6 +3,7 @@ package library
 import (
 	"testing"
 
+	"setupman/internal/game"
 	"setupman/internal/store"
 )
 
@@ -59,5 +60,30 @@ func TestSessionStints(t *testing.T) {
 	sum := summarize(laps)
 	if sum.Laps != 10 || sum.Clean != 5 || sum.BestMs != 104500 || sum.ConsistencyMs == 0 || sum.FuelUsed < 23.19 || sum.FuelUsed > 23.21 {
 		t.Errorf("summary: %+v", sum)
+	}
+}
+
+// The fuel left at the end of a lap is recorded (Q-LT2) and stored; laps recorded before that have none.
+func TestFuelLeft(t *testing.T) {
+	g := &fakeGame{installed: true, folder: setupFolder(t)}
+	l, _ := newLib(t, g)
+	l.Apply()
+	feed := func(laps, ms int, fuel float64, pit bool) {
+		l.feedTelemetry(g, game.Telemetry{Live: true, Session: "race", Car: "ferrari_296_gt3", Track: "spa", CompletedLaps: laps, LastLapMs: ms,
+			InPit: pit, PitLaneKnown: true, InPitLane: pit, ValidKnown: true, ValidLap: true, Fuel: fuel}, true)
+	}
+	feed(0, 0, 50, false)
+	feed(1, 140000, 46.5, false)
+	feed(2, 139000, 43.1, false)
+	r, err := l.SessionReport(1)
+	if err != nil || len(r.Laps) != 2 || r.Laps[0].FuelEnd != 46.5 || r.Laps[1].FuelEnd != 43.1 {
+		t.Fatalf("fuel left: %+v %v", r.Laps, err)
+	}
+	old := &store.Lap{SessionID: 1, LapMs: 138000, Valid: true}
+	if err := l.db.InsertLap(old); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ = l.SessionReport(1); len(r.Laps) != 3 || r.Laps[2].FuelEnd != 0 {
+		t.Fatalf("a lap without a known fuel level: %+v", r.Laps)
 	}
 }

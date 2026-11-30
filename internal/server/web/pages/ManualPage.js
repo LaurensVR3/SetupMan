@@ -129,7 +129,7 @@ export const ManualPage = {
             <section id="m-laps">
               <h2>Lap times and sessions</h2>
               <p>While ACC or AC runs, SetupMan records your laps: lap time, whether it was valid, fuel used, air and track temperature and hot tyre pressures.</p>
-              <p>The <b>Lap times</b> tab of a setup shows your best and average lap (valid laps without pit stops), fuel per lap, and a graph of lap time against track temperature. Click a session in that list for the <b>session report</b>: a summary (best, average, consistency, fuel per lap, temperatures, tyre pressures), the stints between pit stops, and every lap with its time, gap to the best lap, fuel used, temperatures and hot tyre pressures.</p>
+              <p>The <b>Lap times</b> tab of a setup shows your best and average lap (valid laps without pit stops), fuel per lap, and a graph of lap time against track temperature. Click a session in that list for the <b>session report</b>: a summary (best, average, consistency, fuel per lap, temperatures, tyre pressures), the stints between pit stops, and every lap with its time, gap to the best lap, fuel used, temperatures and hot tyre pressures. The <b>Fuel</b> section shows the litres in the tank and the fuel used per lap. The small cog above a lap table chooses its columns; the choice is the same for every lap table and device.</p>
             </section>
             <section id="m-recognition">
               <h2>Which setup you drive</h2>

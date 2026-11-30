@@ -11,6 +11,7 @@ import (
 	"setupman/internal/game"
 	"setupman/internal/history"
 	"setupman/internal/store"
+	"setupman/internal/telemetry"
 )
 
 // SessionReport is the session page.
@@ -99,6 +100,7 @@ func (l *Library) SessionReport(sessionID int64) (SessionReport, error) {
 			}
 		}
 	}
+	l.fuelEndFromExtra(s.Game, s.ID, laps)
 	r.Laps = lapRows(laps, seq)
 	r.Stints = stints(r.Laps)
 	names := map[int64]string{}
@@ -135,6 +137,39 @@ func (l *Library) SessionReport(sessionID int64) (SessionReport, error) {
 	}
 	r.Summary = summarize(laps)
 	return r, nil
+}
+
+// fuelEndFromExtra fills in the fuel left at the end of laps recorded before SetupMan kept it
+// (Q-LT2), from the session's extra log; laps are matched in order by their time. Not stored.
+func (l *Library) fuelEndFromExtra(gameID string, sessionID int64, laps []store.Lap) {
+	missing := false
+	for _, lp := range laps {
+		missing = missing || lp.FuelEnd <= 0
+	}
+	if !missing || l.TelemetryDir == "" {
+		return
+	}
+	x, err := telemetry.ReadExtra(telemetry.ExtraPath(l.TelemetryDir, gameID, sessionID))
+	if err != nil {
+		return
+	}
+	fuel := x.Index("FUEL")
+	if fuel < 0 {
+		return
+	}
+	ex := x.Laps()
+	k := 0
+	for i := range laps {
+		for j := k; j < len(ex); j++ {
+			if d := ex[j].LapMs - laps[i].LapMs; d >= -3 && d <= 3 {
+				if at := ex[j].To - 1; laps[i].FuelEnd <= 0 && at >= 0 && at < len(x.Data[fuel]) {
+					laps[i].FuelEnd = float64(x.Data[fuel][at])
+				}
+				k = j + 1
+				break
+			}
+		}
+	}
 }
 
 // lapRows numbers the laps, names the pit laps and marks the best lap. Laps that touched the pit

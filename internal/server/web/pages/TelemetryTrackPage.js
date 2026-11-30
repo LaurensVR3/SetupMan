@@ -15,6 +15,7 @@ import { lapTime } from "../components/LapTimes.js";
 import { plural } from "../format.js";
 import { bytes, duration, lapColors, MAX_LAPS, parseLaps, lapKey, when, dayLabel, dateLabel, kindLabel, classCls } from "../telemetry.js";
 import { showToast } from "../store.js";
+import { LapColumns, colOn } from "../components/LapColumns.js";
 import { ExtBadge, addLapsToPack, addSetupsToPack } from "../components/DataPack.js";
 
 const TABS = [["laps", "Best laps"], ["setups", "Setups"], ["sessions", "Sessions"]];
@@ -23,7 +24,7 @@ const PAGE = 50;
 const NO_DATA = 100; // metres: a lap shorter than this has no data (ACC kept only its lap time, D-167)
 
 export const TelemetryTrackPage = {
-  components: { Loading, TrackOutline, TeleStint, ExtBadge },
+  components: { Loading, TrackOutline, TeleStint, ExtBadge, LapColumns },
   setup() {
     const route = useRoute(), router = useRouter();
     const game = route.params.game;
@@ -221,6 +222,8 @@ export const TelemetryTrackPage = {
       if (l.valid === false) out.push("Invalid");
       return out;
     }
+    const lapCols = computed(() => ["gap", ...(many.value ? ["car"] : []), "setup", "session", ...(anyTemps.value ? ["road"] : []), ...(anyInvalid.value || anyPit.value ? ["flags"] : []), "note", "reference"]);
+    const sessCols = (d) => ["gap", "flags", ...(anySessionFuel(d) ? ["fuel"] : []), ...(anySessionTemps(d) ? ["road"] : []), "setup", "reference"];
     const anySessionFuel = (d) => d.laps.some((l) => l.fuelUsed);
     const anySessionTemps = (d) => d.laps.some((l) => l.hasTemps);
     const timedLaps = (d) => d.laps.filter((l, i) => l.lap > 0 && l.lapMs > 0 && i < d.laps.length - 1 && (l.complete || noData(l))).length;
@@ -283,7 +286,7 @@ export const TelemetryTrackPage = {
       laps, files, best, overallBest, shownBest, refLapNo, recentLaps, fSetup, fKind, fPeriod, fValid, fPit, shown, kinds, anyInvalid, anyPit, anyTemps, setupsWithLaps, knownSetups,
       filtered, filtersOn, resetFilters, sel, selIndex, pick, clearSel, selInfo, lapLabel, analyse, ref0, bestVsRef, compareCars, setupSel, toggleSetup,
       setupBy, compareSetups, setupGroups, showEmpty, days, months, jumpTo, firstOfMonth, emptyCount, sessionsWithLaps, open, details, toggle, fk, flags,
-      noData, anySessionFuel, anySessionTemps, timedLaps, setSetup, setRef, editing, draft, editNote, saveNote, gap, isBest, carBest, packSel, packSession,
+      colOn, lapCols, sessCols, noData, anySessionFuel, anySessionTemps, timedLaps, setSetup, setRef, editing, draft, editNote, saveNote, gap, isBest, carBest, packSel, packSession,
       lapTime, plural, bytes, duration, when, dateLabel, kindLabel, classCls, PAGE, MAX_LAPS };
   },
   template: `
@@ -354,12 +357,13 @@ export const TelemetryTrackPage = {
             <label v-if="anyInvalid" class="tt-check"><input type="checkbox" v-model="fValid"> Leave out invalid laps</label>
             <label v-if="anyPit" class="tt-check"><input type="checkbox" v-model="fPit"> Leave out pit-lane laps</label>
             <span class="tt-filter-count">{{ plural(filtered.length, 'lap') }}</span>
+            <LapColumns v-if="filtered.length" :has="lapCols" />
           </div>
           <p v-if="!laps.length" class="panel-hint">No full laps here yet.</p>
           <p v-else-if="!filtered.length" class="panel-hint">No laps match these filters. <button v-if="filtersOn || !fValid || !fPit" type="button" class="btn-link" @click="resetFilters">Clear the filters</button></p>
           <div v-else class="table-scroll">
             <table class="tt-table">
-              <thead><tr><th class="tt-pick"><span class="sr">Compare</span></th><th class="tt-num">#</th><th>Lap time</th><th class="tt-num">Gap</th><th v-if="many">Car</th><th>Setup</th><th>Session</th><th v-if="anyTemps" class="tt-num">Track °C</th><th v-if="anyInvalid || anyPit"></th><th>Note</th><th><span class="sr">Reference</span></th></tr></thead>
+              <thead><tr><th class="tt-pick"><span class="sr">Compare</span></th><th class="tt-num">#</th><th>Lap time</th><th v-if="colOn('gap')" class="tt-num">Gap</th><th v-if="many && colOn('car')">Car</th><th v-if="colOn('setup')">Setup</th><th v-if="colOn('session')">Session</th><th v-if="anyTemps && colOn('road')" class="tt-num">Track °C</th><th v-if="(anyInvalid || anyPit) && colOn('flags')"></th><th v-if="colOn('note')">Note</th><th v-if="colOn('reference')"><span class="sr">Reference</span></th></tr></thead>
               <tbody>
                 <tr v-for="(l, i) in filtered.slice(0, shown)" :key="l.fileId + ':' + l.n" :class="{ picked: selIndex(l.fileId, l.n) >= 0 }">
                   <td class="tt-pick">
@@ -369,17 +373,17 @@ export const TelemetryTrackPage = {
                   </td>
                   <td class="tt-num tt-rank">{{ i + 1 }}</td>
                   <td><button type="button" class="tl-time tl-open" :class="{ 'is-best': isBest(l) }" @click="analyse([l])" :title="(isBest(l) ? 'Fastest lap on this track. ' : carBest(l) && many ? 'Fastest lap of this car here. ' : '') + 'Open this lap in Lap analysis'">{{ lapTime(l.lapMs) }}</button></td>
-                  <td class="tt-num tt-gap">{{ gap(l.lapMs, best && best.lapMs) }}</td>
-                  <td v-if="many" class="tt-carcell"><span v-if="l.class" class="class-chip" :class="classCls(l.class)">{{ l.class }}</span>{{ l.carName }}</td>
-                  <td class="tt-setup"><router-link v-if="l.setupId && l.setupName" :to="'/setup/' + l.setupId">{{ l.setupName }}</router-link><span v-else class="tt-muted">Setup not known</span> <ExtBadge :by="l.ext" /></td>
-                  <td class="tt-when">{{ when(l.startedAt) }}<span class="tt-lapno">lap {{ l.lap }}</span><span v-if="l.kind" class="tt-kind">{{ kindLabel(l.kind) }}</span></td>
-                  <td v-if="anyTemps" class="tt-num">{{ l.hasTemps ? l.road.toFixed(0) + ' °C' : '' }}</td>
-                  <td v-if="anyInvalid || anyPit"><span v-if="l.valid === false" class="lap-flag bad">Invalid</span><span v-if="l.pit" class="lap-flag">Pit lane</span></td>
-                  <td class="tt-note">
+                  <td v-if="colOn('gap')" class="tt-num tt-gap">{{ gap(l.lapMs, best && best.lapMs) }}</td>
+                  <td v-if="many && colOn('car')" class="tt-carcell"><span v-if="l.class" class="class-chip" :class="classCls(l.class)">{{ l.class }}</span>{{ l.carName }}</td>
+                  <td v-if="colOn('setup')" class="tt-setup"><router-link v-if="l.setupId && l.setupName" :to="'/setup/' + l.setupId">{{ l.setupName }}</router-link><span v-else class="tt-muted">Setup not known</span> <ExtBadge :by="l.ext" /></td>
+                  <td v-if="colOn('session')" class="tt-when">{{ when(l.startedAt) }}<span class="tt-lapno">lap {{ l.lap }}</span><span v-if="l.kind" class="tt-kind">{{ kindLabel(l.kind) }}</span></td>
+                  <td v-if="anyTemps && colOn('road')" class="tt-num">{{ l.hasTemps ? l.road.toFixed(0) + ' °C' : '' }}</td>
+                  <td v-if="(anyInvalid || anyPit) && colOn('flags')"><span v-if="l.valid === false" class="lap-flag bad">Invalid</span><span v-if="l.pit" class="lap-flag">Pit lane</span></td>
+                  <td v-if="colOn('note')" class="tt-note">
                     <input v-if="editing === 'l' + l.fileId + ':' + l.n" v-model="draft" class="tt-note-input" maxlength="2000" @keyup.enter="$event.target.blur()" @keyup.esc="editing = null" @blur="editing && saveNote(l.fileId, l.n)" aria-label="Lap note" v-focus>
                     <button v-else type="button" class="tt-note-btn" @click="editNote('l' + l.fileId + ':' + l.n, l.note)">{{ l.note || 'Add note' }}</button>
                   </td>
-                  <td><button type="button" class="ref-star" :class="{ on: l.reference }" @click="setRef(l)" :aria-pressed="l.reference"
+                  <td v-if="colOn('reference')"><button type="button" class="ref-star" :class="{ on: l.reference }" @click="setRef(l)" :aria-pressed="l.reference"
                     :title="l.reference ? 'Reference lap for this car on this track. Click to clear.' : 'Make this the reference lap for this car on this track'">★</button></td>
                 </tr>
               </tbody>
@@ -466,10 +470,11 @@ export const TelemetryTrackPage = {
                     <button v-else type="button" class="tt-note-btn" @click="editNote('f' + f.id, f.note)">{{ f.note || 'Add a note for this session' }}</button>
                     <span class="tt-muted">{{ bytes(f.size) }}, {{ f.channels }} channels<template v-if="details[fk(f)] && timedLaps(details[fk(f)]) > f.laps">, {{ plural(timedLaps(details[fk(f)]), 'timed lap') }} ({{ f.laps }} with data)</template></span>
                   </div>
+                  <LapColumns v-if="details[fk(f)]" :has="sessCols(details[fk(f)])" />
                   <p v-if="!details[fk(f)]" class="loading">Loading laps…</p>
                   <div v-else class="table-scroll">
                     <table class="tt-table">
-                      <thead><tr><th class="tt-pick"><span class="sr">Compare</span></th><th class="tt-num">Lap</th><th>Time</th><th class="tt-num">Gap</th><th></th><th v-if="anySessionFuel(details[fk(f)])" class="tt-num">Fuel</th><th v-if="anySessionTemps(details[fk(f)])" class="tt-num">Track °C</th><th v-if="stints(f).length > 1">Setup</th><th><span class="sr">Reference</span></th></tr></thead>
+                      <thead><tr><th class="tt-pick"><span class="sr">Compare</span></th><th class="tt-num">Lap</th><th>Time</th><th v-if="colOn('gap')" class="tt-num">Gap</th><th v-if="colOn('flags')"></th><th v-if="anySessionFuel(details[fk(f)]) && colOn('fuel')" class="tt-num">Fuel</th><th v-if="anySessionTemps(details[fk(f)]) && colOn('road')" class="tt-num">Track °C</th><th v-if="stints(f).length > 1 && colOn('setup')">Setup</th><th v-if="colOn('reference')"><span class="sr">Reference</span></th></tr></thead>
                       <tbody>
                         <tr v-for="l in details[fk(f)].laps" :key="l.fileId + ':' + l.n" :class="{ dim: !l.complete || l.valid === false, picked: selIndex(l.fileId, l.n) >= 0 }">
                           <td class="tt-pick">
@@ -480,13 +485,13 @@ export const TelemetryTrackPage = {
                           <td class="tt-num tt-rank">{{ l.lap }}</td>
                           <td><button v-if="!noData(l)" type="button" class="tl-time tl-open" :class="{ 'is-best': sessionBest(l, f) }" @click="analyse([l])" :title="(sessionBest(l, f) ? 'Fastest lap of this session. ' : '') + 'Open this lap in Lap analysis'">{{ lapTime(l.lapMs) }}</button>
                             <b v-else class="tl-time">{{ lapTime(l.lapMs) }}</b></td>
-                          <td class="tt-num tt-gap">{{ l.complete ? gap(l.lapMs, f.bestMs) : '' }}</td>
-                          <td><span v-for="t in flags(l, details[fk(f)].laps)" :key="t" class="lap-flag" :class="{ bad: t === 'Invalid' }"
+                          <td v-if="colOn('gap')" class="tt-num tt-gap">{{ l.complete ? gap(l.lapMs, f.bestMs) : '' }}</td>
+                          <td v-if="colOn('flags')"><span v-for="t in flags(l, details[fk(f)].laps)" :key="t" class="lap-flag" :class="{ bad: t === 'Invalid' }"
                             :title="t === 'No data' ? 'ACC kept only the lap time of this lap: it keeps the full data of the last laps of a session only.' : null">{{ t }}</span></td>
-                          <td v-if="anySessionFuel(details[fk(f)])" class="tt-num">{{ l.fuelUsed ? l.fuelUsed.toFixed(2) + ' L' : '' }}</td>
-                          <td v-if="anySessionTemps(details[fk(f)])" class="tt-num">{{ l.hasTemps ? l.road.toFixed(0) + ' °C' : '' }}</td>
-                          <td v-if="stints(f).length > 1" class="tt-setup">{{ l.lapSetupName || '' }}</td>
-                          <td><button v-if="l.complete" type="button" class="ref-star" :class="{ on: l.reference }" @click="setRef(l)" :aria-pressed="l.reference"
+                          <td v-if="anySessionFuel(details[fk(f)]) && colOn('fuel')" class="tt-num">{{ l.fuelUsed ? l.fuelUsed.toFixed(2) + ' L' : '' }}</td>
+                          <td v-if="anySessionTemps(details[fk(f)]) && colOn('road')" class="tt-num">{{ l.hasTemps ? l.road.toFixed(0) + ' °C' : '' }}</td>
+                          <td v-if="stints(f).length > 1 && colOn('setup')" class="tt-setup">{{ l.lapSetupName || '' }}</td>
+                          <td v-if="colOn('reference')"><button v-if="l.complete" type="button" class="ref-star" :class="{ on: l.reference }" @click="setRef(l)" :aria-pressed="l.reference"
                             :title="l.reference ? 'Reference lap for this car on this track. Click to clear.' : 'Make this the reference lap for this car on this track'">★</button></td>
                         </tr>
                       </tbody>

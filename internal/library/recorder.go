@@ -414,7 +414,7 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 
 	if t.CompletedLaps > r.lastLaps && t.LastLapMs > 0 {
 		lap := &store.Lap{SessionID: r.sessionID, SetupID: r.setupID, VersionID: r.versionID, LapMs: t.LastLapMs,
-			Valid: !r.lapInvalid, Pit: r.lapPit || t.CompletedLaps-r.lastLaps > 1}
+			Valid: !r.lapInvalid, Pit: r.lapPit || t.CompletedLaps-r.lastLaps > 1, FuelEnd: max(0, t.Fuel)}
 		if used := r.lapStartFuel - t.Fuel; used > 0 && used < 30 {
 			lap.FuelUsed = used // a refuelled lap (negative) or a jump is left unknown
 		}
