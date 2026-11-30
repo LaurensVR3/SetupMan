@@ -16,6 +16,7 @@ import { plural } from "../format.js";
 import { bytes, duration, lapColors, MAX_LAPS, parseLaps, lapKey, when, dayLabel, dateLabel, kindLabel, classCls } from "../telemetry.js";
 import { showToast } from "../store.js";
 import { LapColumns, colOn } from "../components/LapColumns.js";
+import { TeleDelete } from "../components/TeleDelete.js";
 import { ExtBadge, addLapsToPack, addSetupsToPack } from "../components/DataPack.js";
 
 const TABS = [["laps", "Best laps"], ["setups", "Setups"], ["sessions", "Sessions"]];
@@ -24,7 +25,7 @@ const PAGE = 50;
 const NO_DATA = 100; // metres: a lap shorter than this has no data (ACC kept only its lap time, D-167)
 
 export const TelemetryTrackPage = {
-  components: { Loading, TrackOutline, TeleStint, ExtBadge, LapColumns },
+  components: { Loading, TrackOutline, TeleStint, ExtBadge, LapColumns, TeleDelete },
   setup() {
     const route = useRoute(), router = useRouter();
     const game = route.params.game;
@@ -222,6 +223,7 @@ export const TelemetryTrackPage = {
       if (l.valid === false) out.push("Invalid");
       return out;
     }
+    const delDlg = ref(null); // delete a session's telemetry (issue #5)
     const lapCols = computed(() => ["gap", ...(many.value ? ["car"] : []), "setup", "session", ...(anyTemps.value ? ["road"] : []), ...(anyInvalid.value || anyPit.value ? ["flags"] : []), "note", "reference"]);
     const sessCols = (d) => ["gap", "flags", ...(anySessionFuel(d) ? ["fuel"] : []), ...(anySessionTemps(d) ? ["road"] : []), "setup", "reference"];
     const anySessionFuel = (d) => d.laps.some((l) => l.fuelUsed);
@@ -286,7 +288,7 @@ export const TelemetryTrackPage = {
       laps, files, best, overallBest, shownBest, refLapNo, recentLaps, fSetup, fKind, fPeriod, fValid, fPit, shown, kinds, anyInvalid, anyPit, anyTemps, setupsWithLaps, knownSetups,
       filtered, filtersOn, resetFilters, sel, selIndex, pick, clearSel, selInfo, lapLabel, analyse, ref0, bestVsRef, compareCars, setupSel, toggleSetup,
       setupBy, compareSetups, setupGroups, showEmpty, days, months, jumpTo, firstOfMonth, emptyCount, sessionsWithLaps, open, details, toggle, fk, flags,
-      colOn, lapCols, sessCols, noData, anySessionFuel, anySessionTemps, timedLaps, setSetup, setRef, editing, draft, editNote, saveNote, gap, isBest, carBest, packSel, packSession,
+      delDlg, refreshOpen, reload, colOn, lapCols, sessCols, noData, anySessionFuel, anySessionTemps, timedLaps, setSetup, setRef, editing, draft, editNote, saveNote, gap, isBest, carBest, packSel, packSession,
       lapTime, plural, bytes, duration, when, dateLabel, kindLabel, classCls, PAGE, MAX_LAPS };
   },
   template: `
@@ -462,6 +464,8 @@ export const TelemetryTrackPage = {
                     <ExtBadge :by="f.ext" />
                     <span v-if="f.hasExtra" class="tag tag-ok" title="Extra telemetry log: car position, fuel, lap validity and more">Extra log</span>
                     <span v-if="f.match === 'session' && !f.ext" class="tag" title="Linked to the session SetupMan recorded">Recorded</span>
+                    <span v-if="f.name.startsWith('kept/')" class="tag" title="Laps kept when the session's telemetry was deleted">Kept laps</span>
+                    <button v-if="!f.ext" type="button" class="btn btn-sm" @click="delDlg.open(f, when(f.startedAt))">Delete…</button>
                   </span>
                 </div>
                 <div v-if="open[fk(f)]" class="ts-laps">
@@ -527,5 +531,6 @@ export const TelemetryTrackPage = {
           </template>
         </div>
       </div>
+      <TeleDelete ref="delDlg" @done="reload(); refreshOpen()" />
     </main>`,
 };

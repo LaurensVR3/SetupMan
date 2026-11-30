@@ -23,6 +23,8 @@ func (s *Server) registerTelemetry() {
 	s.mux.HandleFunc("PUT /api/telemetry/files/{id}/setup", s.handleTelemetrySetup)
 	s.mux.HandleFunc("PUT /api/telemetry/files/{id}/note", s.handleTelemetryNote)
 	s.mux.HandleFunc("PUT /api/telemetry/files/{id}/laps/{n}/reference", s.handleTelemetryReference)
+	s.mux.HandleFunc("GET /api/telemetry/files/{id}/delete", s.handleDeletePlan)
+	s.mux.HandleFunc("POST /api/telemetry/files/{id}/delete", s.handleDeleteTelemetry)
 	s.mux.HandleFunc("GET /api/telemetry/presets", s.handleGetPresets)
 	s.mux.HandleFunc("PUT /api/telemetry/presets", s.handlePutPresets)
 	s.mux.HandleFunc("GET /api/setups/{id}/telemetry", s.handleSetupTelemetry)
@@ -230,6 +232,39 @@ func (s *Server) handleTelemetrySetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// Deleting a session's telemetry files (issue #5): what it would do, and doing it.
+func (s *Server) handleDeletePlan(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, msgBadRequest)
+		return
+	}
+	p, err := s.lib.TelemetryDeletePlan(id)
+	if err != nil {
+		telemetryError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Server) handleDeleteTelemetry(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	var in struct {
+		Files []string          `json:"files"`
+		Keep  []library.TeleRef `json:"keep"`
+	}
+	if !ok || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil || len(in.Files) == 0 {
+		writeError(w, http.StatusBadRequest, msgBadRequest)
+		return
+	}
+	n, err := s.lib.DeleteTelemetry(id, in.Files, in.Keep)
+	if err != nil {
+		telemetryError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"kept": n})
 }
 
 // handleTelemetryNote saves the note of a file, or of one lap when "lap" is given.

@@ -974,13 +974,9 @@ func (l *Library) teleOpen(f *store.TeleFile) (*motec.File, error) {
 	if g == nil {
 		return nil, history.ErrNotFound
 	}
-	folder := l.teleFolder(g)
-	if (folder == "" && f.Pack == "") || f.Missing {
+	path := l.telePath(f)
+	if path == "" || f.Missing {
 		return nil, ErrTeleGone
-	}
-	path := filepath.Join(folder, f.Name)
-	if f.Pack != "" { // from a data pack: in SetupMan's own folder (D-201)
-		path = filepath.Join(l.PacksDir(), filepath.FromSlash(f.Name))
 	}
 	lf, err := motec.Open(path)
 	if errors.Is(err, os.ErrNotExist) {

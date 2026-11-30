@@ -125,6 +125,12 @@ func (s *Store) Create(reason string, db Snapshotter, folderZips map[FolderRef]s
 			files[TelemetryDir+"/packs/"+filepath.Base(filepath.Dir(p))+"/"+filepath.Base(p)] = p
 		}
 	}
+	// laps kept when a session's telemetry was deleted (D-216), in telemetry/kept/<game>/: there is no other copy
+	if kept, _ := filepath.Glob(filepath.Join(s.DataDir, TelemetryDir, "kept", "*", "*.ld*")); len(kept) > 0 {
+		for _, p := range kept {
+			files[TelemetryDir+"/kept/"+filepath.Base(filepath.Dir(p))+"/"+filepath.Base(p)] = p
+		}
+	}
 	m := Manifest{Kind: "setupman-full-backup", Version: 1, CreatedAt: time.Now(), Reason: reason, Files: map[string]string{}}
 	for ref, p := range folderZips {
 		files[folderEntry(ref)] = p
@@ -394,17 +400,17 @@ func (s *Store) extractAll(pending, folderDir string) error {
 			if fileExists(dst) {
 				continue // already there
 			}
-		case strings.HasPrefix(f.Name, TelemetryDir+"/packs/"):
+		case strings.HasPrefix(f.Name, TelemetryDir+"/packs/"), strings.HasPrefix(f.Name, TelemetryDir+"/kept/"):
 			parts := strings.Split(f.Name, "/")
 			name := ""
 			if len(parts) == 4 {
 				name = parts[3]
 			}
 			ext := path.Ext(name)
-			if len(parts) != 4 || !validID(parts[2]) || (ext != ".ld" && ext != ".ldx") || !validID(strings.ReplaceAll(strings.TrimSuffix(name, ext), ".", "_")) {
+			if len(parts) != 4 || !validID(parts[2]) || (ext != ".ld" && ext != ".ldx") || !validID(strings.NewReplacer(".", "_", "~", "_").Replace(strings.TrimSuffix(name, ext))) {
 				continue
 			}
-			dst = filepath.Join(s.DataDir, TelemetryDir, "packs", parts[2], name)
+			dst = filepath.Join(s.DataDir, TelemetryDir, parts[1], parts[2], name)
 			if fileExists(dst) {
 				continue
 			}

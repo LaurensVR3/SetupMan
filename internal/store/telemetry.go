@@ -198,7 +198,7 @@ type TeleKnown struct {
 
 // TelemetryKnown returns the files indexed for a game, by lower-case name.
 func (q Q) TelemetryKnown(game string) (map[string]TeleKnown, error) {
-	rows, err := q.ex.Query(`SELECT id, name, size, mtime, missing FROM telemetry_files WHERE game = ? AND ext = ''`, game) // not data-pack files (D-201)
+	rows, err := q.ex.Query(`SELECT id, name, size, mtime, missing FROM telemetry_files WHERE game = ? AND ext = '' AND name NOT LIKE 'kept/%'`, game) // not data-pack files (D-201) or kept laps (D-216)
 	if err != nil {
 		return nil, err
 	}
@@ -539,6 +539,38 @@ func (q Q) SetTelemetrySetup(fileID, setupID, versionID int64) error {
 	return err
 }
 
+// TelemetrySaves returns the file a session is shown as and the other saves of the session, each with its
+// own start (D-216).
+func (q Q) TelemetrySaves(id int64) ([]TeleFile, error) {
+	own := strings.Replace(teleSelect, "f.track, k.started_at,", "f.track, f.started_at,", 1)
+	rows, err := q.ex.Query(own+`WHERE (f.id = ?1 OR f.kept_by = ?1) AND f.missing = 0 AND f.ext = '' ORDER BY f.id`, id)
+	if err != nil {
+		return nil, err
+	}
+	return scanTele(rows)
+}
+
+// DeleteTelemetryFile forgets a file and its laps.
+func (q Q) DeleteTelemetryFile(id int64) error {
+	if _, err := q.ex.Exec(`DELETE FROM telemetry_laps WHERE file_id = ?`, id); err != nil {
+		return err
+	}
+	_, err := q.ex.Exec(`DELETE FROM telemetry_files WHERE id = ?`, id)
+	return err
+}
+
+// SetLapReference makes a lap just cut out of another file the reference lap of its car and track.
+func (q Q) SetLapReference(fileID int64, n int) error {
+	if _, err := q.ex.Exec(`UPDATE telemetry_laps SET reference = 0 WHERE reference = 1 AND file_id IN
+		(SELECT o.id FROM telemetry_files o JOIN telemetry_files f ON f.id = ? WHERE o.game = f.game AND o.car = f.car AND o.track = f.track)`, fileID); err != nil {
+		return err
+	}
+	return changed(q.ex.Exec(`UPDATE telemetry_laps SET reference = 1 WHERE file_id = ? AND n = ?`, fileID, n))
+}
+
+// ExecForTest runs a statement (tests of other packages).
+func (q Q) ExecForTest(stmt string, args ...any) (sql.Result, error) { return q.ex.Exec(stmt, args...) }
+
 // SetTelemetryNote saves the note of a file.
 func (q Q) SetTelemetryNote(fileID int64, note string) error {
 	return changed(q.ex.Exec(`UPDATE telemetry_files SET note = ? WHERE id = ?`, note, fileID))
@@ -727,7 +759,7 @@ func (s *Store) RefreshTelemetrySaves(game string) error {
 		times          map[int]int // lap number → lap time of the laps the clock timed
 	}
 	rows, err := s.ex.Query(`SELECT f.id, lower(f.car) || '|' || lower(f.track), f.started_at, f.duration_ms
-		FROM telemetry_files f WHERE f.game = ? AND f.missing = 0 AND f.ext = '' ORDER BY 2, f.started_at, f.id`, game) // a data pack's file is a session of its own
+		FROM telemetry_files f WHERE f.game = ? AND f.missing = 0 AND f.ext = '' AND f.name NOT LIKE 'kept/%' ORDER BY 2, f.started_at, f.id`, game) // a data pack's file and kept laps (D-216) are sessions of their own
 	if err != nil {
 		return err
 	}
@@ -892,7 +924,7 @@ func (s *Store) RefreshTelemetrySaves(game string) error {
 			return err
 		}
 		if _, err := q.ex.Exec(`UPDATE telemetry_laps SET sess_file = file_id, sess_n = n, dup = 0
-			WHERE (sess_file <> file_id OR sess_n <> n OR dup <> 0) AND file_id IN (SELECT id FROM telemetry_files WHERE game = ? AND ext = '')`, game); err != nil { // a data pack's laps keep the sender's lap numbers
+			WHERE (sess_file <> file_id OR sess_n <> n OR dup <> 0) AND file_id IN (SELECT id FROM telemetry_files WHERE game = ? AND ext = '' AND name NOT LIKE 'kept/%')`, game); err != nil { // a data pack's laps and kept laps have their own lap numbers
 			return err
 		}
 		for _, g := range groups {
