@@ -23,6 +23,7 @@ export const TopBar = {
             <span class="crumb-sep" aria-hidden="true">/</span>
             <router-link v-if="c.to && i < store.crumbs.length - 1" :to="c.to">{{ c.label }}</router-link>
             <span v-else aria-current="page">{{ c.label }}</span>
+        <span v-if="store.app.test" class="test-tag" title="Started with --test: uses only its test folder">Test run</span>
           </template>
         </nav>
         <router-link v-if="rec.active" :to="rec.setupId ? '/setup/' + rec.setupId : '/'" class="live live-rec" :title="rec.setupName ? 'Lap times are recorded for ' + rec.setupName : 'Lap times are recorded; SetupMan is not sure which setup you are using'">

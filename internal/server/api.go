@@ -17,6 +17,7 @@ import (
 	"setupman/internal/logos"
 	"setupman/internal/naming"
 	"setupman/internal/settings"
+	"setupman/internal/testmode"
 	"setupman/internal/version"
 )
 
@@ -28,7 +29,7 @@ func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {
 	host, _ := os.Hostname() // the computer's name, shown in About (D-134)
 	// lastOpened: whether Windows records when files are opened, for setup recognition (D-147)
 	writeJSON(w, http.StatusOK, map[string]any{"app": "SetupMan", "started": started, "version": version.Get(), "host": host,
-		"lastOpened": lastopened.Check()})
+		"lastOpened": lastopened.Check(), "test": testmode.On()})
 }
 
 func (s *Server) handleGames(w http.ResponseWriter, r *http.Request) {

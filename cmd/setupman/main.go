@@ -37,6 +37,7 @@ import (
 	"setupman/internal/server"
 	"setupman/internal/settings"
 	histstore "setupman/internal/store"
+	"setupman/internal/testmode"
 	"setupman/internal/tray"
 	"setupman/internal/version"
 )
@@ -45,11 +46,35 @@ func main() {
 	port := flag.Int("port", 0, "port to listen on (default: Settings → Network, else 8765; a free port is used if it is taken)")
 	noBrowser := flag.Bool("no-browser", false, "do not open the browser (used when starting with Windows)")
 	noTray := flag.Bool("no-tray", false, "run without the tray icon (stop with Ctrl+C); for development")
+	test := flag.String("test", "", "development: run with only this test folder (own data, settings and game folders; no tray, no live data; port 8766)")
 	flag.Parse()
+	testAsked := false
+	flag.Visit(func(f *flag.Flag) { testAsked = testAsked || f.Name == "test" })
+	if testAsked {
+		// Refused rather than falling back to normal use: a test run must never touch real data (D-207).
+		err := errors.New("--test needs a folder")
+		if *test != "" {
+			err = testmode.Enable(*test)
+		}
+		if *port == 0 {
+			*port = testmode.Port
+		}
+		if err == nil && (*port == 8765 || *port == 80) {
+			err = errors.New("a test run can't use port 8765 or 80")
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "SetupMan test run:", err)
+			os.Exit(2)
+		}
+		*noBrowser, *noTray = true, true
+	}
 
 	settingsPath, err := settings.DefaultPath()
 	if err != nil {
 		fail("SetupMan can't find a place for its settings: %v", err)
+	}
+	if testmode.On() {
+		settingsPath = filepath.Join(testmode.DataDir(), "settings.json")
 	}
 	dataDir := filepath.Dir(settingsPath)
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
@@ -61,7 +86,7 @@ func main() {
 	// Only this PC can connect, unless network access is switched on in Settings (D-100).
 	bind := "127.0.0.1"
 	nw := settings.NewStore(settingsPath).Load().Network
-	if nw.Allow {
+	if nw.Allow && !testmode.On() { // a test run is for this PC only
 		bind = "0.0.0.0"
 	}
 	defaultPort := *port == 0
@@ -72,6 +97,9 @@ func main() {
 		}
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("%s:%d", bind, *port))
+	if err != nil && testmode.On() {
+		fail("the test run can't use port %d: %v", *port, err)
+	}
 	if err != nil {
 		// Port taken. If it's SetupMan already running, just open that one.
 		existing := fmt.Sprintf("http://127.0.0.1:%d/", *port)
@@ -119,6 +147,7 @@ func main() {
 	lib.Backups = &folderbackup.Store{Dir: filepath.Join(dataDir, "backups")} // ACC setups folder backups (D-82)
 	lib.TelemetryDir = filepath.Join(dataDir, fullbackup.TelemetryDir)        // extra telemetry logs (D-162)
 	lib.Maps = maps3d.New(filepath.Join(dataDir, "maps"))                     // 3D telemetry terrain and offline photos (D-190)
+	lib.NoLive = testmode.On()
 	lib.Start()
 	if err := autostart.Refresh(); err != nil { // SetupMan.exe may have been moved
 		log.Printf("start with Windows: %v", err)
@@ -224,7 +253,9 @@ func setupLog(path string) {
 func fail(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	log.Println(msg)
-	showError(msg)
+	if !testmode.On() { // no message box in a test run: nobody is there to close it
+		showError(msg)
+	}
 	os.Exit(1)
 }
 

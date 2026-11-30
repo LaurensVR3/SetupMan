@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"setupman/internal/naming"
+	"setupman/internal/testmode"
 )
 
 // Visibility of a game on the overview (spec D-31, D-37).
@@ -190,6 +191,24 @@ func (s *Store) Load() Settings {
 	if st.Validate() != nil {
 		return Defaults()
 	}
+	return insideTestFolder(st)
+}
+
+// insideTestFolder drops, in a test run (D-207), every folder outside the test folder, e.g. from a
+// copied settings file or a restored full backup. Normal use: nothing changes.
+func insideTestFolder(st Settings) Settings {
+	for id, g := range st.Games {
+		if !testmode.Allowed(g.Folder) {
+			g.Folder = ""
+		}
+		if !testmode.Allowed(g.TelemetryFolder) {
+			g.TelemetryFolder = ""
+		}
+		if !testmode.Allowed(g.ManagedFolder) {
+			g.Managed, g.ManagedFolder = false, ""
+		}
+		st.Games[id] = g
+	}
 	return st
 }
 
@@ -197,6 +216,11 @@ func (s *Store) Load() Settings {
 func (s *Store) Save(st Settings) error {
 	if err := st.Validate(); err != nil {
 		return err
+	}
+	for _, g := range st.Games {
+		if !testmode.Allowed(g.Folder) || !testmode.Allowed(g.TelemetryFolder) {
+			return testmode.ErrOutside
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

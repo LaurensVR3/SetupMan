@@ -133,7 +133,7 @@ func (l *Library) Recording() Recording {
 
 // recordTick feeds the telemetry of every visible game into its recorder.
 func (l *Library) recordTick() {
-	if l.db == nil {
+	if l.db == nil || l.NoLive {
 		return
 	}
 	for _, g := range l.games {

@@ -22,6 +22,7 @@ import (
 	"setupman/internal/motec"
 	"setupman/internal/store"
 	"setupman/internal/telemetry"
+	"setupman/internal/testmode"
 	"setupman/internal/watch"
 )
 
@@ -83,7 +84,10 @@ func (l *Library) teleFolder(g game.Game) string {
 	if f := l.Settings().GameOrDefault(g.ID()).TelemetryFolder; f != "" {
 		return f
 	}
-	return g.(game.TelemetryFolder).TelemetryFolder()
+	if f := g.(game.TelemetryFolder).TelemetryFolder(); testmode.Allowed(f) { // a test run keeps to its test folder (D-207)
+		return f
+	}
+	return ""
 }
 
 // hasTelemetry: the game writes telemetry files (ACC) or SetupMan records them (AC, D-204).

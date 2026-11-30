@@ -47,7 +47,7 @@ export async function loadSettings() {
 export async function listen() {
   const ping = await get("/api/ping");
   const first = ping.started;
-  store.app = { ...(ping.version || {}), host: ping.host || "", lastOpened: ping.lastOpened || null };
+  store.app = { ...(ping.version || {}), host: ping.host || "", lastOpened: ping.lastOpened || null, test: !!ping.test };
   const es = new EventSource("/api/events");
   es.onopen = async () => {
     if (!store.offline) return;

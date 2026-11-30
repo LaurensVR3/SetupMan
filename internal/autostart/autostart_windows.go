@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 
 	"golang.org/x/sys/windows/registry"
+
+	"setupman/internal/testmode"
 )
 
 // KeyPath and ValueName can be changed in tests.
@@ -34,6 +36,9 @@ func Command() (string, error) {
 
 // Enabled reports whether SetupMan starts with Windows.
 func Enabled() bool {
+	if testmode.On() { // a test run leaves "Start with Windows" alone (D-207)
+		return false
+	}
 	k, err := registry.OpenKey(registry.CURRENT_USER, KeyPath, registry.QUERY_VALUE)
 	if err != nil {
 		return false
@@ -45,6 +50,9 @@ func Enabled() bool {
 
 // Set turns starting with Windows on or off.
 func Set(on bool) error {
+	if testmode.On() {
+		return errors.New("Start with Windows can't be changed in a test run.")
+	}
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, KeyPath, registry.SET_VALUE|registry.QUERY_VALUE)
 	if err != nil {
 		return err

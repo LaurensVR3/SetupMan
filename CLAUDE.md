@@ -27,16 +27,17 @@ The owner is not a programmer: explain changes in plain language and keep code s
   user's initials in the spec, manual, UI text, placeholders, tests or comments. Use neutral examples
   (initials `ABC`, addresses `192.168.1.x`). The user's own environment is in `Dev environment.local.md`
   (git-ignored); read it when network or rig details matter.
-- Test history behaviour on an **isolated instance**: set `APPDATA` to a scratch folder (own settings +
-  library), point it at a *copy* of `SampleSetups/`, run on another port (`--port 8766`). Never write to `SampleSetups/`.
+- Run the app for testing **only with `--test <folder>`** (D-207; own data and game folders in that folder, port 8766).
+  Copy setups into its `Documents\Assetto Corsa Competizione\Setups` etc. first. Setting `APPDATA` is not enough: "Start
+  with Windows" and the real game folders would still be used. Never write to `SampleSetups/`.
 - For UI checks use Chrome (Claude in Chrome); if the extension is "not connected", start Chrome first.
 
 ## Commands
 - Test: `go test ./...`  (also `go vet ./...`)
 - Build: `go build -ldflags "-H=windowsgui" -o SetupMan.exe ./cmd/setupman` (no console window; the UI is
   embedded, so rebuild after UI changes). Must also build with `CGO_ENABLED=0`.
-- Run: `SetupMan.exe` (tray icon; `--no-browser`, `--no-tray` for development). Stop a running instance with
-  `Stop-Process -Name SetupMan`. Log: `%APPDATA%\SetupMan\setupman.log`.
+- Run: `SetupMan.exe` (tray icon; `--no-browser`, `--no-tray` for development). Stop a test instance by its
+  process id, never by name (the user's own SetupMan may be running). Log: `%APPDATA%\SetupMan\setupman.log`.
 - On the dev machine, ACC is forced visible with the dump folder in Settings.
 - Never toggle the real "Start with Windows" (HKCU Run key) while testing; tests use their own key.
 - If `go` is not found in a fresh shell, refresh PATH (Go is in `C:\Program Files\Go\bin`).
@@ -86,6 +87,7 @@ The owner is not a programmer: explain changes in plain language and keep code s
   `internal/library/geo3d.go` = scene per track (fit kept in KV) and each lap's path; page `components/Tele3D.js` (three.js in
   `web/vendor/`, loaded only for 3D). MapTiler photos (user's own key) are loaded by the browser and never stored (MapTiler terms).
 - `internal/logos` – Wikimedia Commons logo download + cache
+- `internal/testmode` – `--test <folder>` (D-207): every new use of a Windows folder, the registry or live data must respect it
 - `internal/settings` – `%APPDATA%\SetupMan\settings.json`
 - `internal/server` – HTTP API, Server-Sent Events, embedded web UI (`web/`); `network.go` = LAN access with PIN
   (D-100, D-109): requests not from loopback need the PIN cookie and an IP-literal Host

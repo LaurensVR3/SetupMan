@@ -16,6 +16,7 @@ import (
 	"setupman/internal/maps3d"
 	"setupman/internal/settings"
 	"setupman/internal/store"
+	"setupman/internal/testmode"
 	"setupman/internal/watch"
 )
 
@@ -67,6 +68,9 @@ type Library struct {
 	// that time changes, the game has not opened the file
 	touchMu  sync.Mutex
 	ownTouch map[string]time.Time
+
+	// NoLive: the games' live data is not read and nothing is recorded (test run, D-207); set by main.
+	NoLive bool
 
 	// TelemetryDir is where SetupMan keeps its extra telemetry logs (%APPDATA%\SetupMan\telemetry,
 	// D-162); set by main. "" = no extra log.
@@ -147,6 +151,9 @@ func (l *Library) Apply() {
 			folder = s.det.Folder
 		}
 		visible := s.cfg.Visibility == settings.VisShow || (s.cfg.Visibility == settings.VisAuto && s.det.Installed)
+		if !testmode.Allowed(folder) { // a test run keeps to its test folder (D-207)
+			folder = ""
+		}
 		if !visible {
 			folder = "" // hidden games are not scanned or watched
 		}
@@ -348,6 +355,9 @@ func guard(what string) {
 
 func (l *Library) checkLive() game.LiveState {
 	state, name := game.LiveUnknown, ""
+	if l.NoLive {
+		return state
+	}
 	for _, g := range l.games {
 		lr, ok := g.(game.LiveReader)
 		if !ok || !l.isVisible(g.ID()) {

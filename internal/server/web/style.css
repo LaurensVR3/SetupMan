@@ -82,6 +82,7 @@ button, input { font: inherit; color: inherit; }
 .live i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .live-ready { color: var(--ok); background: var(--ok-bg); }
 .live-driving { color: var(--dup); background: var(--dup-bg); }
+.test-tag { padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--dup); background: var(--dup-bg); }
 
 /* ---------- page ---------- */
 .page { max-width: 1400px; margin: 0 auto; padding: 28px 24px 64px; }

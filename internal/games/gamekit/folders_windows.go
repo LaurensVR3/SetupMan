@@ -8,10 +8,15 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"setupman/internal/testmode"
 )
 
 // SteamLibraries finds Steam via the registry and returns its library folders.
 func SteamLibraries() []string {
+	if testmode.On() { // a test run has its own folders (D-207)
+		return librariesFromSteam(testmode.Dir("Steam"))
+	}
 	for _, k := range []struct {
 		root registry.Key
 		path string
@@ -34,7 +39,10 @@ func SteamLibraries() []string {
 	return nil
 }
 
-func known(id *windows.KNOWNFOLDERID) string {
+func known(id *windows.KNOWNFOLDERID, name string) string {
+	if testmode.On() {
+		return testmode.Dir(name)
+	}
 	p, err := windows.KnownFolderPath(id, 0)
 	if err != nil {
 		return ""
@@ -43,13 +51,13 @@ func known(id *windows.KNOWNFOLDERID) string {
 }
 
 // Documents is the real Documents folder (follows OneDrive redirection).
-func Documents() string { return known(windows.FOLDERID_Documents) }
+func Documents() string { return known(windows.FOLDERID_Documents, "Documents") }
 
 // SavedGames is the user's "Saved Games" folder.
-func SavedGames() string { return known(windows.FOLDERID_SavedGames) }
+func SavedGames() string { return known(windows.FOLDERID_SavedGames, "Saved Games") }
 
 // LocalAppData is %LOCALAPPDATA% (e.g. C:\Users\<name>\AppData\Local).
-func LocalAppData() string { return known(windows.FOLDERID_LocalAppData) }
+func LocalAppData() string { return known(windows.FOLDERID_LocalAppData, "LocalAppData") }
 
 // Listing process IDs is cheap (~0.1 ms); a full process snapshot costs several ms. So names are
 // kept per process ID, and only processes that are new since the last check are looked up. A
