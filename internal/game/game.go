@@ -243,6 +243,20 @@ type ExtraReader interface {
 	Close()
 }
 
+// PressureStepper is implemented by games whose tyre pressures are not set in 0.1 psi steps
+// (AC: whole psi). Pressure advice is rounded to this step (owner 2026-11-28).
+type PressureStepper interface {
+	PressureStep() float64
+}
+
+// PressureStep returns the game's tyre pressure step in psi (0.1 unless the game says otherwise).
+func PressureStep(g Game) float64 {
+	if p, ok := g.(PressureStepper); ok && p.PressureStep() > 0 {
+		return p.PressureStep()
+	}
+	return 0.1
+}
+
 // Namer is implemented by games that know readable car and track names without a setup folder
 // (telemetry may exist for cars and tracks that have no setups).
 type Namer interface {

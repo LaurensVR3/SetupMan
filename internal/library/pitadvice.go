@@ -84,6 +84,7 @@ type TyreAdvice struct {
 	BaseKnown    bool       `json:"baseKnown"`
 	Advice       [4]float64 `json:"advice"` // base + change: the pressures to set, not moved by the pit menu (D-182)
 	Live         [4]float64 `json:"live"`   // hot pressures right now
+	Step         float64    `json:"step"`   // the game's pressure step: 0.1 psi, AC 1 psi; advice is rounded to it
 	LiveKnown    bool       `json:"liveKnown"`
 	Reason       string     `json:"reason,omitempty"`
 }
@@ -141,7 +142,7 @@ func (l *Library) PitAdvice() PitAdvice {
 		}
 	}
 	a.Fuel = fuelAdvice(laps, t, l.fuelMargin(id, car, track), plan)
-	a.Tyres = tyreAdvice(laps, t, dry, wet, cold)
+	a.Tyres = tyreAdvice(laps, t, dry, wet, cold, game.PressureStep(g))
 	return a
 }
 
@@ -261,8 +262,11 @@ type coldTyres struct {
 	since time.Time
 }
 
-func tyreAdvice(laps []store.Lap, t game.Telemetry, dryTarget, wetTarget float64, cold coldTyres) *TyreAdvice {
-	a := &TyreAdvice{PitMenu: t.PitPressures, PitMenuKnown: t.PitMenuKnown, Live: t.Pressures, LiveKnown: t.PressuresKnown,
+func tyreAdvice(laps []store.Lap, t game.Telemetry, dryTarget, wetTarget float64, cold coldTyres, step float64) *TyreAdvice {
+	if step <= 0 {
+		step = 0.1
+	}
+	a := &TyreAdvice{Step: step, PitMenu: t.PitPressures, PitMenuKnown: t.PitMenuKnown, Live: t.Pressures, LiveKnown: t.PressuresKnown,
 		Base: cold.base, BaseKnown: cold.known}
 	switch {
 	case t.WetKnown:
@@ -291,15 +295,23 @@ func tyreAdvice(laps []store.Lap, t game.Telemetry, dryTarget, wetTarget float64
 			sum += l.Pressures[i]
 		}
 		a.Average[i] = round1(sum / float64(len(used)))
-		a.Change[i] = round1(a.Target - a.Average[i])
+		a.Change[i] = roundTo(a.Target-a.Average[i], step)
 		if a.BaseKnown {
-			a.Advice[i] = round1(a.Base[i] + a.Change[i])
+			a.Advice[i] = roundTo(a.Base[i]+a.Change[i], step)
 		}
 	}
 	return a
 }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
+
+// roundTo rounds to a step (0.1 psi, or 1 psi in AC), without float noise such as 26.000000004.
+func roundTo(v, step float64) float64 {
+	if step >= 1 {
+		return math.Round(v/step) * step
+	}
+	return round1(math.Round(v/step) * step)
+}
 
 // timedLapsToGo is the number of laps still to drive in a session that ends on time. A lap
 // started before the clock reaches zero is finished. In a race, the race ends when the overall

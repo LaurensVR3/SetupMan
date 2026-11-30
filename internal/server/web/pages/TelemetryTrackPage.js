@@ -257,7 +257,8 @@ export const TelemetryTrackPage = {
         await refreshOpen();
       } catch (e) { showToast(e.message); }
     }
-    const gap = (ms, to) => (!to || ms === to ? "" : "+" + ((ms - to) / 1000).toFixed(3));
+    // An invalid lap can be faster than the fastest valid one: it gets a minus sign, never "+-".
+    const gap = (ms, to) => (!to || ms === to ? "" : (ms > to ? "+" : "−") + (Math.abs(ms - to) / 1000).toFixed(3));
     const isBest = (l) => shownBest.value && !l.ext && l.lapMs === shownBest.value;
     // data packs (D-201): the picked laps, or every lap with data of an opened session
     function packSel() { addLapsToPack(sel.value.map((l) => ({ fileId: l.fileId, n: l.n, label: selInfo(l).time + " · " + selInfo(l).label }))); }

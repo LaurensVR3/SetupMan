@@ -26,6 +26,30 @@ const maxImportFile = 1 << 20
 
 // Export writes the newest version of each setup into a ZIP, as <car>/<track>/<name><ext>
 // (the game's own folder layout, so the ZIP can be unpacked into a setups folder).
+// ExportOne returns the newest version of one setup as its own file (owner 2026-11-28: downloading
+// a single ACC setup should give the .json, not a ZIP): the file name and the exact bytes.
+func (l *Library) ExportOne(id int64) (string, []byte, error) {
+	if l.db == nil {
+		return "", nil, ErrNoHistory
+	}
+	s, err := l.db.Setup(id)
+	if err != nil || s == nil {
+		return "", nil, history.ErrNotFound
+	}
+	v, err := l.db.LatestVersion(id)
+	if err != nil || v == nil {
+		return "", nil, history.ErrNotFound
+	}
+	ext, content := ".json", v.Content
+	if g := l.game(s.Game); g != nil {
+		ext = game.Ext(g)
+		if game.ReadOnlyReason(g) != "" {
+			ext, content = ".txt", settingsText(g, s.Name, v.Content)
+		}
+	}
+	return s.Name + ext, content, nil
+}
+
 func (l *Library) Export(setupIDs []int64, w io.Writer) (int, error) {
 	if l.db == nil {
 		return 0, ErrNoHistory

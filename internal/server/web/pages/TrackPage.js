@@ -342,9 +342,9 @@ export const TrackPage = {
           <p v-if="!data.managed && data.removed.length" class="muted-small">Setups marked “–” are no longer in {{ G }}'s folder; SetupMan still stores them.</p>
 
           <label v-if="!data.game.readOnly" class="dropzone" :class="{ busy }">
-            <input type="file" :accept="data.game.ext + ',.zip,.setupman'" multiple :disabled="busy" @change="importFiles">
-            <b>{{ busy ? 'Adding…' : 'Add setups' }}</b>
-            <span>Drop setup files anywhere on this page, or click to choose them. {{ G }} files ({{ data.game.ext }}), ZIP files and shared setups (.setupman) all work.</span>
+            <input type="file" :accept="data.game.ext + ',.zip'" multiple :disabled="busy" @change="importFiles">
+            <b>{{ busy ? 'Adding…' : 'Import setups' }}</b>
+            <span>Drop {{ G }} setup files ({{ data.game.ext }}) or a ZIP file of them anywhere on this page, or click to choose files.</span>
           </label>
           <div v-if="imported" class="import-result" role="status">
             <p><b>{{ imported.imported === 1 ? '1 setup' : imported.imported + ' setups' }} added</b><template v-if="imported.skipped">, {{ imported.skipped }} skipped</template>.

@@ -76,6 +76,18 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, id)
 		}
 	}
+	if len(ids) == 1 { // one setup: the game's own file, not a ZIP
+		name, content, err := s.lib.ExportOne(ids[0])
+		if err != nil {
+			historyError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
+		w.Header().Set("Content-Length", strconv.Itoa(len(content)))
+		w.Write(content)
+		return
+	}
 	var buf bytes.Buffer
 	if _, err := s.lib.Export(ids, &buf); err != nil {
 		historyError(w, err)

@@ -110,6 +110,10 @@ func (l *Library) Prep(in PrepInput) ([]PrepSetup, error) {
 		bySetup[lp.SetupID] = append(bySetup[lp.SetupID], lp)
 	}
 	G := l.shortName(in.Game)
+	step := 0.1
+	if g := l.game(in.Game); g != nil {
+		step = game.PressureStep(g)
+	}
 	for _, s := range setups {
 		p := PrepSetup{ID: s.ID, Name: s.Name, Session: s.Session, InFolder: s.RelPath != "",
 			TempMin: s.Meta.TempMin, TempMax: s.Meta.TempMax, Stops: s.Meta.Stops, Minutes: s.Meta.RaceMinutes}
@@ -131,7 +135,7 @@ func (l *Library) Prep(in PrepInput) ([]PrepSetup, error) {
 		l.judgeTyres(&p, near, in)
 		if in.HasTemp && in.TempKind != "track" {
 			if lo, hi, ok := s.Meta.TempFor("air"); ok {
-				p.PressureShift = math.Round(-0.1*(in.Temp-float64(lo+hi)/2)*10) / 10
+				p.PressureShift = roundTo(-0.1*(in.Temp-float64(lo+hi)/2), step) // whole psi in AC
 				p.ShiftKnown = true
 			}
 		}
@@ -200,7 +204,7 @@ func (l *Library) Prep(in PrepInput) ([]PrepSetup, error) {
 			p.Reasons = append(p.Reasons, fmt.Sprintf("Tyres %.0f °C: too cold (%.0f–%.0f °C)", p.TyreTemp, p.TyreAimLo, p.TyreAimHi))
 		}
 		if p.ShiftKnown && p.PressureShift != 0 {
-			p.Reasons = append(p.Reasons, fmt.Sprintf("Pressures %+.1f psi on all four tyres for %.0f °C air", p.PressureShift, in.Temp))
+			p.Reasons = append(p.Reasons, fmt.Sprintf("Pressures %+.*f psi on all four tyres for %.0f °C air", map[bool]int{true: 0, false: 1}[step >= 1], p.PressureShift, in.Temp))
 		}
 		if !p.InFolder {
 			p.Reasons = append(p.Reasons, "Hidden from "+G)

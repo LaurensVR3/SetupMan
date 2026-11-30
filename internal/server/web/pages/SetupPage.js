@@ -311,7 +311,7 @@ export const SetupPage = {
                 <button v-if="!data.readOnly" type="button" role="menuitem" @click="openPanel('rename')">Rename</button>
                 <button v-if="data.canEdit" type="button" role="menuitem" @click="openPanel('temp')">Adjust for another temperature</button>
                 <button v-if="!data.readOnly && !data.setup.ext" type="button" role="menuitem" @click="addToPack">Add to data pack…</button>
-                <a role="menuitem" :href="'/api/export?ids=' + data.setup.id" download @click="menu.open = false">{{ data.readOnly ? 'Download the settings (.zip)' : 'Download the ' + G + ' file (.zip)' }}</a>
+                <a role="menuitem" :href="'/api/export?ids=' + data.setup.id" download @click="menu.open = false">{{ data.readOnly ? 'Download settings (.txt)' : 'Download ' + G + ' setup file (' + (data.ext || '.json') + ')' }}</a>
                 <button v-if="!data.readOnly" type="button" role="menuitem" class="menu-danger" @click="menu.open = false; delDlg.showModal()">Delete…</button>
               </div>
             </details>

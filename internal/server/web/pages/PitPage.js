@@ -25,7 +25,10 @@ export const PitPage = {
     onUnmounted(() => clearInterval(timer));
 
     const psi = (v) => Number(v).toFixed(1);
-    const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + Math.abs(v).toFixed(1);
+    // Values the driver sets follow the game's pressure step: AC takes whole psi (owner 2026-11-28).
+    const whole = () => (data.value?.tyres?.step || 0.1) >= 1;
+    const setPsi = (v) => Number(v).toFixed(whole() ? 0 : 1);
+    const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + Math.abs(v).toFixed(whole() ? 0 : 1);
     const litres = (v) => Math.round(Number(v)) + " L";
     // A change under 0.05 psi shows as ±0.0 and needs nothing; up and down get their own colour.
     const deltaClass = (v) => (v >= 0.05 ? "up" : v <= -0.05 ? "down" : "same");
@@ -43,7 +46,7 @@ export const PitPage = {
     const finish = computed(() => { const f = data.value?.fuel; return !!f && !f.reason && f.stopsPlanned === 0; });
     const spare = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1);
     const tyreSet = (i) => { const t = data.value?.tyres; return t && t.pitMenuKnown && t.baseKnown && Math.abs(t.pitMenu[i] - t.advice[i]) < 0.05; };
-    return { data, error, WHEELS, psi, signed, litres, deltaClass, arrow, clock, lapTime, sessionName, fuelSet, tyreSet, finish, spare };
+    return { data, error, WHEELS, psi, setPsi, signed, litres, deltaClass, arrow, clock, lapTime, sessionName, fuelSet, tyreSet, finish, spare };
   },
   template: `
     <main class="page pit-page">
@@ -87,10 +90,10 @@ export const PitPage = {
             <div v-for="(w, i) in WHEELS" :key="w" class="pit-tyre">
               <span class="pit-tyre-name">{{ w }}</span>
               <span class="pit-tyre-main">
-                <span v-if="data.tyres.baseKnown" class="pit-tyre-value" :class="{ 'pit-ok': tyreSet(i) }">{{ psi(data.tyres.advice[i]) }}</span>
+                <span v-if="data.tyres.baseKnown" class="pit-tyre-value" :class="{ 'pit-ok': tyreSet(i) }">{{ setPsi(data.tyres.advice[i]) }}</span>
                 <span class="pit-delta" :class="deltaClass(data.tyres.change[i])">{{ arrow(data.tyres.change[i]) }}{{ signed(data.tyres.change[i]) }}</span>
               </span>
-              <span class="pit-tyre-sub"><template v-if="data.tyres.pitMenuKnown">menu {{ psi(data.tyres.pitMenu[i]) }} · </template>hot {{ psi(data.tyres.average[i]) }}</span>
+              <span class="pit-tyre-sub"><template v-if="data.tyres.pitMenuKnown">menu {{ setPsi(data.tyres.pitMenu[i]) }} · </template>hot {{ psi(data.tyres.average[i]) }}</span>
             </div>
           </div>
           <p v-else class="pit-reason">{{ data.tyres.reason }}</p>

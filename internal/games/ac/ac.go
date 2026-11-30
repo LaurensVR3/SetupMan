@@ -201,6 +201,9 @@ func (g *Game) track(folder string) string {
 	return gamekit.Words(folder)
 }
 
+// PressureStep: AC sets tyre pressures in whole psi.
+func (g *Game) PressureStep() float64 { return 1 }
+
 // CarInfo and TrackName give readable names for telemetry of cars and tracks without setups (D-204).
 func (g *Game) CarInfo(id string) (name, brand, class string) {
 	c := g.car(id)

@@ -56,7 +56,8 @@ export const OverviewPage = {
       ev.target.value = "";
       await openList(list);
     }
-    useDrop("Drop a data pack (.zip) or shared setups (.setupman) to add them to your library", openList);
+    // Import data pack lives in Settings → Data packs; dropping a pack here still works.
+    useDrop("Drop a data pack (.zip) to import it", openList);
     async function openList(all) {
       if (opening.value) return;
       const zips = all.filter((f) => f.name.toLowerCase().endsWith(".zip"));
@@ -87,7 +88,7 @@ export const OverviewPage = {
     <main class="page">
       <div class="page-head-row">
         <h1 class="page-title">Games</h1>
-        <label class="btn btn-file" title="A data pack (.zip) or shared setups (.setupman) someone sent you">{{ opening ? 'Importing…' : 'Import data pack' }}<input type="file" accept=".zip,.setupman" multiple :disabled="opening" @change="openShared"></label>
+        <span v-if="opening" class="muted-small">Importing…</span>
       </div>
       <div v-if="shared" class="import-result" role="status">
         <p><b>{{ shared.imported }} shared setup{{ shared.imported === 1 ? '' : 's' }} added to your library</b><template v-if="shared.skipped">, {{ shared.skipped }} skipped</template>.</p>
