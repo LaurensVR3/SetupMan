@@ -265,6 +265,12 @@ func PressureStep(g Game) float64 {
 	return 0.1
 }
 
+// TrackPlacer is implemented by games that know where their tracks are in the real world: the country and the
+// coordinates as the track's maker wrote them (any of them may be empty).
+type TrackPlacer interface {
+	TrackPlace(id string) (country, lat, lon string)
+}
+
 // Namer is implemented by games that know readable car and track names without a setup folder
 // (telemetry may exist for cars and tracks that have no setups).
 type Namer interface {

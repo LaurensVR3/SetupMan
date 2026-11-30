@@ -3,6 +3,7 @@ package server
 // 3D telemetry API (spec D-190): a track's scene, a lap's path, offline photos.
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -10,11 +11,11 @@ import (
 
 	"setupman/internal/library"
 	"setupman/internal/maps3d"
-	"setupman/internal/telemetry"
 )
 
 func (s *Server) registerMaps3D() {
 	s.mux.HandleFunc("GET /api/telemetry/3d/{game}/{track}", s.handleScene3D)
+	s.mux.HandleFunc("POST /api/telemetry/3d/{game}/{track}/place", s.handlePlace3D)
 	s.mux.HandleFunc("POST /api/telemetry/3d/{game}/{track}/photos", s.handlePhotos3D)
 	s.mux.HandleFunc("DELETE /api/telemetry/3d/{game}/{track}/photos", s.handlePhotos3D)
 	s.mux.HandleFunc("GET /api/telemetry/3d/{game}/{track}/photo/{z}/{x}/{y}", s.handlePhotoTile3D)
@@ -27,7 +28,28 @@ func scene3DError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "SetupMan has no 3D map data for this track yet.")
 		return
 	}
+	var np *library.NotPlacedError
+	if errors.As(err, &np) {
+		writeError(w, http.StatusUnprocessableEntity, np.Msg)
+		return
+	}
 	telemetryError(w, err)
+}
+
+// handlePlace3D places a track without a shipped map: where the user says, or (empty) looked up again.
+func (s *Server) handlePlace3D(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Where string `json:"where"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || len(req.Where) > 200 {
+		writeError(w, http.StatusBadRequest, "Enter coordinates or a name.")
+		return
+	}
+	if err := s.lib.PlaceTrack(r.PathValue("game"), r.PathValue("track"), req.Where); err != nil {
+		scene3DError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
 }
 
 // handleScene3D returns a track's scene, with the MapTiler key so the browser can load the photos
@@ -61,8 +83,7 @@ func (s *Server) handleLapPath3D(w http.ResponseWriter, r *http.Request) {
 
 // handlePhotos3D starts (POST) or deletes (DELETE) a track's offline photos.
 func (s *Server) handlePhotos3D(w http.ResponseWriter, r *http.Request) {
-	track := strings.ToLower(r.PathValue("track"))
-	g, ok := telemetry.Geo(track)
+	g, track, _, ok := s.lib.GeoOf(r.PathValue("game"), r.PathValue("track"))
 	if !ok || s.lib.Maps == nil {
 		writeError(w, http.StatusNotFound, "SetupMan has no 3D map data for this track yet.")
 		return
@@ -90,7 +111,12 @@ func (s *Server) handlePhotoTile3D(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	p := s.lib.Maps.PhotoTile(strings.ToLower(r.PathValue("track")), t)
+	_, track, _, ok := s.lib.GeoOf(r.PathValue("game"), r.PathValue("track"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p := s.lib.Maps.PhotoTile(track, t)
 	if p == "" {
 		http.NotFound(w, r)
 		return

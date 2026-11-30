@@ -44,6 +44,7 @@ type Scene3D struct {
 	NoTerrain string          `json:"noTerrain,omitempty"` // why there is no terrain (offline)
 	Photos    maps3d.Photos   `json:"photos"`
 	Credits   []string        `json:"credits"`
+	From      string          `json:"from,omitempty"` // how a track without a map of its own was found; its location can be changed
 
 	fit     telemetry.GeoFit
 	hOffset float64   // game height + hOffset = metres above sea level (position source)
@@ -62,11 +63,12 @@ type kept3D struct {
 }
 
 type scene3DCache struct {
-	mu      sync.Mutex
-	scenes  map[string]*Scene3D
-	checked map[string]bool // a calculated fit: looked for an extra-log lap this run
-	failed  map[string]bool // laps ("file/lap") whose car positions could not place the track: not tried again this run
-	busy    sync.Mutex      // one fit at a time (a fit takes a few seconds)
+	mu       sync.Mutex
+	scenes   map[string]*Scene3D
+	checked  map[string]bool   // a calculated fit: looked for an extra-log lap this run
+	failed   map[string]bool   // laps ("file/lap") whose car positions could not place the track: not tried again this run
+	notFound map[string]string // tracks looked up without a result this run, with the message
+	busy     sync.Mutex        // one fit at a time (a fit takes a few seconds)
 }
 
 // terrainRetry is how long a scene without terrain (offline) is kept before the download is tried again.
@@ -78,9 +80,14 @@ func (l *Library) Track3D(gameID, track string) (*Scene3D, error) {
 		return nil, ErrNoHistory
 	}
 	track = strings.ToLower(track)
-	g, ok := telemetry.Geo(track)
+	g, mkey, from, ok := l.GeoOf(gameID, track)
 	if !ok {
-		return nil, ErrNo3D
+		if err := l.findGeo(gameID, track); err != nil {
+			return nil, err
+		}
+		if g, mkey, from, ok = l.GeoOf(gameID, track); !ok {
+			return nil, ErrNo3D
+		}
 	}
 	c := &l.scene3D
 	key := gameID + "/" + track
@@ -92,7 +99,7 @@ func (l *Library) Track3D(gameID, track string) (*Scene3D, error) {
 	c.mu.Unlock()
 	if s == nil || (s.Terrain == nil && s.NoTerrain != "" && time.Since(s.built) > terrainRetry) {
 		var err error
-		if s, err = l.buildScene3D(gameID, track, g); err != nil {
+		if s, err = l.buildScene3D(gameID, track, mkey, g); err != nil {
 			return nil, err
 		}
 		c.mu.Lock()
@@ -100,13 +107,14 @@ func (l *Library) Track3D(gameID, track string) (*Scene3D, error) {
 		c.mu.Unlock()
 	}
 	out := *s
+	out.From = from
 	if l.Maps != nil {
-		out.Photos = l.Maps.PhotoStatus(track, g) // the view adds the photo's credit while it shows the photo
+		out.Photos = l.Maps.PhotoStatus(mkey, g) // the view adds the photo's credit while it shows the photo
 	}
 	return &out, nil
 }
 
-func (l *Library) buildScene3D(gameID, track string, g telemetry.GeoTrack) (*Scene3D, error) {
+func (l *Library) buildScene3D(gameID, track, mkey string, g telemetry.GeoTrack) (*Scene3D, error) {
 	c := &l.scene3D
 	c.busy.Lock()
 	defer c.busy.Unlock()
@@ -126,14 +134,14 @@ func (l *Library) buildScene3D(gameID, track string, g telemetry.GeoTrack) (*Sce
 	} else {
 		var ok bool
 		if k, ok = l.fitTrack(gameID, track, g, false); !ok {
-			return nil, errors.New("SetupMan could not place this track on the map: no lap with a usable line")
+			return nil, &NotPlacedError{"SetupMan could not place this track on the map: no lap with a usable line."}
 		}
 		l.saveKept3D(kv, k)
 	}
 	s := &Scene3D{Track: track, Lat: g.Lat, Lon: g.Lon, Source: k.Source, fit: k.Fit, built: time.Now(),
 		Credits: []string{"Track lines © OpenStreetMap contributors (ODbL)"}}
 	if l.Maps != nil {
-		t, err := l.Maps.Terrain(track, g)
+		t, err := l.Maps.Terrain(mkey, g)
 		if err != nil {
 			log.Printf("3D terrain %s: %v", track, err)
 			s.NoTerrain = "The terrain could not be downloaded. Check the internet connection; once downloaded, it is kept on this PC."
@@ -222,7 +230,7 @@ func (l *Library) fitTrack(gameID, track string, g telemetry.GeoTrack, onlyPosit
 		}
 		f, _ := telemetry.FitToGeo(g, xs, zs, false)
 		log.Printf("3D: %s placed from the calculated line of a lap (file %d lap %d, %.0f m): %.1f m", track, r.FileID, r.N, length, f.RMS)
-		if f.RMS > 15 {
+		if _, own := telemetry.Geo(track); f.RMS > 15 || (!own && !liesOn(g, f, geoLine{xs, zs, false})) {
 			continue
 		}
 		k := kept3D{V: scene3DVersion, Source: "calculated", Fit: f, FileID: r.FileID, Lap: r.N, Dist: m.Dist, Y: make([]float32, len(m.X))}
@@ -243,7 +251,7 @@ func fitFromPositions(track string, g telemetry.GeoTrack, p *lapPos, fileID int6
 	}
 	f, ok := telemetry.FitToGeo(g, xs, zs, false)
 	log.Printf("3D: %s placed from the car position of a lap (file %d lap %d): %.1f m, ok %v", track, fileID, n, f.RMS, ok)
-	if !ok {
+	if _, own := telemetry.Geo(track); !ok || (!own && !liesOn(g, f, geoLine{xs, zs, true})) {
 		return kept3D{}, false
 	}
 	k := kept3D{V: scene3DVersion, Source: "position", Fit: f, FileID: fileID, Lap: n, Y: p.y, Dist: p.dist}
@@ -364,7 +372,7 @@ func (l *Library) TelemetryLap3D(fileID int64, n int) (*LapPath3D, error) {
 		// the first lap with the car position at this track (e.g. driven since SetupMan started):
 		// place the track from it now, so this lap and the next are exact. A lap that can't place it
 		// is remembered, so the fit (a few seconds) isn't redone each time the lap is opened.
-		if g, ok := telemetry.Geo(strings.ToLower(f.Track)); ok {
+		if g, _, _, ok := l.GeoOf(f.Game, f.Track); ok {
 			k, ok := fitFromPositions(strings.ToLower(f.Track), g, p, fileID, n)
 			if !ok {
 				l.scene3D.mu.Lock()

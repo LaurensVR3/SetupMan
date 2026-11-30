@@ -125,6 +125,18 @@ export const Tele3D = {
       } catch (e) { error.value = e.message; }
       finally { loading.value = false; }
     }
+    // a track without a shipped map: where it lies can be entered or looked up again
+    const where = ref(""), placing = ref(false), placeError = ref(""), placeOpen = ref(false);
+    async function place(text) {
+      placing.value = true; placeError.value = "";
+      try {
+        await post(`/api/telemetry/3d/${enc(props.game)}/${enc(props.track)}/place`, { where: text });
+        placeOpen.value = false;
+        for (const k of Object.keys(paths)) delete paths[k];
+        await start();
+      } catch (e) { placeError.value = e.message; }
+      finally { placing.value = false; }
+    }
     async function loadPaths() {
       for (const l of props.laps) {
         if (l.key in paths) continue;
@@ -508,22 +520,27 @@ export const Tele3D = {
         [THREE, Orbit] = await Promise.all([import("three"), import("three/orbit").then((m) => m.OrbitControls)]);
       } catch { error.value = "The 3D view could not start in this browser."; loading.value = false; return; }
       if (gone) return;
+      await start();
+    });
+    async function start() {
       await loadScene();
       if (gone || !scene.value) return;
+      if (!renderer) {
       try { setup3D(); } catch { error.value = "The 3D view needs WebGL, which this browser or graphics driver doesn't offer."; return; }
-      frame();
-      buildGround();
       ro = new ResizeObserver(resize);
       ro.observe(canvasBox.value);
       renderer.domElement.addEventListener("pointerdown", onDown);
       renderer.domElement.addEventListener("pointerup", onUp);
+      }
+      frame();
+      buildGround();
       await loadPaths();
       if (gone) return;
       await followPlacement();
       if (gone) return;
       buildLaps();
       watchDownload();
-    });
+    }
     onBeforeUnmount(() => {
       gone = true;
       cancelAnimationFrame(raf);
@@ -551,7 +568,7 @@ export const Tele3D = {
     // the wheel over a turn label zooms the view (not the page)
     const toCanvas = (e) => renderer && renderer.domElement.dispatchEvent(new WheelEvent("wheel", e));
     return { box, canvasBox, scene, error, loading, photo, online, offline, offlineReady, credits, labels, exactness,
-      downloadPhotos, toCanvas, bytes, PEDALS, LAPCOL };
+      where, placing, placeError, placeOpen, place, downloadPhotos, toCanvas, bytes, PEDALS, LAPCOL };
   },
   template: `
     <div class="t3d" ref="box">
@@ -572,6 +589,7 @@ export const Tele3D = {
         <span class="t3d-notes">
           <span v-if="scene && scene.source === 'calculated'" class="tag tag-warn" title="No lap at this track has SetupMan's extra log yet, so the track was placed from speed and steering data (accurate to a few metres). Drive a session with SetupMan running for an exact placement.">Approximate placement</span>
           <span v-if="scene && scene.noTerrain" class="tag tag-warn" :title="scene.noTerrain">No terrain</span>
+          <button v-if="scene && scene.from" type="button" class="btn btn-sm" :aria-expanded="placeOpen" :title="'Placed by ' + scene.from" @click="placeOpen = !placeOpen">Location…</button>
           <template v-if="offline.source">
             <span v-if="offline.busy" class="tag">Aerial photo {{ offline.have }}/{{ offline.tiles }}</span>
             <button v-else-if="offline.error" type="button" class="btn btn-sm" :title="offline.error" @click="downloadPhotos">Retry aerial photo</button>
@@ -591,7 +609,18 @@ export const Tele3D = {
         <div class="t3d-canvas" ref="canvasBox"></div>
         <span v-for="t in labels" :key="t.n" class="t3d-turn" @wheel.prevent="toCanvas" :style="{ left: t.x + 'px', top: t.y + 'px' }" :title="t.name ? 'T' + t.n + ': ' + t.name : null">T{{ t.n }}</span>
         <p v-if="loading" class="t3d-msg">Placing the track on the map… (the first time for a track takes a few seconds)</p>
-        <p v-else-if="error" class="t3d-msg is-error">{{ error }}</p>
+        <p v-else-if="error && scene" class="t3d-msg is-error">{{ error }}</p>
+        <div v-if="!loading && ((error && !scene) || placeOpen)" class="t3d-msg t3d-place">
+          <p v-if="error && !scene">{{ error }}</p>
+          <p v-else>Placed by {{ scene.from }}.</p>
+          <form @submit.prevent="where.trim() && place(where)">
+            <label>Coordinates or name <input v-model="where" type="text" maxlength="200" placeholder="50.5194, 13.6022"></label>
+            <button type="submit" class="btn btn-sm" :disabled="placing || !where.trim()">{{ placing ? 'Searching…' : 'Use this location' }}</button>
+            <button type="button" class="btn btn-sm" :disabled="placing" @click="place('')">Search again</button>
+          </form>
+          <p v-if="placeError" class="field-error">{{ placeError }}</p>
+          <p>SetupMan sends this to OpenStreetMap. It is used only when your laps really lie on a race track there.</p>
+        </div>
         <div class="t3d-legend">
           <span v-for="(x, i) in exactness" :key="i"><i class="lap-dot" :style="{ background: x.color }"></i>{{ x.label }}
             <span v-if="x.exact === false" class="tag tag-warn" title="This lap has no SetupMan extra log: it is drawn on the track's typical line. The channel values are this lap's own.">Approximate position</span></span>

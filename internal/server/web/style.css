@@ -1326,3 +1326,7 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .compare-table td, .setup-table td, .feature-table td, .pack-table td { padding: 7px 10px; }
 .pack-table td:first-child, .feature-table th:first-child { padding-left: 0; }
 @media (max-width: 700px) { .setup-table th, .setup-table td { padding-left: 5px; padding-right: 5px; } }
+.t3d-place { display: grid; gap: 8px; width: min(440px, 92%); pointer-events: auto; text-align: left; }
+.t3d-place p { margin: 0; }
+.t3d-place form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.t3d-place label { display: grid; gap: 4px; flex: 1 1 100%; }

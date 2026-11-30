@@ -213,6 +213,39 @@ func (g *Game) CarInfo(id string) (name, brand, class string) {
 // TrackName returns the track's readable name.
 func (g *Game) TrackName(id string) string { return g.track(id) }
 
+var (
+	reCountry = uiValue("country")
+	reGeotags = regexp.MustCompile(`(?s)"geotags"\s*:\s*\[\s*"((?:\\.|[^"\\])*)"\s*,\s*"((?:\\.|[^"\\])*)"`)
+)
+
+// TrackPlace returns the country and coordinates in the track's ui_track.json (its first layout that has them).
+func (g *Game) TrackPlace(id string) (country, lat, lon string) {
+	dir := g.contentDir()
+	if dir == "" {
+		return
+	}
+	ui := filepath.Join(dir, "tracks", id, "ui")
+	files := []string{filepath.Join(ui, "ui_track.json")}
+	if entries, err := os.ReadDir(ui); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				files = append(files, filepath.Join(ui, e.Name(), "ui_track.json"))
+			}
+		}
+	}
+	for _, f := range files {
+		if country == "" {
+			country = uiFile(f, reCountry)
+		}
+		if b, err := lastopened.ReadFile(f); err == nil && len(b) <= 1<<20 && lat == "" {
+			if m := reGeotags.FindSubmatch(b); m != nil && strings.ContainsAny(string(m[1]), "0123456789") {
+				lat, lon = string(m[1]), string(m[2])
+			}
+		}
+	}
+	return
+}
+
 // trackOnly drops the layout from a layout name: "Bikernieki - Big Ring" → "Bikernieki".
 func trackOnly(name string) string {
 	if i := strings.Index(name, " - "); i > 0 {

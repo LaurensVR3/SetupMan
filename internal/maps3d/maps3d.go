@@ -37,6 +37,10 @@ type Maps struct {
 
 	mu   sync.Mutex
 	jobs map[string]*Job
+
+	// OpenStreetMap requests (osm.go)
+	osmMu            sync.Mutex
+	osmLast, osmWait time.Time
 }
 
 // New makes a Maps keeping its files in dir.
