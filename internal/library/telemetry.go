@@ -230,6 +230,19 @@ func (l *Library) teleSync(id string) {
 	if ownNames {
 		parse = namer.ParseTelemetryName
 	}
+	if m, ok := l.game(id).(game.CarMatcher); ok { // the car's name as its setups use it (D-231)
+		cars := l.scannedCars(id)
+		inner := parse
+		parse = func(rel string) (string, string, time.Time, bool) {
+			track, car, saved, ok := inner(rel)
+			for _, c := range cars {
+				if m.SameCar(c, car) {
+					car = c
+				}
+			}
+			return track, car, saved, ok
+		}
+	}
 	entries, err := teleFiles(folder, ownNames)
 	t.mu.Lock()
 	if err != nil {

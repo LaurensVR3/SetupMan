@@ -1100,3 +1100,31 @@ func (q Q) TelemetryBestPerCar(game, car string) (map[string]int, error) {
 	}
 	return out, rows.Err()
 }
+
+// RecordedCars lists the car names of a game's recorded sessions and telemetry.
+func (q Q) RecordedCars(game string) ([]string, error) {
+	rows, err := q.ex.Query(`SELECT car FROM sessions WHERE game = ? UNION SELECT car FROM telemetry_files WHERE game = ?`, game, game)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// RenameRecordedCar gives a game's recorded sessions and telemetry of one car another car name.
+func (q Q) RenameRecordedCar(game, from, to string) error {
+	for _, table := range []string{"sessions", "telemetry_files"} {
+		if _, err := q.ex.Exec(`UPDATE `+table+` SET car = ? WHERE game = ? AND car = ?`, to, game, from); err != nil {
+			return err
+		}
+	}
+	return nil
+}

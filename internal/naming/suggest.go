@@ -109,6 +109,10 @@ func Rest(name string, m Meta) []string {
 			}
 		case tm.Air > 0 && isTempOf(low, tm) && pairAround(toks, i, tm):
 			continue
+		case len(low) >= 3 && isNumber(low) && low == strings.ReplaceAll(m.GameVersion, ".", ""): // "063" while 0.6.3 is written
+			continue
+		case !tm.HasTemp() && m.Air > 0 && low == strconv.Itoa(m.Air): // "26" while the temperature written in front is 26 (D-231)
+			continue
 		case reSesTemp4.MatchString(low):
 			if g := reSesTemp4.FindStringSubmatch(low); g[2] == fmt.Sprintf("%02d", tm.Air) && g[3] == fmt.Sprintf("%02d", tm.Track) {
 				if g[1] == "w" {

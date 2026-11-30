@@ -167,6 +167,16 @@ func (s *Store) Dir() string {
 	return ""
 }
 
+// Usable is this PC's folder in the backup folder, "" when none is set or it can't be used now. Every other
+// backup goes there too (D-233).
+func (s *Store) Usable() string {
+	f := s.Load().Folder
+	if f == "" || s.usable(f) != nil {
+		return ""
+	}
+	return dir(f)
+}
+
 // Run makes a backup now. changedOnly: only when something changed since the latest one. It reports whether
 // one was made.
 func (s *Store) Run(changedOnly bool) (bool, error) {
@@ -205,7 +215,7 @@ func (s *Store) backup(st State, changedOnly bool) (made bool, hash string, err 
 	if err := s.DB.BackupTo(tmp); err != nil {
 		return false, "", fmt.Errorf("copying the library: %w", err)
 	}
-	set := withoutSecrets(filepath.Join(s.DataDir, "settings.json"))
+	set := fullbackup.WithoutSecrets(filepath.Join(s.DataDir, "settings.json"))
 	logs := s.logs()
 	h := sha256.New()
 	if err := hashDB(h, tmp); err != nil {
@@ -263,37 +273,6 @@ func hashDB(w io.Writer, p string) error {
 	w.Write(head)
 	_, err = io.Copy(w, f)
 	return err
-}
-
-// withoutSecrets returns the settings without the network PIN, the sign-in token and the MapTiler key: the
-// backup folder can be in a cloud. Network access is off in the copy (it would have no PIN).
-func withoutSecrets(p string) []byte {
-	var m map[string]any
-	b, err := os.ReadFile(p)
-	if err != nil || json.Unmarshal(b, &m) != nil {
-		return nil
-	}
-	delete(m, "network")
-	delete(m, "mapTilerKey")
-	b, _ = json.MarshalIndent(m, "", "  ")
-	return b
-}
-
-// withSecrets puts this PC's own network settings and key back.
-func withSecrets(set []byte, p string) []byte {
-	var m, own map[string]any
-	if json.Unmarshal(set, &m) != nil {
-		return set
-	}
-	if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, &own) == nil {
-		for _, k := range []string{"network", "mapTilerKey"} {
-			if v, ok := own[k]; ok {
-				m[k] = v
-			}
-		}
-	}
-	b, _ := json.MarshalIndent(m, "", "  ")
-	return b
 }
 
 type logFile struct {
@@ -395,7 +374,7 @@ func (s *Store) Prepare(id string) (sum fullbackup.Summary, missing int, err err
 	s.run.Lock()
 	defer s.run.Unlock()
 	own := filepath.Join(s.DataDir, "settings.json")
-	return s.Full.AddLight(filepath.Join(d, id+".zip"), d, func(set []byte) []byte { return withSecrets(set, own) })
+	return s.Full.AddLight(filepath.Join(d, id+".zip"), d, func(set []byte) []byte { return fullbackup.WithSecrets(set, own) })
 }
 
 // Loop backs up by itself until stop is closed: a few minutes after the start and then at most every Every,

@@ -454,7 +454,7 @@ func (l *Library) stageLocked(gameID string, setupID, versionID int64) error {
 	}
 	rel := s.RelPath
 	if rel == "" { // not in the folder yet: pick a free name (D-77)
-		rel = freeName(root, s.Car, trackFolder, cleanName(s.Name, "Setup"), game.Ext(l.game(gameID)))
+		rel = freeName(root, s.Car, trackFolder, cleanName(game.SafeName(l.game(gameID), s.Name), "Setup"), game.Ext(l.game(gameID)))
 	}
 	target := filepath.Join(root, filepath.FromSlash(rel))
 	if !isInside(root, target) {

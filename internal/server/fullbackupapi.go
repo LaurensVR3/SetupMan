@@ -68,6 +68,13 @@ func (s *Server) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "The backup folder can't be reached.")
 			return
 		}
+	case in.Which == "recyclebin":
+		if err := openFolder("shell:RecycleBinFolder"); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"opened": "", "local": isLoopback(r.RemoteAddr)})
+		return
 	case in.Which == "log" && s.Full != nil:
 		dir = s.Full.DataDir // setupman.log, for attaching to a problem report (D-156)
 	case in.Which != "" && s.lib.Backups != nil:

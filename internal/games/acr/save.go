@@ -12,12 +12,12 @@ import (
 // After the standard header comes "CarSetupsSaveGameData", the data size, and then:
 //
 //	int32 cars; per car: string carID, int32 setups; per setup (a "record"):
-//	  text name, int32 (unknown, 0), int64 saved (.NET ticks), string gameVersion, string carID,
+//	  text name, string creator (empty before 0.7), int64 saved (.NET ticks), string gameVersion, string carID,
 //	  string track, []string surfaces, []string weathers, []string tags,
 //	  int32 n, n × (string key, string value)       e.g. "Wheels.FrontLeft.TyrePressure" = "32.000000"
 //
 // Strings are Unreal strings: int32 length (with the closing zero; negative = UTF-16), then the text.
-// Worked out from a real save of version 0.2.2 (D-111).
+// Worked out from real saves of version 0.2.2 (D-111) and 0.7.0 (D-231).
 
 var errFormat = errors.New("not an AC Rally setups save file")
 
@@ -28,6 +28,7 @@ type Record struct {
 	Version  string
 	Car      string
 	Track    string
+	Creator  string // since version 0.7; empty in older saves
 	Surfaces []string
 	Weathers []string
 	Tags     []string
@@ -125,7 +126,7 @@ func (r *reader) record() Record {
 	start := r.i
 	var rec Record
 	rec.Name = r.text()
-	r.i32()
+	rec.Creator = r.str() // the length 0 in saves of 0.2.2 (D-231)
 	rec.Saved = fromTicks(r.i64())
 	rec.Version, rec.Car, rec.Track = r.str(), r.str(), r.str()
 	rec.Surfaces, rec.Weathers, rec.Tags = r.list(), r.list(), r.list()

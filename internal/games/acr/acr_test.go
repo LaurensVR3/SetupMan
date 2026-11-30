@@ -125,3 +125,26 @@ func TestSample(t *testing.T) {
 		t.Errorf("%d values", len(recs[0].Values))
 	}
 }
+
+// Version 0.7 writes the creator's name after the setup's name; older saves have an empty one (D-231).
+func TestReadCreator(t *testing.T) {
+	old := w{}.i32(0x12)
+	old = append(old, 0xff)
+	head := old.i32(1).str("My setup")
+	rest := func(b w) []byte {
+		b = b.i64(639000000000000000).str("0.7.0.109370").str("VWPoloGTIR5").str("SwedenS1")
+		for i := 0; i < 3; i++ {
+			b = b.i32(0)
+		}
+		return b.i32(1).str("Wheels.FrontLeft.TyrePressure").str("29.000000")
+	}
+	for _, creator := range []string{"", "Somebody"} {
+		r, err := ReadRecord(rest(append(w{}, head...).str(creator)))
+		if err != nil || r.Creator != creator || r.Car != "VWPoloGTIR5" || len(r.Values) != 1 {
+			t.Errorf("%q: %+v %v", creator, r, err)
+		}
+	}
+	if !New().SameCar("VW Polo GTI R5", "VWPoloGTIR5") {
+		t.Error("car names not matched")
+	}
+}

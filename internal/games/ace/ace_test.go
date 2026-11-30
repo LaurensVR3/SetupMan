@@ -60,7 +60,7 @@ func TestParse(t *testing.T) {
 		"7.1":      "Fuel|14|L",
 		"9":        "Car preset|ks_ferrari_296_gt3_preset_mech_1|",
 		"1.4.3":    "Differential preload|0|Nm",
-		"2[2].2.2": "Bump stop rate RL|0|N/m",
+		"2[2].2.2": "Bump stop rate RL|0|N",
 	} {
 		if by[path] != want {
 			t.Errorf("%s = %q, want %q", path, by[path], want)

@@ -113,6 +113,18 @@ func (l *Library) SessionReport(sessionID int64) (SessionReport, error) {
 			}
 		}
 	}
+	if g := l.game(s.Game); g != nil { // setups made for another track (Q-AC1), all of them in AC Rally (D-231)
+		_, readOnly := g.(game.ReadOnly)
+		if all, err := l.db.SetupsForGame(s.Game); err == nil && (readOnly || len(r.Choices) == 0) {
+			for _, st := range all {
+				if st.DeletedAt.IsZero() && st.RelPath != "" && names[st.ID] == "" && sameCar(g, st.Car, s.Car) {
+					names[st.ID] = st.Name
+					_, tr := l.readableNames(s.Game, st.Car, st.Track)
+					r.Choices = append(r.Choices, Choice{ID: st.ID, Name: st.Name, Track: tr})
+				}
+			}
+		}
+	}
 	sort.Slice(r.Choices, func(a, b int) bool { return strings.ToLower(r.Choices[a].Name) < strings.ToLower(r.Choices[b].Name) })
 	for i := range r.Stints {
 		st := &r.Stints[i]

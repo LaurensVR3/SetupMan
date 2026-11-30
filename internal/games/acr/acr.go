@@ -102,8 +102,8 @@ func (g *Game) Scan(folder string) (*game.Scan, error) {
 	}
 	recs, err := ReadSave(b)
 	if err != nil {
-		res.Ignored = append(res.Ignored, game.Issue{RelPath: SaveFile, Reason: "could not read the setups in this file (unknown version of the save format)"})
-		return res, nil
+		// an error, not an empty scan: the setups are still there, so none may count as removed (D-231)
+		return nil, fmt.Errorf("SetupMan can't read %s: this version of AC Rally saves setups in a way SetupMan does not know yet. Your setups in SetupMan are kept", path)
 	}
 	cars := map[string]*game.Car{}
 	tracks := map[string]map[string]*game.Track{}
@@ -150,7 +150,7 @@ func (g *Game) Scan(folder string) (*game.Scan, error) {
 	}
 	sort.Slice(res.Cars, func(i, j int) bool { return res.Cars[i].Name < res.Cars[j].Name })
 	if len(res.Cars) == 0 {
-		res.Hint = "The AC Rally save file holds no setups yet."
+		res.Hint = "AC Rally's save file holds no setups yet. Save one in the game (Car setup, Personal setup, Save new preset). SetupMan reads " + path + "."
 	}
 	return res, nil
 }

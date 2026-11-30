@@ -55,6 +55,8 @@ func (l *Library) EditSetup(setupID int64, edits map[string]string, newName stri
 		return EditResult{}, errBadName
 	}
 
+	newName = game.SafeName(g, newName)
+
 	latest, err := l.db.LatestVersion(s.ID)
 	if err != nil || latest == nil {
 		return EditResult{}, errors.New("this setup has no stored version")

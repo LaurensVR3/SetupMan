@@ -84,18 +84,49 @@ type Result struct {
 }
 
 // Store keeps backups in a folder, one subfolder per game.
-type Store struct{ Dir string }
+type Store struct {
+	Dir string
+	// Folder returns this PC's folder in the user's backup folder, "" when there is none or it can't be
+	// reached now: backups are then kept in Dir (D-233).
+	Folder func() string
+}
 
 // ErrNotFound is returned for an unknown backup.
 var ErrNotFound = errors.New("backup not found")
 
-func (s *Store) gameDir(game string) string { return filepath.Join(s.Dir, safe(game)) }
+func (s *Store) local(game string) string { return filepath.Join(s.Dir, safe(game)) }
+
+// gameDir is where new backups of a game go.
+func (s *Store) gameDir(game string) string {
+	if s.Folder != nil {
+		if d := s.Folder(); d != "" {
+			return filepath.Join(d, "setups-folders", safe(game))
+		}
+	}
+	return s.local(game)
+}
+
+// dirs are all folders with backups of a game; those made before a backup folder was chosen stay there.
+func (s *Store) dirs(game string) []string {
+	if d := s.gameDir(game); d != s.local(game) {
+		return []string{d, s.local(game)}
+	}
+	return []string{s.local(game)}
+}
 
 // GameDir is the folder that holds one game's folder backups.
 func (s *Store) GameDir(game string) string { return s.gameDir(game) }
 
 // Path is where a backup's ZIP file is kept.
-func (s *Store) Path(game, id string) string { return filepath.Join(s.gameDir(game), safe(id)+".zip") }
+func (s *Store) Path(game, id string) string {
+	ds := s.dirs(game)
+	for _, d := range ds {
+		if p := filepath.Join(d, safe(id)+".zip"); fileExists(p) {
+			return p
+		}
+	}
+	return filepath.Join(ds[0], safe(id)+".zip")
+}
 
 func safe(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -120,10 +151,20 @@ func (s *Store) Create(game, folder, reason string) (Summary, error) {
 
 	dir := s.gameDir(game)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return Summary{}, err
+		if dir = s.local(game); os.MkdirAll(dir, 0o755) != nil {
+			return Summary{}, err
+		}
 	}
+	sum, err := s.createIn(dir, game, folder, m)
+	if err != nil && dir != s.local(game) && os.MkdirAll(s.local(game), 0o755) == nil { // e.g. the NAS went away or is full
+		return s.createIn(s.local(game), game, folder, m)
+	}
+	return sum, err
+}
+
+func (s *Store) createIn(dir, game, folder string, m *Manifest) (Summary, error) {
 	id := m.CreatedAt.Format("20060102-150405")
-	for i := 2; fileExists(filepath.Join(dir, id+".zip")); i++ {
+	for i := 2; fileExists(s.Path(game, id)); i++ {
 		id = fmt.Sprintf("%s-%d", m.CreatedAt.Format("20060102-150405"), i)
 	}
 	final := filepath.Join(dir, id+".zip")
@@ -144,20 +185,26 @@ func (s *Store) Create(game, folder, reason string) (Summary, error) {
 
 // List returns the backups of a game, newest first.
 func (s *Store) List(game string) ([]Summary, error) {
-	entries, err := os.ReadDir(s.gameDir(game))
-	if errors.Is(err, fs.ErrNotExist) {
-		return []Summary{}, nil
-	}
-	if err != nil {
-		return nil, err
+	var entries []os.DirEntry
+	for _, d := range s.dirs(game) {
+		es, err := os.ReadDir(d)
+		if err != nil && d == s.local(game) && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		entries = append(entries, es...)
 	}
 	out := []Summary{}
+	seen := map[string]bool{}
 	for _, e := range entries {
+		if seen[e.Name()] {
+			continue
+		}
+		seen[e.Name()] = true
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".zip") {
 			continue
 		}
 		id := strings.TrimSuffix(e.Name(), ".zip")
-		m, err := readManifest(filepath.Join(s.gameDir(game), e.Name()))
+		m, err := readManifest(s.Path(game, id))
 		if err != nil {
 			continue // unreadable backups are not offered
 		}
@@ -171,7 +218,7 @@ func (s *Store) zipPath(game, id string) (string, error) {
 	if id == "" || id != safe(id) {
 		return "", ErrNotFound
 	}
-	p := filepath.Join(s.gameDir(game), id+".zip")
+	p := s.Path(game, id)
 	if !fileExists(p) {
 		return "", ErrNotFound
 	}

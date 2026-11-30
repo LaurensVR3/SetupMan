@@ -16,7 +16,7 @@ import (
 var editSteps = map[string]float64{
 	"FrontBias": 0.005, "HandbrakeForce": 0.05, "LSDPreload": 5, "LSDFrictionPlates": 1,
 	"AdjusterRing": 0.001, "SpringStiffness": 500, "ARBStiffness": 500,
-	"TyrePressure": 0.5, "Camber": 0.1, "Toe": 0.0005, "ABS": 1, "TCS": 1,
+	"TyrePressure": 0.5, "Camber": 0.1, "Toe": 0.0001, "ABS": 1, "TCS": 1,
 }
 
 func editStep(key string) float64 { return editSteps[key[strings.LastIndexByte(key, '.')+1:]] }

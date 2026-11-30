@@ -22,6 +22,37 @@ func TestParseCoord(t *testing.T) {
 	}
 }
 
+// A server that is busy is asked once, then left alone; the other servers are used instead.
+func TestDirectWhenOverpassDown(t *testing.T) {
+	overpass := 0
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		overpass++
+		http.Error(w, "at capacity", http.StatusBadGateway)
+	}))
+	defer bad.Close()
+	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/way/7/full.json" {
+			w.Write([]byte(`{"elements":[{"type":"node","id":1,"lat":50,"lon":5},{"type":"node","id":2,"lat":50.001,"lon":5},{"type":"way","id":7,"nodes":[2,1]}]}`))
+			return
+		}
+		w.Write([]byte(`[{"osm_type":"way","osm_id":7,"type":"raceway","lat":"50","lon":"5"},{"osm_type":"way","osm_id":8,"type":"residential"}]`))
+	}))
+	defer good.Close()
+	o, s, a := overpassURL, nominatimURL, osmURL
+	overpassURL, nominatimURL, osmURL = bad.URL, good.URL, good.URL
+	defer func() { overpassURL, nominatimURL, osmURL = o, s, a }()
+	m := New(t.TempDir())
+	for i := 0; i < 2; i++ {
+		g, err := m.Raceways(Place{Lat: 50, Lon: 5}, 3000)
+		if err != nil || len(g.Ways) != 1 || math.Abs(float64(g.Ways[0][1])-111.3) > 0.5 {
+			t.Fatal(g, err)
+		}
+	}
+	if overpass != 1 {
+		t.Errorf("Overpass asked %d times", overpass)
+	}
+}
+
 // A server that is busy is asked once, then left alone.
 func TestBusyServerLeftAlone(t *testing.T) {
 	n := 0

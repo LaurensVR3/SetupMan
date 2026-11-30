@@ -51,6 +51,8 @@ type Manifest struct {
 	Folders   []FolderRef       `json:"folders"` // ACC setups folder backups inside
 	// Beside: telemetry files kept next to the ZIP, only for backups in the backup folder (light.go).
 	Beside []string `json:"beside,omitempty"`
+	// NoSecrets: the network PIN, token and MapTiler key were left out; a restore keeps this PC's own.
+	NoSecrets bool `json:"noSecrets,omitempty"`
 }
 
 // FolderRef is one game folder backup inside a full backup (folders/<game>/<id>.zip).
@@ -71,9 +73,33 @@ type Summary struct {
 // Store keeps full backups in <data folder>/full-backups.
 type Store struct {
 	DataDir string // %APPDATA%\SetupMan
+	// Folder returns this PC's folder in the user's backup folder, "" when there is none or it can't be
+	// reached now: backups are then kept in the data folder (D-233).
+	Folder func() string
 }
 
-func (s *Store) dir() string { return filepath.Join(s.DataDir, "full-backups") }
+const subDir = "full-backups"
+
+// local is the folder in SetupMan's own data; backups made before a backup folder was chosen stay there.
+func (s *Store) local() string { return filepath.Join(s.DataDir, subDir) }
+
+// dir is where new backups go.
+func (s *Store) dir() string {
+	if s.Folder != nil {
+		if d := s.Folder(); d != "" {
+			return filepath.Join(d, subDir)
+		}
+	}
+	return s.local()
+}
+
+// dirs are all folders with backups.
+func (s *Store) dirs() []string {
+	if d := s.dir(); d != s.local() {
+		return []string{d, s.local()}
+	}
+	return []string{s.local()}
+}
 
 // Dir is the folder that holds the full backups.
 func (s *Store) Dir() string { return s.dir() }
@@ -83,7 +109,13 @@ func (s *Store) Path(id string) string {
 	if !validID(id) {
 		return ""
 	}
-	return filepath.Join(s.dir(), id+".zip")
+	ds := s.dirs()
+	for _, d := range ds {
+		if p := filepath.Join(d, id+".zip"); fileExists(p) {
+			return p
+		}
+	}
+	return filepath.Join(ds[0], id+".zip")
 }
 
 func validID(id string) bool {
@@ -118,10 +150,21 @@ type Snapshotter interface{ BackupTo(path string) error }
 
 // Create makes a full backup. folderZips maps "game/id" to the ZIP of a folder backup.
 func (s *Store) Create(reason string, db Snapshotter, folderZips map[FolderRef]string) (Summary, error) {
-	if err := os.MkdirAll(s.dir(), 0o755); err != nil {
-		return Summary{}, err
+	dir := s.dir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		if dir = s.local(); os.MkdirAll(dir, 0o755) != nil {
+			return Summary{}, err
+		}
 	}
-	tmpDB := filepath.Join(s.dir(), fmt.Sprintf(".library-%d.db", time.Now().UnixNano()))
+	sum, err := s.createIn(dir, reason, db, folderZips)
+	if err != nil && dir != s.local() && os.MkdirAll(s.local(), 0o755) == nil { // e.g. the NAS went away or is full
+		return s.createIn(s.local(), reason, db, folderZips)
+	}
+	return sum, err
+}
+
+func (s *Store) createIn(dir, reason string, db Snapshotter, folderZips map[FolderRef]string) (Summary, error) {
+	tmpDB := filepath.Join(s.DataDir, fmt.Sprintf(".library-%d.db", time.Now().UnixNano()))
 	defer os.Remove(tmpDB)
 	if err := db.BackupTo(tmpDB); err != nil {
 		return Summary{}, fmt.Errorf("copying the library: %w", err)
@@ -130,10 +173,19 @@ func (s *Store) Create(reason string, db Snapshotter, folderZips map[FolderRef]s
 	if _, err := os.Stat(filepath.Join(s.DataDir, settingsFile)); err == nil {
 		files[settingsFile] = filepath.Join(s.DataDir, settingsFile)
 	}
+	outside := dir != s.local() // possibly in a cloud: nothing secret
+	if outside && files[settingsFile] != "" {
+		p := tmpDB + ".settings"
+		if err := os.WriteFile(p, WithoutSecrets(files[settingsFile]), 0o600); err != nil {
+			return Summary{}, err
+		}
+		defer os.Remove(p)
+		files[settingsFile] = p
+	}
 	for name, p := range TelemetryFiles(s.DataDir) {
 		files[name] = p
 	}
-	m := Manifest{Kind: "setupman-full-backup", Version: 1, CreatedAt: time.Now(), Reason: reason, Files: map[string]string{}}
+	m := Manifest{Kind: "setupman-full-backup", Version: 1, CreatedAt: time.Now(), Reason: reason, Files: map[string]string{}, NoSecrets: outside}
 	for ref, p := range folderZips {
 		files[folderEntry(ref)] = p
 		m.Folders = append(m.Folders, ref)
@@ -144,7 +196,8 @@ func (s *Store) Create(reason string, db Snapshotter, folderZips map[FolderRef]s
 	for i := 2; fileExists(s.Path(id)); i++ {
 		id = fmt.Sprintf("%s_%d", m.CreatedAt.Format("2006-01-02_150405"), i)
 	}
-	tmpZip := s.Path(id) + ".tmp"
+	final := filepath.Join(dir, id+".zip")
+	tmpZip := final + ".tmp"
 	if err := writeZip(tmpZip, files, &m); err != nil {
 		os.Remove(tmpZip)
 		return Summary{}, err
@@ -153,7 +206,7 @@ func (s *Store) Create(reason string, db Snapshotter, folderZips map[FolderRef]s
 		os.Remove(tmpZip)
 		return Summary{}, fmt.Errorf("the backup failed verification: %w", err)
 	}
-	if err := os.Rename(tmpZip, s.Path(id)); err != nil {
+	if err := os.Rename(tmpZip, final); err != nil {
 		os.Remove(tmpZip)
 		return Summary{}, err
 	}
@@ -297,14 +350,21 @@ func (s *Store) summary(id string) (Summary, error) {
 
 // List returns the backups, newest first.
 func (s *Store) List() ([]Summary, error) {
-	entries, err := os.ReadDir(s.dir())
-	if errors.Is(err, os.ErrNotExist) {
-		return []Summary{}, nil
-	} else if err != nil {
-		return nil, err
+	var entries []os.DirEntry
+	for _, d := range s.dirs() {
+		es, err := os.ReadDir(d)
+		if err != nil && d == s.local() && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		entries = append(entries, es...)
 	}
 	out := []Summary{}
+	seen := map[string]bool{}
 	for _, e := range entries {
+		if seen[e.Name()] {
+			continue
+		}
+		seen[e.Name()] = true
 		id, ok := strings.CutSuffix(e.Name(), ".zip")
 		if e.IsDir() || !ok || !validID(id) {
 			continue
@@ -327,7 +387,7 @@ func (s *Store) AddFile(data []byte) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	if err := os.MkdirAll(s.dir(), 0o755); err != nil {
+	if err := os.MkdirAll(s.local(), 0o755); err != nil {
 		return Summary{}, err
 	}
 	base := "file_" + m.CreatedAt.Format("2006-01-02_150405")
@@ -335,7 +395,7 @@ func (s *Store) AddFile(data []byte) (Summary, error) {
 	for i := 2; fileExists(s.Path(id)); i++ {
 		id = fmt.Sprintf("%s_%d", base, i)
 	}
-	if err := os.WriteFile(s.Path(id), data, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(s.local(), id+".zip"), data, 0o644); err != nil {
 		return Summary{}, err
 	}
 	return s.summary(id)
@@ -394,7 +454,30 @@ func (s *Store) extractAll(pending, folderDir string) error {
 	// The old library's write-ahead files belong to the old database: remove them first.
 	os.Remove(filepath.Join(s.DataDir, libraryFile+"-wal"))
 	os.Remove(filepath.Join(s.DataDir, libraryFile+"-shm"))
+	var m Manifest
 	for _, f := range zr.File {
+		if f.Name == manifestName {
+			if err := readJSON(f, &m); err != nil {
+				return err
+			}
+		}
+	}
+	ownSettings := filepath.Join(s.DataDir, settingsFile)
+	for _, f := range zr.File {
+		if f.Name == settingsFile && m.NoSecrets {
+			if err := extract(f, ownSettings+".new"); err != nil {
+				return err
+			}
+			set, err := os.ReadFile(ownSettings + ".new")
+			os.Remove(ownSettings + ".new")
+			if err == nil {
+				err = os.WriteFile(ownSettings, WithSecrets(set, ownSettings), 0o644)
+			}
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		var dst string
 		switch {
 		case f.Name == libraryFile || f.Name == settingsFile:

@@ -68,7 +68,7 @@ func (g *Game) TrackName(id string) string {
 }
 
 // Layout names seen in AC EVO's folders, the longest first.
-var layouts = []string{"layout 1a-v2", "touristenfahrten", "gp inner loop", "gp strecke", "national", "gp short", "fosters", "24h", "gp"}
+var layouts = []string{"layout 1a-v2", "touristenfahrten", "gp inner loop", "gp strecke", "international", "national", "gp short", "fosters", "indy", "24h", "gp"}
 
 func title(s string) string {
 	words := strings.Fields(s)

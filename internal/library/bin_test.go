@@ -8,6 +8,7 @@ import (
 
 	"setupman/internal/folderbackup"
 	"setupman/internal/game"
+	"setupman/internal/store"
 )
 
 func TestBin(t *testing.T) {
@@ -94,5 +95,25 @@ func TestDeleteMany(t *testing.T) {
 	}
 	if bin, _ := l.Bin(); len(bin) != 2 {
 		t.Errorf("bin holds %d", len(bin))
+	}
+}
+
+// Permanently deleting touches only what is in the bin (D-234).
+func TestDeleteForGood(t *testing.T) {
+	l, _ := newLib(t, &fakeGame{installed: true, folder: setupFolder(t), live: game.LiveUnknown})
+	db := l.db
+	a := &store.Setup{Game: "acc", Car: "c", Track: "t", Name: "a"}
+	b := &store.Setup{Game: "acc", Car: "c", Track: "t", Name: "b"}
+	db.InsertSetup(a)
+	db.InsertSetup(b)
+	db.SetDeleted(a.ID, time.Now())
+	if n, err := l.DeleteForGood([]int64{a.ID, b.ID}); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	if s, _ := db.Setup(a.ID); s != nil {
+		t.Error("still there")
+	}
+	if s, _ := db.Setup(b.ID); s == nil {
+		t.Error("a setup outside the bin was deleted")
 	}
 }

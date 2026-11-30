@@ -25,6 +25,23 @@ type SaveWriter interface {
 	ReplaceInSave(save, old, changed []byte) ([]byte, error)
 }
 
+// NameRule is implemented by games that can't load every file name Windows allows (AC EVO, D-231).
+type NameRule interface {
+	// GameName returns the name changed so that the game can load it (the same name when it can).
+	GameName(name string) string
+}
+
+// SafeName returns a setup name the game can load.
+func SafeName(g Game, name string) string {
+	if r, ok := g.(NameRule); ok && name != "" { // no name stays no name ("change this setup", "no suggestion")
+		return r.GameName(name)
+	}
+	return name
+}
+
+// CarMatcher is implemented by games whose live data writes a car's name differently than its setups.
+type CarMatcher interface{ SameCar(a, b string) bool }
+
 // Short returns the game's short name (default: its ID in capitals, e.g. "ACC").
 func Short(g Game) string {
 	if s, ok := g.(Shorter); ok {

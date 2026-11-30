@@ -101,7 +101,7 @@ export const SessionPage = {
                   <td class="ct-label">Stint {{ s.n }}<span v-if="s.wet" class="muted-small"> (wet tyres)</span></td>
                   <td class="ct-label"><select class="stint-setup" :value="s.setupId || ''" :disabled="busy" :aria-label="'Setup of stint ' + s.n" @change="setStint(s.n, $event.target.value)">
                     <option value="">{{ s.setupId ? 'Not known' : 'Not known or mixed' }}</option>
-                    <option v-for="c in data.choices" :key="c.id" :value="c.id">{{ c.name }}</option>
+                    <option v-for="c in data.choices" :key="c.id" :value="c.id">{{ c.track ? c.name + ' (' + c.track + ')' : c.name }}</option>
                   </select></td>
                   <td class="ct-val">{{ s.fromLap }}–{{ s.toLap }}</td>
                   <td class="ct-val">{{ s.bestMs ? lapTime(s.bestMs) : '–' }}</td>

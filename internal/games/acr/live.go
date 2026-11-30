@@ -112,6 +112,9 @@ func (g *Game) setupName(s string, car bool) string {
 	return s
 }
 
+// SameCar: the live data writes "VW Polo GTI R5", the save file "VWPoloGTIR5".
+func (g *Game) SameCar(a, b string) bool { return plain(a) == plain(b) }
+
 func plain(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {

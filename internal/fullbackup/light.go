@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -86,14 +87,14 @@ func (s *Store) AddLight(zipPath, besideDir string, settings func([]byte) []byte
 		return sum, 0, err
 	}
 	defer zr.Close()
-	if err := os.MkdirAll(s.dir(), 0o755); err != nil {
+	if err := os.MkdirAll(s.local(), 0o755); err != nil {
 		return sum, 0, err
 	}
 	id := "folder_" + old.CreatedAt.Format("2006-01-02_150405") + "_" + time.Now().Format("150405")
 	if fileExists(s.Path(id)) {
 		return sum, 0, errors.New("this backup was prepared a moment ago; try again")
 	}
-	tmp := s.Path(id) + ".tmp"
+	tmp := filepath.Join(s.local(), id+".zip.tmp")
 	defer os.Remove(tmp) // renamed when all went well
 	f, err := os.Create(tmp)
 	if err != nil {
@@ -156,9 +157,40 @@ func (s *Store) AddLight(zipPath, besideDir string, settings func([]byte) []byte
 	if _, err := verify(tmp); err != nil {
 		return sum, missing, err
 	}
-	if err := os.Rename(tmp, s.Path(id)); err != nil {
+	if err := os.Rename(tmp, filepath.Join(s.local(), id+".zip")); err != nil {
 		return sum, missing, err
 	}
 	sum, err = s.summary(id)
 	return sum, missing, err
+}
+
+// WithoutSecrets returns the settings without the network PIN, the sign-in token and the MapTiler key: the
+// backup folder can be in a cloud. Network access is off in the copy (it would have no PIN).
+func WithoutSecrets(p string) []byte {
+	var m map[string]any
+	b, err := os.ReadFile(p)
+	if err != nil || json.Unmarshal(b, &m) != nil {
+		return nil
+	}
+	delete(m, "network")
+	delete(m, "mapTilerKey")
+	b, _ = json.MarshalIndent(m, "", "  ")
+	return b
+}
+
+// WithSecrets puts this PC's own network settings and key back.
+func WithSecrets(set []byte, p string) []byte {
+	var m, own map[string]any
+	if json.Unmarshal(set, &m) != nil {
+		return set
+	}
+	if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, &own) == nil {
+		for _, k := range []string{"network", "mapTilerKey"} {
+			if v, ok := own[k]; ok {
+				m[k] = v
+			}
+		}
+	}
+	b, _ := json.MarshalIndent(m, "", "  ")
+	return b
 }

@@ -50,7 +50,7 @@ func (l *Library) SuggestedName(setupID int64) string {
 }
 
 func (l *Library) suggest(s *store.Setup, m naming.Meta, session string, wet bool) string {
-	name := naming.Suggest(m, session, wet, s.Name)
+	name := game.SafeName(l.game(s.Game), naming.Suggest(m, session, wet, s.Name))
 	if name == "" || strings.EqualFold(name, s.Name) {
 		return ""
 	}
@@ -184,6 +184,10 @@ func (l *Library) renameSetup(setupID int64, newName string) (string, string, er
 	if err != nil || s == nil {
 		return "", "", history.ErrNotFound
 	}
+	if s.Name == newName {
+		return newName, "", nil
+	}
+	newName = game.SafeName(l.game(s.Game), newName)
 	if s.Name == newName {
 		return newName, "", nil
 	}

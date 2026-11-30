@@ -43,6 +43,8 @@ type Meta struct {
 }
 
 var (
+	reDashVersion = regexp.MustCompile(`^v?(?:(?:[0-9]|1[0-2])-(?:[0-9]|1[0-2])-[0-9]{1,2}|0-[0-9]{1,2})$`)
+
 	reVersion  = regexp.MustCompile(`^v?(\d{1,2})\.(\d{1,2})(?:\.(\d{1,2}))?$`)
 	reTempPair = regexp.MustCompile(`^(\d{1,2})-(\d{1,2})c?$`)
 	reTemp4    = regexp.MustCompile(`^(\d{2})(\d{2})$`)
@@ -73,7 +75,11 @@ func tokenize(name string) []token {
 	parts := strings.FieldsFunc(name, func(r rune) bool { return r == '_' || unicode.IsSpace(r) })
 	out := make([]token, 0, len(parts))
 	for _, p := range parts {
-		out = append(out, token{text: p, low: strings.ToLower(p)})
+		low := strings.ToLower(p)
+		if reDashVersion.MatchString(low) { // 0-9-1: a version in a name that can't hold dots (AC EVO, D-231)
+			low = strings.ReplaceAll(low, "-", ".")
+		}
+		out = append(out, token{text: p, low: low})
 	}
 	return out
 }

@@ -111,6 +111,31 @@ func (l *Library) RestoreDeleted(id int64) (string, error) {
 	return s.Name, nil
 }
 
+// DeleteForGood removes the given setups, when they are in the bin, with their versions. Recorded laps stay,
+// without a setup. Returns how many were removed (D-234).
+func (l *Library) DeleteForGood(ids []int64) (int, error) {
+	if l.db == nil {
+		return 0, ErrNoHistory
+	}
+	n := 0
+	for _, id := range ids {
+		s, err := l.db.Setup(id)
+		if err != nil {
+			return n, err
+		}
+		if s == nil || s.DeletedAt.IsZero() { // only what is in the bin
+			continue
+		}
+		if err := l.db.PurgeOne(id); err != nil {
+			return n, err
+		}
+		n++
+	}
+	log.Printf("%d setups in the bin deleted permanently by the user", n)
+	l.publish(Event{Type: "history-changed"})
+	return n, nil
+}
+
 // Bin lists the deleted setups.
 func (l *Library) Bin() ([]BinItem, error) {
 	out := []BinItem{}

@@ -519,6 +519,20 @@ func (q Q) PurgeDeleted(before time.Time) (int, error) {
 	return int(n), nil
 }
 
+// PurgeOne removes one setup that is in the bin, as PurgeDeleted does.
+func (q Q) PurgeOne(id int64) error {
+	for _, stmt := range []string{
+		"UPDATE laps SET setup_id = NULL, version_id = NULL WHERE setup_id = ?",
+		"UPDATE sessions SET setup_id = NULL, version_id = NULL, match = 'none' WHERE setup_id = ?",
+		"DELETE FROM setups WHERE id = ? AND deleted_at IS NOT NULL",
+	} {
+		if _, err := q.ex.Exec(stmt, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Setup returns one setup, or nil.
 func (q Q) Setup(id int64) (*Setup, error) {
 	s, err := scanSetup(q.ex.QueryRow(`SELECT `+setupCols+` FROM setups WHERE id = ?`, id))

@@ -1,8 +1,11 @@
 package backupfolder
 
 import (
+	"archive/zip"
+	"io"
 	"os"
 	"path/filepath"
+	"setupman/internal/folderbackup"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +49,7 @@ func TestBackupAndRestore(t *testing.T) {
 		}
 		return nil
 	})
-	set := string(withoutSecrets(filepath.Join(s.DataDir, "settings.json")))
+	set := string(fullbackup.WithoutSecrets(filepath.Join(s.DataDir, "settings.json")))
 	for _, secret := range []string{"123456", "TOK", "KEY-1"} {
 		if strings.Contains(set, secret) {
 			t.Error("in the backup:", secret)
@@ -163,5 +166,72 @@ func TestSurplusAndForeignFiles(t *testing.T) {
 	}
 	if n := len(list(d)); n != 10 {
 		t.Errorf("%d left", n)
+	}
+}
+
+// Full and setups folder backups go to the backup folder (D-233): nothing secret in it, this PC's own PIN stays
+// at a restore, and on this PC when the folder can't be reached.
+func TestEveryBackupInFolder(t *testing.T) {
+	s, db, folder := newStore(t)
+	s.Full.Folder = s.Usable
+	old, err := (&fullbackup.Store{DataDir: s.DataDir}).Create("old", db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum, err := s.Full.Create("new", db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := s.Full.Path(sum.ID)
+	if !strings.HasPrefix(p, folder) {
+		t.Fatal("not in the backup folder: ", p)
+	}
+	list, err := s.Full.List()
+	if err != nil || len(list) != 2 || s.Full.Path(old.ID) == "" {
+		t.Fatal("both must be listed: ", list, err)
+	}
+	zr, err := zip.OpenReader(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		if f.Name == "settings.json" && (strings.Contains(string(b), "123456") || strings.Contains(string(b), "KEY-1")) {
+			t.Error("secrets in the backup folder")
+		}
+	}
+	zr.Close()
+	own := filepath.Join(s.DataDir, "settings.json")
+	os.WriteFile(own, []byte(`{"theme":"light","mapTilerKey":"KEY-2","network":{"pin":"999999"}}`), 0o644)
+	if err := s.Full.ScheduleRestore(sum.ID); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if ok, err := s.Full.ApplyPending(func() error { return nil }, filepath.Join(s.DataDir, "backups")); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if b, _ := os.ReadFile(own); !strings.Contains(string(b), "dark") || !strings.Contains(string(b), "999999") || !strings.Contains(string(b), "KEY-2") {
+		t.Errorf("settings after the restore: %s", b)
+	}
+}
+
+func TestFolderBackupsFollow(t *testing.T) {
+	s, _, folder := newStore(t)
+	game := t.TempDir()
+	os.WriteFile(filepath.Join(game, "a.json"), []byte("{}"), 0o644)
+	fb := &folderbackup.Store{Dir: filepath.Join(s.DataDir, "backups"), Folder: s.Usable}
+	b, err := fb.Create("acc", game, "x")
+	if err != nil || !strings.HasPrefix(fb.Path("acc", b.ID), folder) {
+		t.Fatal(b, err)
+	}
+	os.RemoveAll(folder)
+	b, err = fb.Create("acc", game, "y")
+	if err != nil || !strings.HasPrefix(fb.Path("acc", b.ID), s.DataDir) {
+		t.Fatal("no backup on this PC while the folder is away: ", b, err)
+	}
+	if _, err := os.Stat(folder); err == nil {
+		t.Error("a missing folder was made")
 	}
 }

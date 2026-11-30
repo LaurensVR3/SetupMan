@@ -28,6 +28,7 @@ type Place struct {
 var (
 	nominatimURL = "https://nominatim.openstreetmap.org/search"
 	overpassURL  = "https://overpass-api.de/api/interpreter"
+	osmURL       = "https://api.openstreetmap.org/api/0.6"
 )
 
 var reNumber = regexp.MustCompile(`-?[0-9]+(?:[.,][0-9]+)?`)
@@ -99,11 +100,16 @@ var ErrBusy = errors.New("OpenStreetMap's server is busy or can't be reached; tr
 // osmPause is how long nothing is asked after a failed request: a busy server isn't helped by more requests.
 const osmPause = 15 * time.Minute
 
-// osmGet asks one thing at a time, at most once a second, and nothing for a while after a failure.
+// osmGet asks one thing at a time, at most once a second, and a server that failed nothing for a while (the
+// others can still be asked).
 func (m *Maps) osmGet(u string) ([]byte, error) {
 	m.osmMu.Lock()
 	defer m.osmMu.Unlock()
-	if time.Now().Before(m.osmWait) {
+	host := u
+	if p, err := url.Parse(u); err == nil {
+		host = p.Host
+	}
+	if time.Now().Before(m.osmWait[host]) {
 		return nil, ErrBusy
 	}
 	if d := time.Until(m.osmLast.Add(time.Second)); d > 0 {
@@ -112,7 +118,10 @@ func (m *Maps) osmGet(u string) ([]byte, error) {
 	b, _, err := m.get(u)
 	m.osmLast = time.Now()
 	if err != nil {
-		m.osmWait = time.Now().Add(osmPause)
+		if m.osmWait == nil {
+			m.osmWait = map[string]time.Time{}
+		}
+		m.osmWait[host] = time.Now().Add(osmPause)
 		return nil, fmt.Errorf("%w (%v)", ErrBusy, err)
 	}
 	return b, nil
@@ -124,10 +133,89 @@ func (m *Maps) Raceways(p Place, radius float64) (telemetry.GeoTrack, error) {
 	dk := dl / math.Cos(p.Lat*math.Pi/180)
 	q := fmt.Sprintf("[out:json][timeout:20];way[highway=raceway](%.5f,%.5f,%.5f,%.5f);out geom;", p.Lat-dl, p.Lon-dk, p.Lat+dl, p.Lon+dk)
 	b, err := m.osmGet(overpassURL + "?data=" + url.QueryEscape(q))
-	if err != nil {
-		return telemetry.GeoTrack{}, err
+	if err == nil {
+		if g, err := readWays(p, b); err == nil {
+			return g, nil
+		}
 	}
-	return readWays(p, b)
+	return m.waysDirect(p, dl, dk)
+}
+
+// waysDirect reads the race track lines without Overpass (D-232): Nominatim lists the race tracks in the area, and
+// OpenStreetMap's own server gives each line. A handful of small requests, one a second.
+func (m *Maps) waysDirect(p Place, dl, dk float64) (telemetry.GeoTrack, error) {
+	g := telemetry.GeoTrack{Lat: p.Lat, Lon: p.Lon}
+	b, err := m.osmGet(nominatimURL + "?" + url.Values{"q": {"[highway=raceway]"}, "format": {"jsonv2"}, "limit": {"40"}, "dedupe": {"0"}, "bounded": {"1"},
+		"viewbox": {fmt.Sprintf("%.5f,%.5f,%.5f,%.5f", p.Lon-dk, p.Lat+dl, p.Lon+dk, p.Lat-dl)}}.Encode())
+	if err != nil {
+		return g, err
+	}
+	var rows []struct {
+		OsmType string `json:"osm_type"`
+		OsmID   int64  `json:"osm_id"`
+		Type    string `json:"type"`
+	}
+	if err := json.Unmarshal(b, &rows); err != nil {
+		return g, err
+	}
+	asked := 0
+	for _, r := range rows {
+		if r.OsmType != "way" || r.Type != "raceway" || asked == maxDirect {
+			continue
+		}
+		asked++
+		b, err := m.osmGet(fmt.Sprintf("%s/way/%d/full.json", osmURL, r.OsmID))
+		if err != nil {
+			return g, err
+		}
+		w, err := readWay(g, b)
+		if err != nil {
+			return g, err
+		}
+		if len(w) >= 4 {
+			g.Ways = append(g.Ways, w)
+		}
+	}
+	return g, nil
+}
+
+// maxDirect: at most this many lines are read one by one.
+const maxDirect = 12
+
+// readWay reads one line with its points, as the OpenStreetMap server gives it.
+func readWay(g telemetry.GeoTrack, b []byte) ([]float32, error) {
+	var r struct {
+		Elements []struct {
+			Type     string
+			ID       int64
+			Lat, Lon float64
+			Nodes    []int64
+		}
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		return nil, err
+	}
+	at := map[int64][2]float64{}
+	var line []int64
+	for _, e := range r.Elements {
+		switch e.Type {
+		case "node":
+			at[e.ID] = [2]float64{e.Lat, e.Lon}
+		case "way":
+			line = e.Nodes
+		}
+	}
+	var w []float32
+	for _, id := range line[:min(len(line), maxWayPoints)] {
+		pt, ok := at[id]
+		if !ok {
+			continue
+		}
+		if e, n := g.EN(pt[0], pt[1]); math.Abs(e) < 40000 && math.Abs(n) < 40000 {
+			w = append(w, float32(math.Round(e*10)/10), float32(math.Round(n*10)/10))
+		}
+	}
+	return w, nil
 }
 
 const maxWayPoints = 60000

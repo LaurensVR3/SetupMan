@@ -32,6 +32,7 @@ func (s *Server) registerStaging() {
 	s.mux.HandleFunc("POST /api/setups/delete", s.handleDelete)
 	s.mux.HandleFunc("POST /api/setups/{id}/undelete", s.handleUndelete)
 	s.mux.HandleFunc("GET /api/bin", s.handleBin)
+	s.mux.HandleFunc("POST /api/bin/delete", s.handleBinDelete)
 	s.mux.HandleFunc("GET /api/games/{game}/duplicates", s.handleDuplicates)
 	s.mux.HandleFunc("POST /api/setups/{id}/temperature", s.handleTemperature)
 }
@@ -168,6 +169,23 @@ func (s *Server) handleBin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"bin": list, "days": library.BinDays})
+}
+
+// handleBinDelete permanently deletes the given setups, when they are in the bin (D-234).
+func (s *Server) handleBinDelete(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil || len(in.IDs) == 0 {
+		writeError(w, http.StatusBadRequest, msgBadRequest)
+		return
+	}
+	n, err := s.lib.DeleteForGood(in.IDs)
+	if err != nil {
+		historyError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"deleted": n})
 }
 
 // handleRenameTidy gives several setups their suggested tidy name.

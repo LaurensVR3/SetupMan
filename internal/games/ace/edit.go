@@ -13,10 +13,10 @@ import (
 // editSteps: the settings that can be changed, with the size of one − / + step. Only settings whose
 // meaning is certain (the owner's screenshots, D-213; the others wait for Q-G3). Values are real units.
 var editSteps = map[string]float64{
-	"1.1[0]": 100, "1.1[1]": 100, "1.2": 0.1, "1.3.1": 0.1, "1.3.2": 1,
+	"1.1[0]": 100, "1.1[1]": 100, "1.2": 0.1, "1.3.1": 0.1, "1.3.2": 1, "1.4.1": 0.05, "1.4.2": 0.05, "1.4.3": 5,
 	"2{w}.1": 1000, "3{w}.1": 1, "3{w}.3": 1,
 	"4{w}.1": 0.1, "4{w}.2": 0.1, "4{w}.3": 0.01,
-	"5.3": 1, "5.5": 1, "6.2": 1, "6.3": 1, "6.5": 1, "7.1": 1,
+	"5.1": 1, "5.2": 1, "5.3": 1, "5.5": 1, "6.2": 1, "6.3": 1, "6.5": 1, "7.1": 1,
 }
 
 // editStep returns the step of a setting (0 = can't be changed).

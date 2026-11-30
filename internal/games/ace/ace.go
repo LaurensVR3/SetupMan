@@ -67,7 +67,41 @@ func (g *Game) Scan(folder string) (*game.Scan, error) {
 		Track: func(f string) string { return f }, // AC EVO already uses readable folder names
 		Hint:  `No setups found. Choose the folder that contains the car folders (normally Saved Games\ACE\Car Setups).`,
 	}
-	return lay.Scan(folder)
+	scan, err := lay.Scan(folder)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range scan.Cars {
+		for _, t := range c.Tracks {
+			for _, s := range t.Setups {
+				if g.GameName(s.Name) != s.Name {
+					scan.Warnings = append(scan.Warnings, game.Issue{RelPath: s.RelPath, Reason: "AC EVO can't load a setup with a dot in its name. Rename it, for example to " + g.GameName(s.Name) + "."})
+				}
+			}
+		}
+	}
+	return scan, nil
+}
+
+// GameName: AC EVO takes everything after the first dot of a setup's name for the file extension: "ABC 0.9.1 test"
+// is listed as "ABC 0" and can't be loaded (seen 2026-11-30, D-231). A dot between numbers becomes a dash
+// (read back as a version, see naming), other dots go.
+func (g *Game) GameName(name string) string {
+	var b strings.Builder
+	rs := []rune(name)
+	digit := func(i int) bool { return i >= 0 && i < len(rs) && rs[i] >= '0' && rs[i] <= '9' }
+	for i, r := range rs {
+		switch {
+		case r != '.':
+			b.WriteRune(r)
+		case digit(i-1) && digit(i+1):
+			b.WriteByte('-')
+		}
+	}
+	if out := strings.TrimSpace(b.String()); out != "" {
+		return out
+	}
+	return "Setup"
 }
 
 // carInfo: AC EVO's folders are the readable car names, e.g. "Ferrari 296 GT3".

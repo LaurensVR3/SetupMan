@@ -25,12 +25,12 @@ var schema = map[string]known{
 	"1.2":      {"Steering ratio", "Mechanical balance", "", false},
 	"1.3.1":    {"Brake bias", "Mechanical balance", "%", false},
 	"1.3.2":    {"Brake power", "Mechanical balance", "%", false},
-	"1.4.1":    {"Differential coast", "Drivetrain", "", false},
-	"1.4.2":    {"Differential power", "Drivetrain", "", false},
+	"1.4.1":    {"Differential power", "Drivetrain", "", false},
+	"1.4.2":    {"Differential coast", "Drivetrain", "", false},
 	"1.4.3":    {"Differential preload", "Drivetrain", "Nm", false},
 	"2{w}.1":   {"Spring rate", "Mechanical balance", "N/m", false},
 	"2{w}.2.1": {"Bump stop gap", "Mechanical balance", "m", false},
-	"2{w}.2.2": {"Bump stop rate", "Mechanical balance", "N/m", false},
+	"2{w}.2.2": {"Bump stop rate", "Mechanical balance", "N", false},
 	"2{w}.3.1": {"Rebound stop gap", "Mechanical balance", "m", false},
 	"2{w}.3.2": {"Rebound stop rate", "Mechanical balance", "N/m", false},
 	"2{w}.4":   {"Spring value 2.4", "Mechanical balance", "", false}, // only some cars (GT4, GT2)
@@ -46,8 +46,8 @@ var schema = map[string]known{
 	"4{w}.5":   {"Calculated value 4.5", "Alignment", "", true},
 	"4{w}.6":   {"Calculated value 4.6", "Alignment", "", true},
 	"5.1":      {"TC", "Electronics", "", false},
-	"5.2":      {"Electronics value 5.2", "Electronics", "", false}, // Q-G3
-	"5.3":      {"ABS", "Electronics", "", false},                   // the MX-5 shows only ABS and Telemetry Laps, and only 5.3 and 5.5 are set (2026-11-28)
+	"5.2":      {"TC2", "Electronics", "", false}, // 296 GT3: 5, 3, 2, 1 shown as TC, TC2, ABS, Telemetry Laps (D-231)
+	"5.3":      {"ABS", "Electronics", "", false}, // the MX-5 shows only ABS and Telemetry Laps, and only 5.3 and 5.5 are set (2026-11-28)
 	"5.4":      {"Electronics value 5.4", "Electronics", "", false},
 	"5.5":      {"Telemetry laps", "Electronics", "", false}, // 1, 5, 15, 99 in the rig's files
 	"6.2":      {"Ride height front", "Aero balance", "mm", false},
@@ -87,7 +87,7 @@ func Parse(raw []byte) ([]setup.Field, error) {
 	if err := decode(raw, "", 0, &vals); err != nil || len(vals) < 10 {
 		return nil, errFormat
 	}
-	got := map[string]pbValue{}
+	got, missing := map[string]pbValue{}, map[string]bool{}
 	for _, v := range vals {
 		got[v.path] = v
 	}
@@ -97,16 +97,20 @@ func Parse(raw []byte) ([]setup.Field, error) {
 			for i := range wheels {
 				wp := strings.Replace(p, "{w}", "["+strconv.Itoa(i)+"]", 1)
 				if _, ok := got[wp]; !ok {
+					missing[wp] = true
 					got[wp] = pbValue{path: wp, isNum: true}
 				}
 			}
 		} else if _, ok := got[p]; !ok && p != "9" && p != "10" && !strings.HasPrefix(p, "6.1[") {
+			missing[p] = true
 			got[p] = pbValue{path: p, isNum: true}
 		}
 	}
 	fields := make([]setup.Field, 0, len(got))
 	for _, v := range got {
-		fields = append(fields, makeField(v))
+		f := makeField(v)
+		f.NoEdit = f.NoEdit || missing[v.path] // a setting of 0 is left out by the game; one that is in the file can be changed
+		fields = append(fields, f)
 	}
 	sort.Slice(fields, func(i, j int) bool { return pathLess(fields[i].Path, fields[j].Path) })
 	return fields, nil
@@ -136,7 +140,7 @@ func makeField(v pbValue) setup.Field {
 		f.Unit, f.Step = k.unit, 1
 	}
 	f.EditStep = editStep(v.path)
-	f.NoEdit = f.EditStep == 0 || f.Num == 0 // a value of 0 isn't in the file
+	f.NoEdit = f.EditStep == 0
 	f.Signed = signed(v.path)
 	return f
 }

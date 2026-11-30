@@ -45,7 +45,7 @@ MapTiler key are never copied.
 | Brand logos | Wikimedia Commons | The first time a car brand is shown; cached afterwards | The logo's file name |
 | LFM next race | Low Fuel Motorsport | Only if you enter your LFM ID (Race prep) | Your LFM ID or a race number |
 | 3D terrain | Mapzen terrain tiles (Amazon S3) | The first time you open a track in 3D; kept | The map tiles around the circuit |
-| Track location (3D) | OpenStreetMap (Nominatim and Overpass) | The first time you open a track in 3D that SetupMan has no map of, such as a modded AC track, or when you enter its location; kept | The track's name and country or coordinates, or what you entered |
+| Track location (3D) | OpenStreetMap (Nominatim, and Overpass or OpenStreetMap's own server) | The first time you open a track in 3D that SetupMan has no map of, such as a modded AC track, or when you enter its location; kept | The track's name and country or coordinates, or what you entered |
 | Offline aerial photos | The government map service of that country | Only when you choose to download them | The map tiles around the circuit |
 | Satellite photos | MapTiler | Only if you enter your own MapTiler key and choose Satellite | Your key and the map tiles, loaded by your browser |
 | Feedback buttons | GitHub | Only when you click one | Opens a form in your browser with the version filled in; nothing is sent until you submit it |

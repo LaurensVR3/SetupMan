@@ -351,7 +351,7 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 			r.setKey = k
 		}
 	}
-	if r.matchPending && t.Fuel > 0 && !inPits(t) {
+	if r.matchPending && (t.Fuel > 0 || t.Stage) && !inPits(t) { // AC Rally reports no fuel
 		r.matchPending = false
 		l.matchSetup(g, r, t)
 		l.noteTelemetryLaps(id, r)
@@ -479,9 +479,6 @@ func (r *recorder) startLap(pit bool) {
 // (fuel, TC, ABS, map) decide among those; when it opened none (or Windows doesn't record it),
 // the values decide among all.
 func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
-	if _, ro := g.(game.ReadOnly); ro {
-		return // one save file for all setups: nothing to recognise from files
-	}
 	m, _ := g.(game.SetupMatcher)
 	setups, err := l.db.SetupsForTrack(g.ID(), r.car, r.track)
 	if err != nil {
@@ -571,6 +568,10 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 		}
 		return strings.ToLower(x.Name) < strings.ToLower(y.Name)
 	})
+
+	if _, ro := g.(game.ReadOnly); ro {
+		return // one save file for all setups: nothing to recognise from files; the user chooses (D-231)
+	}
 
 	i, how := -1, ""
 	var short []int // equally likely setups, offered first in manual setup select
@@ -666,6 +667,48 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 	_ = l.db.SetSessionSetup(r.sessionID, ids[i], versions[i], "auto", false)
 }
 
+func sameCar(g game.Game, a, b string) bool {
+	if m, ok := g.(game.CarMatcher); ok {
+		return m.SameCar(a, b)
+	}
+	return strings.EqualFold(a, b)
+}
+
+// unifyCars gives sessions and telemetry recorded before the car had a setup the name its setups use, so they
+// are one car (D-231).
+func (l *Library) unifyCars(g game.Game, scan *game.Scan) {
+	m, ok := g.(game.CarMatcher)
+	if !ok || l.db == nil {
+		return
+	}
+	cars, err := l.db.RecordedCars(g.ID())
+	if err != nil {
+		return
+	}
+	for _, old := range cars {
+		for _, c := range scan.Cars {
+			if !strings.EqualFold(old, c.ID) && m.SameCar(old, c.ID) {
+				if err := l.db.RenameRecordedCar(g.ID(), old, c.ID); err == nil {
+					log.Printf("%s: sessions and telemetry of %q now under %q", g.ID(), old, c.ID)
+				}
+			}
+		}
+	}
+}
+
+// scannedCars are the ids of the cars that have setups.
+func (l *Library) scannedCars(id string) []string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	var out []string
+	if s := l.states[id]; s != nil && s.scan != nil {
+		for _, c := range s.scan.Cars {
+			out = append(out, c.ID)
+		}
+	}
+	return out
+}
+
 // anyTrack: AC's "generic" folder holds setups for any track.
 func anyTrack(gameID, track string) bool {
 	return gameID == "ac" && strings.EqualFold(track, "generic")
@@ -674,6 +717,7 @@ func anyTrack(gameID, track string) bool {
 // otherTrackSetups returns the setups made for other tracks that may be driven here (Q-AC1), given
 // this track's setups.
 func (l *Library) otherTrackSetups(g game.Game, r *recorder, home []store.Setup) []store.Setup {
+	_, readOnly := g.(game.ReadOnly) // AC Rally: a setup is saved for one stage but used on every stage (D-231)
 	inFolder := false
 	for _, s := range home {
 		inFolder = inFolder || s.RelPath != ""
@@ -684,10 +728,10 @@ func (l *Library) otherTrackSetups(g game.Game, r *recorder, home []store.Setup)
 	}
 	var out []store.Setup
 	for _, s := range all {
-		if s.RelPath == "" || !strings.EqualFold(s.Car, r.car) || strings.EqualFold(s.Track, r.track) {
+		if s.RelPath == "" || !sameCar(g, s.Car, r.car) || strings.EqualFold(s.Track, r.track) {
 			continue
 		}
-		if !inFolder || anyTrack(g.ID(), s.Track) {
+		if !inFolder || readOnly || anyTrack(g.ID(), s.Track) {
 			out = append(out, s)
 		}
 	}

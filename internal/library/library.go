@@ -244,6 +244,7 @@ func (l *Library) Rescan(id string) {
 	if err == nil && l.db != nil {
 		// Record versions, branches, renames and removals in the library (never in the game folder).
 		cfg := l.historyConfig(id)
+		l.unifyCars(g, res)
 		hr, herr := history.Sync(l.db, id, res, g.ParseSetup, cfg)
 		if herr == nil {
 			logScan(g, hr, cfg.GameRunning)
@@ -259,6 +260,13 @@ func (l *Library) Rescan(id string) {
 		}
 	}
 	l.folderMu.Unlock()
+	if _, ro := g.(game.ReadOnly); ro && err == nil { // a setup saved during the session can be chosen straight away (D-231)
+		l.recMu.Lock()
+		if r := l.recs[id]; r != nil {
+			r.matchPending = true
+		}
+		l.recMu.Unlock()
+	}
 
 	l.mu.Lock()
 	s.scanning = false
