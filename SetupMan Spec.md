@@ -581,6 +581,13 @@ Passed: P-1, P-2, R-1, R-3, R-4, R-5, R-8, R-11 (via setupman.lan), R-13, R-14 (
 - R-29. **No FPS impact with the extra log** (D-13): same check as R-4 while the extra log runs (10 readings per second).
 - R-40. **AC telemetry** (D-204): drive a few laps in AC with SetupMan running, then leave the session. The Telemetry page shows an AC choice; the session is there with its laps, the lap times match the Lap times tab, and the setup is the recognised one. In Lap analysis: speed, pedals, Steering (left negative?), gear and engine speed look right; the track map is not mirrored; Lateral G is positive in the same corners as in ACC. No FPS impact (as R-4).
 - R-46. **3D of a modded AC track** (D-222): open a lap at Most in Lap analysis, Track, 3D, when OpenStreetMap is not busy: the track is placed by itself, with terrain. Location… shows how it was found.
+- R-47. **Looks of all pages** (test list 2026-11-30): Go through the pages you use most: start, car, track, setup, Race prep, Fuel calculator, Telemetry, Analysis, Settings. Good when: nothing looks odd or hard to find. A screenshot is enough for a problem.
+- R-48. **Phone** (test list 2026-11-30): Open SetupMan on your phone: start, a setup, Lap times, Telemetry, Create data pack and the More menu. Good when: nothing falls off the screen and dialogs can be closed.
+- R-49. **Data pack** (test list 2026-11-30): Settings, Data packs, Create data pack. Choose a setup and a lap, save and export. Import the ZIP on the dev PC, or another PC with SetupMan. Good when: the setup and lap show External with your initials, and the lap opens in Lap analysis. (Replaces R-39.)
+- R-50. **Set telemetry laps dialog** (test list 2026-11-30): Settings, Telemetry, ACC: Set telemetry laps to 99… (needs folder management). Look at the list. You can cancel. Good when: the list is readable and fits the screen.
+- R-51. **AC EVO lap in 3D** (test list 2026-11-30): Open one of the new laps in Lap analysis, Track, 3D. Good when: the line lies on the real track, not mirrored. A clear message that it cannot be placed is useful too.
+- R-52. **Telemetry ready quickly** (test list 2026-11-30): Drive a few laps, go to the pits or garage and open Telemetry. Good when: the new laps are there within about 10 seconds.
+- R-53. **Fuel and formation lap** (test list 2026-11-30): Drive a race with a formation lap. Afterwards: Fuel calculator for that car and track, and Fuel in the session report. Good when: the calculator shows the measured formation lap, and the fuel graph looks right.
 
 ### Backlog (decided, waiting)
 - Cloud backup (D-93, D-97): waits for the user's choice of OneDrive / Google Drive / Dropbox and a one-time
