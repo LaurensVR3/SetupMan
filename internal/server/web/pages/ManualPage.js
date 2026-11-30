@@ -36,8 +36,10 @@ export const ManualPage = {
   },
   template: `
     <main class="page manual">
-      <h1 class="page-title">Manual</h1>
-      <p class="page-sub">How SetupMan works, from finding a setup to analysing your laps.</p>
+      <div class="page-head"><div>
+        <h1 class="page-title">Manual</h1>
+        <p class="page-sub">How SetupMan works, from finding a setup to analysing your laps.</p>
+      </div></div>
       <nav class="tabs manual-tabs" role="tablist" aria-label="Manual">
         <button v-for="t in TABS" :key="t.id" type="button" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="setTab(t.id)">{{ t.label }}</button>
       </nav>

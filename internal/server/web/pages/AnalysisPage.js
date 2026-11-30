@@ -491,12 +491,12 @@ export const AnalysisPage = {
       </div>
       <Loading v-else-if="!ready" :error="error || badLap" back="/telemetry" back-label="Back to Telemetry" />
       <template v-else>
-        <header class="ta-head">
+        <header class="page-head">
           <div>
             <h1 class="page-title">{{ laps[0].file.trackName }}</h1>
-            <p class="ta-head-sub">{{ sameCar ? laps[0].file.carName : laps.map(l => l.file.carName).filter((c, i, a) => a.indexOf(c) === i).join(' · ') }}<span v-if="map && map.source === 'position'" class="tag tag-ok" title="Track map from the car position in SetupMan's extra log">Map from car position</span></p>
+            <p class="page-sub">{{ sameCar ? laps[0].file.carName : laps.map(l => l.file.carName).filter((c, i, a) => a.indexOf(c) === i).join(' · ') }}<span v-if="map && map.source === 'position'" class="tag tag-ok" title="Track map from the car position in SetupMan's extra log">Map from car position</span></p>
           </div>
-          <router-link :to="backTo" class="btn">{{ laps.length < 4 ? 'Add or change laps' : 'Change laps' }}</router-link>
+          <div class="page-actions"><router-link :to="backTo" class="btn">{{ laps.length < 4 ? 'Add or change laps' : 'Change laps' }}</router-link></div>
         </header>
         <p v-if="!sameTrack" class="notice">These laps are not all on the same track; the comparison lines them up by distance only.</p>
 

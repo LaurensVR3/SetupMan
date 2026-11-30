@@ -93,27 +93,24 @@ export const TelemetryPage = {
         <p>SetupMan reads the MoTeC telemetry ACC writes, and records AC's telemetry itself while you drive. Show one of these games on the overview (Settings → Games) to use it.</p>
       </EmptyState>
       <template v-else>
-        <header class="tl-hero">
-          <div class="tl-hero-text">
+        <header class="page-head">
+          <div>
             <h1 class="page-title">Telemetry</h1>
-            <div v-if="games.length > 1" class="segmented tl-games" role="radiogroup" aria-label="Game">
-              <button v-for="x in games" :key="x.game" type="button" role="radio" :aria-checked="g.game === x.game" :class="{ on: g.game === x.game }" @click="setGame(x.game)">{{ x.short }}</button>
-            </div>
-            <p v-if="g.files" class="tl-hero-sub">{{ plural(g.files, 'session') }} with {{ plural(g.laps, 'full lap') }} {{ period }}, <template v-if="g.recorded">recorded by SetupMan while you drove {{ g.short }}</template><template v-else>read from {{ g.short }}'s MoTeC files</template>.</p>
-            <p v-else-if="g.recorded" class="tl-hero-sub">No full laps yet. {{ g.short }} writes no telemetry of its own: SetupMan records it while you drive, and every session appears here after you finish driving.</p>
-            <p v-else-if="g.folder" class="tl-hero-sub">No full laps yet. {{ g.short }} writes a MoTeC file for every session while its telemetry option is on.</p>
-            <p v-else class="tl-hero-sub">{{ g.short }}'s MoTeC folder was not found. Choose it in <router-link to="/settings?tab=telemetry">Settings → Telemetry</router-link>.</p>
+            <p v-if="g.files" class="page-sub">{{ plural(g.files, 'session') }} with {{ plural(g.laps, 'full lap') }} {{ period }}, <template v-if="g.recorded">recorded by SetupMan while you drove {{ g.short }}</template><template v-else>read from {{ g.short }}'s MoTeC files</template>.</p>
+            <p v-else-if="g.recorded" class="page-sub">No full laps yet. {{ g.short }} writes no telemetry of its own: SetupMan records it while you drive, and every session appears here after you finish driving.</p>
+            <p v-else-if="g.folder" class="page-sub">No full laps yet. {{ g.short }} writes a MoTeC file for every session while its telemetry option is on.</p>
+            <p v-else class="page-sub">{{ g.short }}'s MoTeC folder was not found. Choose it in <router-link to="/settings?tab=telemetry">Settings → Telemetry</router-link>.</p>
           </div>
-          <div class="tl-hero-tools">
-            <label class="tl-search">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5 5-1.4 1.4-5-5A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg>
-              <input v-model="q" type="search" placeholder="Find a track or car" aria-label="Find a track or car">
-            </label>
+          <div class="page-actions">
+            <input v-model="q" type="search" class="search" placeholder="Find a track or car" aria-label="Find a track or car">
             <button v-if="g.folder" type="button" class="btn" @click="reindex" :disabled="g.indexing">
               <span v-if="g.indexing" class="tl-busy" aria-hidden="true"></span>{{ g.indexing ? 'Reading new files' : 'Check for new files' }}
             </button>
           </div>
         </header>
+            <div v-if="games.length > 1" class="segmented tl-games" role="radiogroup" aria-label="Game">
+              <button v-for="x in games" :key="x.game" type="button" role="radio" :aria-checked="g.game === x.game" :class="{ on: g.game === x.game }" @click="setGame(x.game)">{{ x.short }}</button>
+            </div>
         <p v-if="g.error" class="notice notice-error">{{ g.error }}</p>
 
         <section v-if="g.recent.length && !q" class="tl-section">

@@ -294,7 +294,7 @@ export const SetupPage = {
     <main class="page">
       <Loading v-if="!data" :error="error" />
       <template v-else>
-        <header class="setup-head">
+        <header class="page-head setup-head">
           <div class="setup-title">
             <h1 class="page-title">{{ data.setup.name }}</h1>
             <p class="page-sub">
@@ -308,7 +308,7 @@ export const SetupPage = {
             <p v-if="data.suggestedName && panel !== 'rename'" class="suggest">Suggested name (naming standard): <b>{{ data.suggestedName }}</b>
               <button type="button" class="btn btn-sm" :disabled="busy" @click="rename(data.suggestedName)">Use this name</button></p>
           </div>
-          <div class="setup-actions">
+          <div class="page-actions setup-actions">
             <template v-if="data.managed">
               <button v-if="inAcc" type="button" class="btn" :disabled="busy" @click="unstage" :title="G + ' stops listing this setup. SetupMan keeps it, and you can show it again any time.'">Hide from {{ G }}</button>
               <button v-else type="button" class="btn btn-primary" :disabled="busy" @click="stage(0)" :title="'Puts this setup back in the setups folder of ' + G">Show in {{ G }}</button>
@@ -360,7 +360,7 @@ export const SetupPage = {
         <template v-if="tab === 'setup'">
           <section v-if="panel === 'temp'" class="panel tool-panel" aria-labelledby="temp-h">
             <h2 id="temp-h" class="panel-title">Adjust for another temperature</h2>
-            <p class="panel-hint">SetupMan looks at your own setups of this car that have a temperature in their name, and copies how you changed tyre pressures and brake ducts per degree of track temperature. Enter the air and track temperature as the game shows them; the changes follow the track temperature, and both go into the new name. Nothing is saved until you choose to; the result becomes a new setup.</p>
+            <details class="how"><summary>How this works</summary><p>SetupMan looks at your own setups of this car that have a temperature in their name, and copies how you changed tyre pressures and brake ducts per degree of track temperature. Enter the air and track temperature as the game shows them; the changes follow the track temperature, and both go into the new name. Nothing is saved until you choose to; the result becomes a new setup.</p></details>
             <div class="row-actions">
               <label>Air <input v-model="temp.air" type="number" min="5" max="45" class="num-in"> °C</label>
               <label>Track <input v-model="temp.track" type="number" min="5" max="65" class="num-in"> °C</label>
@@ -520,7 +520,7 @@ export const SetupPage = {
               <label>Race length (minutes)<input v-model="form.meta.raceMinutes" @change="saveMeta" inputmode="numeric" placeholder="e.g. 45"></label>
               <label>Pit stops<input v-model="form.meta.stops" @change="saveMeta" inputmode="numeric" placeholder="0"></label>
             </div>
-            <p class="panel-hint panel-hint-tight">Temperatures as the game shows them: “3040” in a name is air 30 °C, track 40 °C. A range (“23-27C”) in a name is shown as a range; a single number (“23C”) is read as set in Settings → General → Temperatures in setup names. Race length and pit stops give the stint length, which decides Race or Endurance.</p>
+            <details class="how"><summary>How this works</summary><p>Temperatures as the game shows them: “3040” in a name is air 30 °C, track 40 °C. A range (“23-27C”) in a name is shown as a range; a single number (“23C”) is read as set in Settings → General → Temperatures in setup names. Race length and pit stops give the stint length, which decides Race or Endurance.</p></details>
           </section>
         </div>
       </template>

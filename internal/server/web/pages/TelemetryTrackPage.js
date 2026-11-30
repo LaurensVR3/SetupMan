@@ -282,7 +282,7 @@ export const TelemetryTrackPage = {
           <div class="tt-map" :class="classCls(shownCars[0] && shownCars[0].class)"><TrackOutline :outline="data.outline" :label="data.trackName" /></div>
           <div class="tt-title">
             <h1 class="page-title">{{ data.trackName }}</h1>
-            <p class="tt-count">{{ plural(sessionsWithLaps, 'session') }} with {{ plural(laps.length, 'full lap') }}<template v-if="carsWithLaps.length > 1">, {{ plural(shownCars.length, 'car') }}<template v-if="chosen.length && shownCars.length < carsWithLaps.length"> of {{ carsWithLaps.length }}</template></template></p>
+            <p class="page-sub">{{ plural(sessionsWithLaps, 'session') }} with {{ plural(laps.length, 'full lap') }}<template v-if="carsWithLaps.length > 1">, {{ plural(shownCars.length, 'car') }}<template v-if="chosen.length && shownCars.length < carsWithLaps.length"> of {{ carsWithLaps.length }}</template></template></p>
           </div>
           <div class="tt-records">
             <div v-if="best" class="tt-record tt-record-best">

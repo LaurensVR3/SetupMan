@@ -462,7 +462,7 @@ export const SettingsPage = {
   },
   template: `
     <main class="page page-narrow">
-      <h1 class="page-title">Settings</h1>
+      <div class="page-head"><h1 class="page-title">Settings</h1></div>
       <nav class="tabs" role="tablist" aria-label="Settings">
         <button v-for="t in TABS" :key="t[0]" type="button" role="tab" :aria-selected="tab === t[0]" :class="{ on: tab === t[0] }" @click="setTab(t[0])">{{ t[1] }}</button>
       </nav>
