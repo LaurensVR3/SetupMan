@@ -57,12 +57,19 @@ func (g *Game) EditSetup(content []byte, edits map[string]string) ([]byte, error
 	}
 	preset := presetOf(before)
 	for path, v := range want {
-		if r, ok := rangeOf(preset, path); ok && (v < r[0]-1e-6 || v > r[1]+1e-6) {
-			return nil, fmt.Errorf("%s must be between %g and %g for this car", makeField(pbValue{path: path, isNum: true}).Label, r[0], r[1])
+		l, ok := limitOf(preset, path)
+		if !ok || !l.ok() || l.allows(v) {
+			continue
 		}
+		name := makeField(pbValue{path: path, isNum: true}).Label
+		if len(l.Values) > 0 {
+			return nil, fmt.Errorf("%s must be one of %s for this car", name, strings.Trim(strings.ReplaceAll(fmt.Sprint(l.Values), " ", ", "), "[]"))
+		}
+		return nil, fmt.Errorf("%s must be between %g and %g for this car", name, l.Min, l.Max)
 	}
 	for _, b := range before {
-		if v, ok := want[b.path]; ok && b.num > 0 && v < 0 && !signed(b.path) {
+		l, known := limitOf(preset, b.path)
+		if v, ok := want[b.path]; ok && b.num > 0 && v < 0 && !signed(b.path) && !(known && l.ok() && l.allows(v)) {
 			return nil, fmt.Errorf("%s can't be below 0", b.path)
 		}
 	}

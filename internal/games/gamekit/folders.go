@@ -52,6 +52,22 @@ func SteamGame(appID string) (installed bool, dir string) {
 	return false, ""
 }
 
+// SteamBuild is the build of an installed game ("" = not installed).
+func SteamBuild(appID string) string {
+	for _, lib := range SteamLibraries() {
+		b, err := os.ReadFile(filepath.Join(lib, "steamapps", "appmanifest_"+appID+".acf"))
+		if err != nil {
+			continue
+		}
+		if m := acfBuild.FindStringSubmatch(string(b)); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+var acfBuild = regexp.MustCompile(`"buildid"\s+"(\d+)"`)
+
 // SteamLogo is the game's official logo as Steam keeps it on this PC ("" = none). Every game in Steam's library
 // has one, so no game needs a logo of its own in SetupMan (D-239).
 func SteamLogo(appID string) string {

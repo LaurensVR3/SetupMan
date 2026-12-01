@@ -149,6 +149,7 @@ func main() {
 	lib.TelemetryDir = filepath.Join(dataDir, fullbackup.TelemetryDir)        // extra telemetry logs (D-162)
 	lib.Maps = maps3d.New(filepath.Join(dataDir, "maps"))                     // 3D telemetry terrain and offline photos (D-190)
 	lib.NoLive = testmode.On()
+	ace.LimitsFile = filepath.Join(dataDir, "ace-limits.json") // optional, on this PC only (D-252)
 	lib.Start()
 	if err := autostart.Refresh(); err != nil { // SetupMan.exe may have been moved
 		log.Printf("start with Windows: %v", err)

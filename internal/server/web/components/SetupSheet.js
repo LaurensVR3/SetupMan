@@ -87,7 +87,8 @@ export const SetupSheet = {
       if (f.editStep > 0) { // real values: decimals as fine as the step
         const x = Number(String(v).replace(",", "."));
         if (!isFinite(x) || (!f.signed && x < 0)) return;
-        const y = f.range ? Math.min(f.range[1], Math.max(f.range[0], x)) : x; // what the car allows
+        // what the car allows: the closest of its values, else inside its limits
+        const y = f.allowed ? f.allowed.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a)) : f.range ? Math.min(f.range[1], Math.max(f.range[0], x)) : x;
         const t = String(Number(y.toFixed(5)));
         if (Number(t) === Number(f.value)) delete edits[f.path];
         else edits[f.path] = t;
@@ -99,7 +100,13 @@ export const SetupSheet = {
       if (String(n) === String(f.value)) delete edits[f.path];
       else edits[f.path] = String(n);
     }
-    const step = (f, d) => setValue(f, Number(current(f)) + d * (f.editStep || 1));
+    const step = (f, d) => {
+      const x = Number(current(f));
+      if (!f.allowed) return setValue(f, x + d * (f.editStep || 1));
+      const next = d > 0 ? f.allowed.find((v) => v > x + 1e-6) : [...f.allowed].reverse().find((v) => v < x - 1e-6);
+      if (next !== undefined) setValue(f, next);
+    };
+    const limitText = (f) => (f.allowed ? "This car allows " + f.allowed.join(", ") : f.range ? `This car allows ${f.range[0]} to ${f.range[1]}, in steps of ${f.editStep || 1}` : null);
     const changeCount = computed(() => Object.keys(edits).length);
     function discard() {
       for (const k of Object.keys(edits)) delete edits[k];
@@ -110,7 +117,7 @@ export const SetupSheet = {
       if (asNew && !askName.value) { askName.value = true; return; }
       emit("save", { edits: { ...edits }, newName: asNew ? newName.value.trim() : "" });
     }
-    return { real, showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
+    return { real, showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, limitText, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
   },
   template: `
     <div class="sheet">
@@ -141,7 +148,7 @@ export const SetupSheet = {
                   <template v-if="canEdit(f)">
                     <span class="stepper">
                       <button type="button" :aria-label="'Lower ' + f.label" @click="step(f, -1)" :disabled="f.range ? Number(current(f)) <= f.range[0] : !f.signed && Number(current(f)) <= 0">−</button>
-                      <input :value="current(f)" @change="setValue(f, $event.target.value); $event.target.value = current(f)" inputmode="decimal" :aria-label="f.label" :title="f.range ? 'This car allows ' + f.range[0] + ' to ' + f.range[1] : null">
+                      <input :value="current(f)" @change="setValue(f, $event.target.value); $event.target.value = current(f)" inputmode="decimal" :aria-label="f.label" :title="limitText(f)">
                       <button type="button" :aria-label="'Raise ' + f.label" @click="step(f, 1)" :disabled="f.range ? Number(current(f)) >= f.range[1] : !!(f.choices && f.choices.length) && Number(current(f)) >= f.choices.length - 1">+</button>
                     </span>
                     <span v-if="hasReal(f) || (f.choices && f.choices.length)" class="was">{{ shown({ ...f, value: current(f) }) }}</span>

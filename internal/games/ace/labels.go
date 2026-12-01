@@ -110,8 +110,17 @@ func Parse(raw []byte) ([]setup.Field, error) {
 	fields := make([]setup.Field, 0, len(got))
 	for _, v := range got {
 		f := makeField(v)
-		if r, ok := rangeOf(preset, v.path); ok {
-			f.Range = r[:]
+		if l, ok := limitOf(preset, v.path); ok {
+			switch {
+			case l.ok():
+				f.Range, f.Allowed = []float64{l.Min, l.Max}, l.Values
+				f.Signed = f.Signed || l.Min < 0
+				if f.EditStep > 0 && l.Step > 0 {
+					f.EditStep = l.Step
+				}
+			case !l.Adjustable: // the game doesn't show it for this car
+				f.NoEdit = true
+			}
 		}
 		f.NoEdit = f.NoEdit || missing[v.path] // a setting of 0 is left out by the game; one that is in the file can be changed
 		fields = append(fields, f)

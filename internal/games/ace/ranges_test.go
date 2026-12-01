@@ -9,13 +9,13 @@ import (
 func TestRanges(t *testing.T) {
 	const mx5 = "ks_mazda_mx5_nd_cup_preset_mx5ndcup_mech_1_preset_mx5ndcup_visual_1"
 	for _, w := range []string{"0", "1", "2", "3"} {
-		if r, ok := rangeOf(mx5, "4["+w+"].2"); !ok || r != [2]float64{-3.8, -1} {
-			t.Error(w, r, ok)
+		if l, ok := limitOf(mx5, "4["+w+"].2"); !ok || l.Min != -3.8 || l.Max != -1 {
+			t.Error(w, l, ok)
 		}
 	}
 	for _, c := range [][2]string{{mx5, "4[0].1"}, {"ks_ferrari_296_gt3_preset_x", "4[0].2"}, {"", "4[0].2"}, {"ks_mazda_mx5_nd_cup2_preset_x", "4[0].2"}} {
-		if _, ok := rangeOf(c[0], c[1]); ok {
-			t.Error("a range for", c)
+		if _, ok := limitOf(c[0], c[1]); ok {
+			t.Error("a limit for", c)
 		}
 	}
 	// the owner's MX-5 setup, when there
@@ -42,12 +42,61 @@ func TestRanges(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, f := range fs {
-				if f.Path == "4[0].2" && len(f.Range) != 2 {
+				if f.Path == "4[0].2" && (len(f.Range) != 2 || f.EditStep != 0.1) {
 					t.Error("no range on the page")
 				}
 			}
 		})
 		t.Logf("%d MX-5 setups checked in %s", found, p)
+	}
+}
+
+// The optional file: used for its own game build only, and it can list the only values possible.
+func TestLimitsFile(t *testing.T) {
+	old, oldBuild := LimitsFile, steamBuild
+	defer func() { LimitsFile, steamBuild, limits.file = old, oldBuild, "" }()
+	build := "100"
+	steamBuild = func() string { return build }
+	const car = "ks_test_car_preset_x"
+	use := func(content string) {
+		p := t.TempDir() + "/limits.json"
+		os.WriteFile(p, []byte(content), 0o644)
+		LimitsFile, limits.file = p, ""
+	}
+	good := `{"build":"100","cars":{"ks_test_car":{"4[0].2":{"min":-4,"max":-2,"step":0.1,"adjustable":true},
+		"1.1[0]":{"min":10000,"max":40000,"step":0,"adjustable":true,"values":[10000,12500,30000,40000]},
+		"1.2":{"min":7,"max":7,"step":1,"adjustable":false}}}}`
+	use(good)
+	if l, ok := limitOf(car, "4[0].2"); !ok || !l.ok() || !l.allows(-4) || !l.allows(-2) || l.allows(-1.9) || l.allows(-4.1) {
+		t.Error(l, ok)
+	}
+	if l, ok := limitOf(car, "1.1[0]"); !ok || !l.allows(30000) || l.allows(29000) || l.allows(80000) {
+		t.Error(l, ok)
+	}
+	if l, ok := limitOf(car, "1.2"); !ok || l.ok() {
+		t.Error("not adjustable:", l, ok)
+	}
+	if _, ok := limitOf("ks_other_preset_x", "4[0].2"); ok {
+		t.Error("another car")
+	}
+	if _, ok := limitOf("ks_mazda_mx5_nd_cup_preset_x", "4[0].2"); !ok {
+		t.Error("what was seen in the game counts for cars the file doesn't have")
+	}
+	build = "101" // the game was updated
+	limits.file = ""
+	if _, ok := limitOf(car, "4[0].2"); ok {
+		t.Error("limits of an older game were used")
+	}
+	for _, bad := range []string{"", "{", `{"cars":{"ks_test_car":{"4[0].2":{"min":0,"max":1,"adjustable":true}}}}`} {
+		build = ""
+		use(bad)
+		if _, ok := limitOf(car, "4[0].2"); ok {
+			t.Errorf("used: %q", bad)
+		}
+	}
+	LimitsFile, limits.file = t.TempDir()+"/none.json", ""
+	if _, ok := limitOf(car, "4[0].2"); ok {
+		t.Error("no file")
 	}
 }
 

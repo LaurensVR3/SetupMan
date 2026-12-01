@@ -30,3 +30,7 @@ desktop.ini
 
 # Rig full backups (personal data, never commit)
 Full Backups/
+
+# AC EVO limits: on this PC only (D-252)
+ace-limits*.json
+make-limits*.mjs
