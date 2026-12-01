@@ -150,13 +150,55 @@ func main() {
 	lib.Maps = maps3d.New(filepath.Join(dataDir, "maps"))                     // 3D telemetry terrain and offline photos (D-190)
 	lib.NoLive = testmode.On()
 	ace.LimitsFile = filepath.Join(dataDir, "ace-limits.json") // optional, on this PC only (D-252)
+	srv := server.New(lib, store, logos.New(filepath.Join(dataDir, "logos")))
+	// copies in a folder the user chose (D-224)
+	srv.Folder = &backupfolder.Store{DataDir: dataDir, DB: db, Full: full, Forbidden: lib.GameFolders,
+		Busy: func() bool { return lib.Live() == game.LiveDriving }, Telemetry: lib.TelemetryDirs,
+		Earlier: []func() (int, error){full.MoveLocal, lib.Backups.MoveLocal}}
+	full.Folder = srv.Folder.Usable // every other backup goes to the same folder (D-233)
+	lib.Backups.Folder = srv.Folder.Usable
+	srv.Full = full
+	srv.Port, srv.Listening = ln.Addr().(*net.TCPAddr).Port, bind != "127.0.0.1"
+	httpSrv := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}
+
+	stopBackups := make(chan struct{})
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			log.Println("SetupMan is stopping")
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = httpSrv.Shutdown(ctx)
+			close(stopBackups)
+			lib.Stop()
+			_ = db.Close()
+		})
+	}
+	// Restart (after scheduling a full backup restore): stop cleanly so the port and the library
+	// are free, start a new SetupMan with the same options, and quit. The open page reloads itself.
+	srv.Restart = func() {
+		time.Sleep(300 * time.Millisecond) // let the answer reach the browser
+		stop()
+		exe, err := os.Executable()
+		if err == nil {
+			args := append([]string{}, os.Args[1:]...)
+			if !*noBrowser {
+				args = append(args, "--no-browser")
+			}
+			err = exec.Command(exe, args...).Start()
+		}
+		if err != nil {
+			log.Printf("restart: %v", err)
+		}
+		os.Exit(0)
+	}
+
 	lib.Start()
 	if err := autostart.Refresh(); err != nil { // SetupMan.exe may have been moved
 		log.Printf("start with Windows: %v", err)
 	}
 
-	srv := server.New(lib, store, logos.New(filepath.Join(dataDir, "logos")))
-	httpSrv := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}
+	// Everything is connected: from here on requests are answered.
 	go func() {
 		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("web server: %v", err)
@@ -198,48 +240,7 @@ func main() {
 		openBrowser(url)
 	}
 
-	// copies in a folder the user chose (D-224)
-	srv.Folder = &backupfolder.Store{DataDir: dataDir, DB: db, Full: full, Forbidden: lib.GameFolders,
-		Busy: func() bool { return lib.Live() == game.LiveDriving }, Telemetry: lib.TelemetryDirs,
-		Earlier: []func() (int, error){full.MoveLocal, lib.Backups.MoveLocal}}
-	full.Folder = srv.Folder.Usable // every other backup goes to the same folder (D-233)
-	lib.Backups.Folder = srv.Folder.Usable
-	stopBackups := make(chan struct{})
 	go srv.Folder.Loop(stopBackups)
-
-	var once sync.Once
-	stop := func() {
-		once.Do(func() {
-			log.Println("SetupMan is stopping")
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			_ = httpSrv.Shutdown(ctx)
-			close(stopBackups)
-			lib.Stop()
-			_ = db.Close()
-		})
-	}
-
-	// Restart (after scheduling a full backup restore): stop cleanly so the port and the library
-	// are free, start a new SetupMan with the same options, and quit. The open page reloads itself.
-	srv.Full = full
-	srv.Port, srv.Listening = ln.Addr().(*net.TCPAddr).Port, bind != "127.0.0.1"
-	srv.Restart = func() {
-		time.Sleep(300 * time.Millisecond) // let the answer reach the browser
-		stop()
-		exe, err := os.Executable()
-		if err == nil {
-			args := append([]string{}, os.Args[1:]...)
-			if !*noBrowser {
-				args = append(args, "--no-browser")
-			}
-			err = exec.Command(exe, args...).Start()
-		}
-		if err != nil {
-			log.Printf("restart: %v", err)
-		}
-		os.Exit(0)
-	}
 
 	if *noTray {
 		select {} // development: stop with Ctrl+C

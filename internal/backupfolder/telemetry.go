@@ -108,7 +108,7 @@ func (s *Store) Games() []GameTelemetry {
 		for _, f := range teleFiles(g.Dir) {
 			t.Files++
 			t.Bytes += f.size
-			if n, ok := have[strings.ToLower(f.rel)]; ok && n == f.size {
+			if n, ok := have[strings.ToLower(f.rel)]; ok && n >= f.size {
 				t.Saved++
 			}
 		}
@@ -192,7 +192,8 @@ func (s *Store) copyTelemetry() (n int, err error) {
 		have := sizes(to)
 		var todo []teleFile
 		for _, f := range teleFiles(g.Dir) {
-			if old, ok := have[strings.ToLower(f.rel)]; (!ok || old != f.size) && time.Since(f.mod) > fresh {
+			// a file that got smaller is damaged, not newer: the whole copy stays
+			if old, ok := have[strings.ToLower(f.rel)]; (!ok || old < f.size) && time.Since(f.mod) > fresh {
 				todo = append(todo, f)
 			}
 		}

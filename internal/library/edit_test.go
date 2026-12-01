@@ -75,3 +75,20 @@ func TestEditSetup(t *testing.T) {
 		t.Error("invalid name accepted")
 	}
 }
+
+// A copy without a change: its note has no list of changes, and no colon before it (2026-12-01).
+func TestUnchangedCopyNote(t *testing.T) {
+	folder := setupFolder(t)
+	l, _ := newLib(t, &fakeGame{installed: true, folder: folder, live: game.LiveUnknown})
+	l.Start()
+	waitFor(t, "first scan", func() bool { return l.Games()[0].Status == "ok" })
+	td, _ := l.Track("acc", "ferrari_296_gt3", "spa")
+	res, err := l.EditSetup(td.SetupIDs[0], nil, "ABC copy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := l.db.Setup(td.SetupIDs[0])
+	if v, _ := l.db.LatestVersion(res.SetupID); v == nil || v.Note != "Made in SetupMan from "+s.Name {
+		t.Errorf("%+v", v)
+	}
+}

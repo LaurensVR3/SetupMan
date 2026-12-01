@@ -4,10 +4,8 @@ package backupfolder
 // confirmation, never while driving. Nothing is ever replaced.
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -110,30 +108,22 @@ func (s *Store) restore(g GameDir, from string, miss []teleFile) (n int, err err
 	return n, nil
 }
 
-// copyNew copies to a file that doesn't exist yet and reads it back; it never replaces one.
+// partExt marks a file that is still being put back. Such a file is never taken for a telemetry file.
+const partExt = ".setupman-part"
+
+// copyNew copies to a file that doesn't exist yet; it never replaces one. The file only gets its name when it is
+// whole and checked: half a file (the PC lost power) would look like the game's, and be backed up as such.
 func copyNew(src, dst string) error {
-	b, err := os.ReadFile(src)
-	if err != nil {
-		return err
+	if _, err := os.Lstat(dst); err == nil {
+		return os.ErrExist
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
+	tmp := dst + partExt
+	defer os.Remove(tmp) // gone already when all went well
+	if err := copyChecked(src, tmp); err != nil {
 		return err
 	}
-	_, err = io.Copy(f, bytes.NewReader(b))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		if got, rerr := os.ReadFile(dst); rerr != nil || !bytes.Equal(got, b) {
-			err = errors.New("the copy could not be verified")
-		}
-	}
-	if err != nil {
-		os.Remove(dst) // our own unfinished file
-	}
-	return err
+	return moveNew(tmp, dst)
 }

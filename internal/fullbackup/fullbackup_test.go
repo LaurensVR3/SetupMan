@@ -134,3 +134,28 @@ func TestKeptLapsComeBack(t *testing.T) {
 		}
 	}
 }
+
+// Damaged settings must not become empty settings on the PC a backup is restored on.
+func TestDamagedSettingsInBackup(t *testing.T) {
+	data, out := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(data, settingsFile), []byte(`{"theme":`), 0o644)
+	s := &Store{DataDir: data, Folder: func() string { return out }}
+	sum, err := s.Create(ReasonManual, textDB("library"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ScheduleRestore(sum.ID); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(data, settingsFile), []byte(`{"theme":"dark"}`), 0o644)
+	if _, err := s.ApplyPending(func() error { return nil }, filepath.Join(data, "backups")); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(data, settingsFile)); string(b) != `{"theme":"dark"}` {
+		t.Errorf("%q", b)
+	}
+}
+
+type textDB string
+
+func (d textDB) BackupTo(p string) error { return os.WriteFile(p, []byte(d), 0o644) }

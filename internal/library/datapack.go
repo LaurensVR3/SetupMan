@@ -1001,7 +1001,7 @@ func (l *Library) importPackSession(p *datapack.Pack, packID, by, dir string, s 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return len(s.Laps), err
 	}
-	for _, name := range []string{s.Log.LD, s.Log.LDX} {
+	for i, name := range []string{s.Log.LD, s.Log.LDX} {
 		if name == "" {
 			continue
 		}
@@ -1009,7 +1009,11 @@ func (l *Library) importPackSession(p *datapack.Pack, packID, by, dir string, s 
 		if err != nil {
 			return len(s.Laps), err
 		}
-		if err := os.WriteFile(filepath.Join(dir, filepath.Base(name)), data, 0o644); err != nil {
+		to := base
+		if i == 1 { // always next to its log, with its name: not a name the pack chooses
+			to = strings.TrimSuffix(base, filepath.Ext(base)) + ".ldx"
+		}
+		if err := os.WriteFile(filepath.Join(dir, to), data, 0o644); err != nil {
 			return len(s.Laps), err
 		}
 	}

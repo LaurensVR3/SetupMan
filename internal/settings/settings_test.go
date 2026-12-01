@@ -69,3 +69,19 @@ func TestManagedFor(t *testing.T) {
 		t.Error("no managed folder counted as managed")
 	}
 }
+
+// Settings that can't be read are kept before they are replaced by the defaults.
+func TestDamagedSettingsAreKept(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.json")
+	os.WriteFile(p, []byte(`{"theme":"dark", half`), 0o644)
+	s := NewStore(p)
+	if s.Load().Theme != "system" {
+		t.Error("no defaults")
+	}
+	if err := s.Save(Defaults()); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p + ".damaged"); string(b) != `{"theme":"dark", half` {
+		t.Errorf("%q", b)
+	}
+}

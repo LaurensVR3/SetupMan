@@ -6,7 +6,6 @@ package library
 
 import (
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 
@@ -99,7 +98,10 @@ func (l *Library) EditSetup(setupID int64, edits map[string]string, newName stri
 			return res, err
 		}
 		v := &store.Version{SetupID: ns.ID, Fingerprint: fp, Content: content, Source: "edited",
-			Note: fmt.Sprintf("Made in SetupMan from %s: %s", s.Name, changes)}
+			Note: "Made in SetupMan from " + s.Name}
+		if changes != "" {
+			v.Note += ": " + changes
+		}
 		if err := l.db.InsertVersion(v); err != nil {
 			return res, err
 		}

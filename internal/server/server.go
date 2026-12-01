@@ -92,6 +92,8 @@ func New(lib *library.Library, store *settings.Store, logoStore *logos.Store) *S
 //   - requests from other computers need network access switched on and the PIN (D-100);
 //   - requests that change something must send JSON (blocks plain HTML form posts
 //     from other web sites);
+//   - nothing of the API answers a page of another web site, reading included (the browser says where a request
+//     comes from; a page could otherwise make SetupMan look into a network folder, D-258);
 //   - no other web site may show SetupMan inside its own page (blocks "clickjacking", where a
 //     page hides SetupMan's buttons under its own, D-140).
 //
@@ -119,6 +121,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if !s.checkRemote(w, r, host) { // another computer (D-100)
+		return
+	}
+	if from := r.Header.Get("Sec-Fetch-Site"); (from == "cross-site" || from == "same-site") &&
+		strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/this-pc/") { // that link leads from one address to the other
+		http.Error(w, "SetupMan does not answer other web sites", http.StatusForbidden)
 		return
 	}
 	// A data pack upload is the ZIP itself; its own header can't be sent by another web site

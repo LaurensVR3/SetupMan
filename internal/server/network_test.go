@@ -231,3 +231,29 @@ func TestNoFraming(t *testing.T) {
 		}
 	}
 }
+
+// A page of another web site can't make SetupMan do or read anything, also not with a plain link or image (D-258).
+func TestOtherSites(t *testing.T) {
+	s, _ := newTest(t)
+	get := func(path, from string) int {
+		req := httptest.NewRequest("GET", "http://127.0.0.1:8765"+path, nil)
+		req.RemoteAddr = "127.0.0.1:50000"
+		if from != "" {
+			req.Header.Set("Sec-Fetch-Site", from)
+		}
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for from, want := range map[string]int{"cross-site": 403, "same-site": 403, "same-origin": 200, "none": 200, "": 200} {
+		if c := get("/api/browse", from); c != want {
+			t.Errorf("browse, %q: %d, want %d", from, c, want)
+		}
+	}
+	if c := get("/", "cross-site"); c != 200 {
+		t.Errorf("opening SetupMan from a link: %d", c)
+	}
+	if c := get("/api/this-pc/x", "cross-site"); c != 403 { // refused by the handler (unknown code), not by the site check
+		t.Errorf("this-pc: %d", c)
+	}
+}

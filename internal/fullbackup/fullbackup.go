@@ -175,12 +175,16 @@ func (s *Store) createIn(dir, reason string, db Snapshotter, folderZips map[Fold
 	}
 	outside := dir != s.local() // possibly in a cloud: nothing secret
 	if outside && files[settingsFile] != "" {
-		p := tmpDB + ".settings"
-		if err := os.WriteFile(p, WithoutSecrets(files[settingsFile]), 0o600); err != nil {
-			return Summary{}, err
+		if set := WithoutSecrets(files[settingsFile]); set == nil {
+			delete(files, settingsFile) // damaged: better none than an empty one
+		} else {
+			p := tmpDB + ".settings"
+			if err := os.WriteFile(p, set, 0o600); err != nil {
+				return Summary{}, err
+			}
+			defer os.Remove(p)
+			files[settingsFile] = p
 		}
-		defer os.Remove(p)
-		files[settingsFile] = p
 	}
 	for name, p := range TelemetryFiles(s.DataDir) {
 		files[name] = p
@@ -470,10 +474,16 @@ func (s *Store) extractAll(pending, folderDir string) error {
 			}
 			set, err := os.ReadFile(ownSettings + ".new")
 			os.Remove(ownSettings + ".new")
-			if err == nil {
-				err = os.WriteFile(ownSettings, WithSecrets(set, ownSettings), 0o644)
-			}
 			if err != nil {
+				return err
+			}
+			if !json.Valid(set) {
+				continue // a backup made from damaged settings: this PC's own stay
+			}
+			if err := os.WriteFile(ownSettings+".new", WithSecrets(set, ownSettings), 0o644); err != nil {
+				return err
+			}
+			if err := os.Rename(ownSettings+".new", ownSettings); err != nil {
 				return err
 			}
 			continue

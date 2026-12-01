@@ -66,3 +66,52 @@ func TestRestoreTelemetry(t *testing.T) {
 		t.Error("an unknown game")
 	}
 }
+
+// A restore that was cut off (power loss) must not leave a file the game or the next backup takes for a whole one.
+func TestHalfRestoredFile(t *testing.T) {
+	s, _, folder := newStore(t)
+	src := t.TempDir()
+	old(t, filepath.Join(src, "a.ld"), "a whole lap")
+	s.Telemetry = func() []GameDir { return []GameDir{{Game: "ace", Dir: src}} }
+	s.SetTelemetry("ace", true)
+	s.CopyTelemetry()
+	copied := filepath.Join(dir(folder), gameTelemetry, "ace", "a.ld")
+
+	// the game's file was damaged and is shorter now: the whole copy stays
+	old(t, filepath.Join(src, "a.ld"), "a who")
+	s.CopyTelemetry()
+	if b, _ := os.ReadFile(copied); string(b) != "a whole lap" {
+		t.Fatalf("the copy was replaced by the damaged file: %q", b)
+	}
+	if g := s.Games(); len(g) != 1 || g[0].Saved != 1 {
+		t.Errorf("%+v", g)
+	}
+
+	// an unfinished restore only leaves a .setupman-part, which nothing reads, and the next restore works
+	os.Remove(filepath.Join(src, "a.ld"))
+	os.WriteFile(filepath.Join(src, "a.ld"+partExt), []byte("a wh"), 0o644)
+	if p, err := s.PlanRestore("ace"); err != nil || p.Files != 1 {
+		t.Fatal(p, err)
+	}
+	if err := s.StartRestore("ace"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200 && s.Progress().Running; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if b, _ := os.ReadFile(filepath.Join(src, "a.ld")); string(b) != "a whole lap" {
+		t.Errorf("restored: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(src, "a.ld"+partExt)); err == nil {
+		t.Error("the unfinished file is still there")
+	}
+
+	// a file that came back meanwhile is not replaced
+	os.WriteFile(filepath.Join(src, "b.ld"), []byte("the game's"), 0o644)
+	if err := moveNew(filepath.Join(src, "a.ld"), filepath.Join(src, "b.ld")); err == nil {
+		t.Error("a file was replaced")
+	}
+	if b, _ := os.ReadFile(filepath.Join(src, "b.ld")); string(b) != "the game's" {
+		t.Errorf("%q", b)
+	}
+}

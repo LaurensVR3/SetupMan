@@ -27,9 +27,9 @@ func TestSuggest(t *testing.T) {
 		{"GO2 MUSTANG SPA MED wet", "", true, "WET GO2 MUSTANG SPA MED"},
 		{"HUN W2429", "", true, "HUN WET 2429"},
 		{"SPA WET", "", false, "SPA WET"},
-		{"---24h-R 1.10.4", "", false, "1.10.4 ---24h-R"}, // not a "-provider": no dash lost on each tidy
+		{"---24h-R 1.10.4", "", false, "1.10.4 ---24h-R"},                     // not a "-provider": no dash lost on each tidy
 		{"-abesports 2327 1.9.5 HUN", "", false, "-abesports 2327 1.9.5 HUN"}, // the dash is kept, so it stays the provider
-		{"R 1440m nurb", SessionR, false, "R 1440m nurb"}, // dry tyres: the word is the driver's, kept
+		{"R 1440m nurb", SessionR, false, "R 1440m nurb"},                     // dry tyres: the word is the driver's, kept
 	}
 	for _, c := range cases {
 		if got := Suggest(Parse(c.name), c.session, c.wet, c.name); got != c.want {

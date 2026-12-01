@@ -129,7 +129,7 @@ func (s *Store) SetFolder(folder string) error {
 	return s.change(func(st *State) { *st = State{Folder: folder, Telemetry: st.Telemetry} })
 }
 
-// usable: an existing folder, outside SetupMan's own data and every game folder (nor around them).
+// usable: an existing folder that is not inside SetupMan's own data or a game's folder.
 func (s *Store) usable(folder string) error {
 	if !filepath.IsAbs(folder) {
 		return errors.New("Enter the full path of a folder.")
@@ -335,23 +335,50 @@ func (s *Store) logs() []logFile {
 
 // copyFile copies through a temporary file and reads the copy back.
 func copyFile(src, dst string) error {
-	b, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
 	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	if err := copyChecked(src, tmp); err != nil {
 		os.Remove(tmp)
 		return err
 	}
-	if got, err := os.ReadFile(tmp); err != nil || !bytes.Equal(got, b) {
-		os.Remove(tmp)
+	return os.Rename(tmp, dst)
+}
+
+// copyChecked copies a file, makes sure it is on the disk, and reads the copy back. Telemetry files can be hundreds
+// of MB, so they are never held in memory.
+func copyChecked(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	want := sha256.New()
+	_, err = io.Copy(out, io.TeeReader(in, want))
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	back, err := os.Open(dst)
+	if err != nil {
+		return err
+	}
+	defer back.Close()
+	got := sha256.New()
+	if _, err := io.Copy(got, back); err != nil || !bytes.Equal(got.Sum(nil), want.Sum(nil)) {
 		return errors.New("the copy could not be verified")
 	}
-	return os.Rename(tmp, dst)
+	return nil
 }
 
 // prune deletes old ZIPs: the newest ones stay, and of older ones the last of every month for a year.

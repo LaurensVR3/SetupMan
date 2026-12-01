@@ -3,6 +3,7 @@
 package settings
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -180,6 +181,7 @@ func (s *Store) Load() Settings {
 	}
 	raw.Settings = st
 	if json.Unmarshal(b, &raw) != nil {
+		s.keepDamaged(b)
 		return Defaults()
 	}
 	st = raw.Settings
@@ -191,9 +193,18 @@ func (s *Store) Load() Settings {
 		st.Games["acc"] = Game{Visibility: VisShow, Folder: raw.Folder}
 	}
 	if st.Validate() != nil {
+		s.keepDamaged(b)
 		return Defaults()
 	}
 	return insideTestFolder(st)
+}
+
+// keepDamaged keeps settings that can't be used next to the file, before the next save replaces them.
+func (s *Store) keepDamaged(b []byte) {
+	p := s.path + ".damaged"
+	if have, err := os.ReadFile(p); len(b) > 0 && (err != nil || !bytes.Equal(have, b)) {
+		_ = os.WriteFile(p, b, 0o600)
+	}
 }
 
 // insideTestFolder drops, in a test run (D-207), every folder outside the test folder, e.g. from a

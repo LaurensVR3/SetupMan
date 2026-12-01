@@ -77,8 +77,20 @@ func (p *packTemps) clean() {
 	}
 }
 
+func packTempDir() string { return filepath.Join(os.TempDir(), "SetupMan packs") }
+
+// cleanPackTemps removes what an earlier run left behind (it was stopped or crashed).
+func cleanPackTemps(dir string) {
+	old, _ := filepath.Glob(filepath.Join(dir, "pack-*.zip"))
+	for _, p := range old {
+		if st, err := os.Lstat(p); err == nil && st.Mode().IsRegular() && time.Since(st.ModTime()) > packTempLife {
+			os.Remove(p)
+		}
+	}
+}
+
 func packTempFile() (*os.File, error) {
-	dir := filepath.Join(os.TempDir(), "SetupMan packs")
+	dir := packTempDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -87,6 +99,7 @@ func packTempFile() (*os.File, error) {
 
 func (s *Server) registerDataPacks() {
 	s.packs = &packTemps{files: map[string]packTemp{}}
+	cleanPackTemps(packTempDir())
 	s.mux.HandleFunc("POST /api/datapacks/preview", s.handlePackPreview)
 	s.mux.HandleFunc("POST /api/datapacks", s.handlePackCreate)
 	s.mux.HandleFunc("GET /api/datapacks/download/{token}", s.handlePackDownload)
