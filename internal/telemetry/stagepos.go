@@ -22,7 +22,7 @@ type StageReset struct {
 const minStep = 0.002
 
 // stageLap are the rows of a stage with a usable clock and position.
-type stageLap struct{ t, pos, x, z, head []float64 }
+type stageLap struct{ t, real, pos, x, z, head []float64 } // real: seconds that really passed; the clock stops at the finish
 
 func readStage(x *ExtraLog, l *ExtraLap) (s stageLap, ok bool) {
 	if x == nil || l == nil {
@@ -41,6 +41,7 @@ func readStage(x *ExtraLog, l *ExtraLap) (s stageLap, ok bool) {
 		if hi >= 0 {
 			h = float64(x.Data[hi][r])
 		}
+		s.real = append(s.real, float64(x.T[r]))
 		s.t, s.pos = append(s.t, t), append(s.pos, float64(x.Data[di][r]))
 		s.x, s.z, s.head = append(s.x, float64(x.Data[xi][r])), append(s.z, float64(x.Data[zi][r])), append(s.head, h)
 	}
@@ -97,10 +98,10 @@ func (s stageLap) resets() (out []StageReset) {
 	far := 0.0
 	for i := range s.t {
 		if i >= 2 {
-			dt, dp := s.t[i]-s.t[i-1], s.t[i-1]-s.t[i-2]
+			dt, dp := s.real[i]-s.real[i-1], s.real[i-1]-s.real[i-2]
 			d, p := math.Hypot(s.x[i]-s.x[i-1], s.z[i]-s.z[i-1]), math.Hypot(s.x[i-1]-s.x[i-2], s.z[i-1]-s.z[i-2])
 			turn := math.Abs(math.Remainder(s.head[i]-s.head[i-1], 2*math.Pi)) * 180 / math.Pi
-			jump := dt < 2 && d > p/dp*dt+12.5*dt*dt+1
+			jump := dt < 2 && dp > 0 && d > p/dp*dt+12.5*dt*dt+1
 			if jump || turn > 60 && d < 0.5 {
 				if n := len(out); n > 0 && s.t[i]-out[n-1].T < 2 { // the move, then the turn: one reset
 					out[n-1].Moved = max(out[n-1].Moved, d)

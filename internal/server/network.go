@@ -46,7 +46,7 @@ func (s *Server) checkRemote(w http.ResponseWriter, r *http.Request, host string
 		return false
 	}
 	p := r.URL.Path
-	if !strings.HasPrefix(p, "/api/") || p == "/api/ping" || p == "/api/pin" {
+	if !strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/api/this-pc/") || p == "/api/ping" || p == "/api/pin" {
 		return true // the page itself holds no data; it asks for the PIN
 	}
 	if nw.NoPIN {
@@ -139,8 +139,15 @@ func setPinCookie(w http.ResponseWriter, token string) {
 // computers already entered it).
 func (s *Server) handleNetwork(w http.ResponseWriter, r *http.Request) {
 	nw := s.lib.Settings().Network
-	local := s.onThisPC(r)
-	writeJSON(w, http.StatusOK, map[string]any{"allow": nw.Allow, "local": local, "pin": nw.PIN, "requirePin": !nw.NoPIN,
+	host := s.onThisPC(r)
+	viaName := false
+	if h, _, err := net.SplitHostPort(r.Host); err == nil {
+		viaName = strings.EqualFold(h, nw.HostName)
+	} else {
+		viaName = strings.EqualFold(r.Host, nw.HostName)
+	}
+	local := host && !viaName // the address of this PC itself
+	writeJSON(w, http.StatusOK, map[string]any{"allow": nw.Allow, "local": local, "host": host, "pin": nw.PIN, "requirePin": !nw.NoPIN,
 		"addresses": lanAddresses(), "port": s.Port, "listening": s.Listening, "hostName": nw.HostName})
 }
 
@@ -152,7 +159,11 @@ func (s *Server) onThisPC(r *http.Request) bool {
 	if err != nil {
 		host = r.Host
 	}
-	return isLoopback(r.RemoteAddr) && !(nw.HostName != "" && strings.EqualFold(host, nw.HostName))
+	if nw.HostName == "" || !strings.EqualFold(host, nw.HostName) {
+		return isLoopback(r.RemoteAddr)
+	}
+	c, err := r.Cookie(pcCookie) // this browser proved itself (thispc.go)
+	return err == nil && nw.PCToken != "" && subtle.ConstantTimeCompare([]byte(c.Value), []byte(nw.PCToken)) == 1
 }
 
 // cleanHostName checks a network name typed in Settings (D-129). It accepts a pasted address

@@ -81,9 +81,13 @@ func (s *Server) handleCheckFolder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
-	st := s.lib.Settings()
-	st.Network.PIN, st.Network.Token = "", "" // the PIN is only shown via /api/network, on this PC
-	writeJSON(w, http.StatusOK, st)
+	writeJSON(w, http.StatusOK, shown(s.lib.Settings()))
+}
+
+// shown leaves the secrets out of the settings: the PIN is only shown via /api/network, on this PC.
+func shown(st settings.Settings) settings.Settings {
+	st.Network.PIN, st.Network.Token, st.Network.PCToken = "", "", ""
+	return st
 }
 
 func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +154,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.lib.Apply()
-	writeJSON(w, http.StatusOK, s.lib.Settings())
+	writeJSON(w, http.StatusOK, shown(s.lib.Settings()))
 }
 
 // handleLogo serves a cached brand logo, downloading it from Wikimedia Commons if allowed (D-36).

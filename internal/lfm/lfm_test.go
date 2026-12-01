@@ -80,3 +80,23 @@ func TestNextRaceIDsKeepsOnlyRaces(t *testing.T) {
 		t.Errorf("no race: %v", got)
 	}
 }
+
+// A season with fixed times gives its own time, winter and summer; every other race gives UTC.
+func TestRaceTimeZone(t *testing.T) {
+	season := func(date, slot, zone string) string {
+		return `{"race_date":"` + date + `","track":{"track_name":"X"},"event":{"settings":{"seasonSessionConfig":{"timeSlots":{"EU":["` + slot + `"]},"timezone":"` + zone + `"}}}}`
+	}
+	for _, c := range []struct{ body, want string }{
+		{season("2026-12-01 20:00:00", "20:00", "Europe/Berlin"), "2026-12-01T19:00:00Z"},
+		{season("2026-07-07 20:00:00", "20:00", "Europe/Berlin"), "2026-07-07T18:00:00Z"},
+		{season("2026-12-01 19:00:00", "20:00", "Europe/Berlin"), "2026-12-01T19:00:00Z"}, // not a slot: UTC
+		{season("2026-12-01 20:00:00", "20:00", "Nowhere/Land"), "2026-12-01T20:00:00Z"},
+		{`{"race_date":"2026-12-01 20:00:00","track":{"track_name":"X"},"event":{"settings":[]}}`, "2026-12-01T20:00:00Z"},
+		{`{"race_date":"2026-12-01 20:00:00","track":{"track_name":"X"}}`, "2026-12-01T20:00:00Z"},
+	} {
+		r, err := parseRace(1, []byte(c.body), "")
+		if err != nil || r.Start.Format(time.RFC3339) != c.want {
+			t.Errorf("%s: %v %v, want %s", c.body, r.Start, err, c.want)
+		}
+	}
+}

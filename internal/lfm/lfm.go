@@ -6,6 +6,8 @@
 package lfm
 
 import (
+	_ "time/tzdata" // the time zones: Windows has none that Go can read
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -213,8 +215,8 @@ func parseRace(id int64, body []byte, lfmID string) (Race, error) {
 	if r.SimID == 0 {
 		r.SimID = int(toInt(d.Track.SimID))
 	}
-	if t, err := time.ParseInLocation("2006-01-02 15:04:05", d.RaceDate, time.UTC); err == nil {
-		r.Start = t
+	if t, err := time.ParseInLocation("2006-01-02 15:04:05", d.RaceDate, zoneOf(body, d.RaceDate)); err == nil {
+		r.Start = t.UTC()
 	}
 	if d.RaceDate == "" && d.Track.Name == "" {
 		return Race{}, errors.New("LFM has no race with this number")
@@ -309,4 +311,35 @@ func toInt(v any) int64 {
 		return n
 	}
 	return 0
+}
+
+// zoneOf is the time zone of a race's start. LFM gives UTC, except for a season with fixed times: there it gives the
+// series' own time (race 336775: "20:00", slots EU 20:00, zone Europe/Berlin; shown an hour late until D-250). The zone
+// is only used when the time is one of the series' slots.
+func zoneOf(body []byte, raceDate string) *time.Location {
+	var d struct {
+		Event struct {
+			Settings struct {
+				Season struct {
+					Timezone  string              `json:"timezone"`
+					TimeSlots map[string][]string `json:"timeSlots"`
+				} `json:"seasonSessionConfig"`
+			} `json:"settings"`
+		} `json:"event"`
+	}
+	if json.Unmarshal(body, &d) != nil || d.Event.Settings.Season.Timezone == "" || len(raceDate) < 16 {
+		return time.UTC
+	}
+	loc, err := time.LoadLocation(d.Event.Settings.Season.Timezone)
+	if err != nil {
+		return time.UTC
+	}
+	for _, slots := range d.Event.Settings.Season.TimeSlots {
+		for _, s := range slots {
+			if s == raceDate[11:16] {
+				return loc
+			}
+		}
+	}
+	return time.UTC
 }

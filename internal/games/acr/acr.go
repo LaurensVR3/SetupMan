@@ -28,6 +28,7 @@ type Game struct {
 	live  *acc.Live
 	stage stage  // follows the stage clock (D-228)
 	named string // car and stage last written to the log
+	old   leftover
 
 	namesMu      sync.Mutex // names used in the save file, for setupName
 	namesAt      time.Time

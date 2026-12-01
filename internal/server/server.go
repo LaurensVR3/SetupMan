@@ -66,6 +66,8 @@ func New(lib *library.Library, store *settings.Store, logoStore *logos.Store) *S
 	s.mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
 	s.mux.HandleFunc("GET /api/browse", s.handleBrowse)
 	s.mux.HandleFunc("GET /api/logos/{brand}", s.handleLogo)
+	s.mux.HandleFunc("POST /api/this-pc", s.handleThisPCLink)
+	s.mux.HandleFunc("GET /api/this-pc/{code}", s.handleThisPC)
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.registerHistory()
 	s.registerSystem()

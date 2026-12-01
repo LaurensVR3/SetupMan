@@ -1,5 +1,6 @@
 // Small shared components.
 import { ref, computed, watch } from "vue";
+import { useRoute } from "vue-router";
 import { store } from "../store.js";
 import { get } from "../api.js";
 import { SetupSelect } from "./SetupSelect.js";
@@ -17,7 +18,10 @@ export const TopBar = {
     const warnKey = computed(() => rec.value.sessionId + "/" + (rec.value.setupId || 0));
     const teleWarn = computed(() => rec.value.active && rec.value.noTelemetry && hidden.value !== warnKey.value);
     const hideTeleWarn = () => (hidden.value = warnKey.value);
-    return { store, live, rec, teleWarn, hideTeleWarn };
+    // Setups: the games, cars, tracks and setups, so every page that is not one of the others
+    const route = useRoute();
+    const onSetups = computed(() => !["prep", "fuel", "pit", "telemetry", "manual", "settings", "datapack"].includes(route.path.split("/")[1]));
+    return { store, live, rec, teleWarn, hideTeleWarn, onSetups };
   },
   template: `
     <header class="topbar">
@@ -41,6 +45,10 @@ export const TopBar = {
           <i></i><span class="live-text">{{ store.liveGame || 'Game' }} running</span>
         </span>
         <nav class="mainnav" aria-label="SetupMan">
+          <router-link to="/" class="nav-link" :class="{ active: onSetups }" title="Setups: your games, cars and tracks">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h2v6h2v2H4V9h2V3Zm0 10h2v8H6v-8Zm5-10h2v10h2v2H9v-2h2V3Zm0 14h2v4h-2v-4ZM16 3h2v2h2v2h-6V5h2V3Zm0 6h2v12h-2V9Z"/></svg>
+            Setups
+          </router-link>
           <router-link to="/prep" class="nav-link" :class="{ active: $route.path === '/prep' }" title="Race prep">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3h2v1h12l-2.5 4.5L19 13H7v9H5Zm2-11h8.6l-1.4-2.5L15.6 6H7v5Z"/></svg>
             Race prep

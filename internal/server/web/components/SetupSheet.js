@@ -87,7 +87,8 @@ export const SetupSheet = {
       if (f.editStep > 0) { // real values: decimals as fine as the step
         const x = Number(String(v).replace(",", "."));
         if (!isFinite(x) || (!f.signed && x < 0)) return;
-        const t = String(Number(x.toFixed(5)));
+        const y = f.range ? Math.min(f.range[1], Math.max(f.range[0], x)) : x; // what the car allows
+        const t = String(Number(y.toFixed(5)));
         if (Number(t) === Number(f.value)) delete edits[f.path];
         else edits[f.path] = t;
         return;
@@ -115,7 +116,7 @@ export const SetupSheet = {
     <div class="sheet">
       <div class="compare-tools">
         <button v-if="editable && !editing" type="button" class="btn btn-primary" @click="editing = true">Change values</button>
-        <span v-if="editing" class="sheet-editing">Use − and + or type a number. {{ real ? 'Numbers are the values the game shows. SetupMan does not know the limits of each car: stay within what the game allows.' : 'Numbers are the values stored in the setup file: clicks for most settings, not degrees.' }}</span>
+        <span v-if="editing" class="sheet-editing">Use − and + or type a number. {{ real ? 'Numbers are the values the game shows. Where SetupMan knows the limits of the car (point at the number), it keeps to them. Elsewhere stay within what the game allows: AC EVO takes the closest value it allows.' : 'Numbers are the values stored in the setup file: clicks for most settings, not degrees.' }}</span>
         <label class="switch" title="Settings the game doesn't show on its setup screens, such as the car name and values it works out itself"><input type="checkbox" v-model="showAll"><span></span>Also show hidden settings</label>
         <span v-if="!editing" class="compare-count">Values are shown as in the game where SetupMan knows the car; other numbers are the game's own steps (clicks). Settings in grey are ignored when comparing setups.</span>
       </div>
@@ -139,9 +140,9 @@ export const SetupSheet = {
                 <td class="ct-val" :title="f.kind === 'float' ? f.value : ''">
                   <template v-if="canEdit(f)">
                     <span class="stepper">
-                      <button type="button" :aria-label="'Lower ' + f.label" @click="step(f, -1)" :disabled="!f.signed && Number(current(f)) <= 0">−</button>
-                      <input :value="current(f)" @change="setValue(f, $event.target.value)" inputmode="decimal" :aria-label="f.label">
-                      <button type="button" :aria-label="'Raise ' + f.label" @click="step(f, 1)" :disabled="!!(f.choices && f.choices.length) && Number(current(f)) >= f.choices.length - 1">+</button>
+                      <button type="button" :aria-label="'Lower ' + f.label" @click="step(f, -1)" :disabled="f.range ? Number(current(f)) <= f.range[0] : !f.signed && Number(current(f)) <= 0">−</button>
+                      <input :value="current(f)" @change="setValue(f, $event.target.value); $event.target.value = current(f)" inputmode="decimal" :aria-label="f.label" :title="f.range ? 'This car allows ' + f.range[0] + ' to ' + f.range[1] : null">
+                      <button type="button" :aria-label="'Raise ' + f.label" @click="step(f, 1)" :disabled="f.range ? Number(current(f)) >= f.range[1] : !!(f.choices && f.choices.length) && Number(current(f)) >= f.choices.length - 1">+</button>
                     </span>
                     <span v-if="hasReal(f) || (f.choices && f.choices.length)" class="was">{{ shown({ ...f, value: current(f) }) }}</span>
                     <span v-if="changed(f)" class="was">was {{ shown(f) }}</span>

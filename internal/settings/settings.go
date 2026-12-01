@@ -95,6 +95,8 @@ type Network struct {
 	// HostName is a name such as setupman.lan that a reverse proxy (e.g. Nginx Proxy Manager)
 	// forwards to SetupMan (D-129). Empty = only IP addresses are accepted from other devices.
 	HostName string `json:"hostName,omitempty"`
+	// PCToken proves a browser on the PC SetupMan runs on, also through the network name (D-248).
+	PCToken string `json:"pcToken,omitempty"`
 }
 
 // Defaults returns the settings used before the user changes anything.

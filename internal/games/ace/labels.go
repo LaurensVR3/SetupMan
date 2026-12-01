@@ -106,9 +106,13 @@ func Parse(raw []byte) ([]setup.Field, error) {
 			got[p] = pbValue{path: p, isNum: true}
 		}
 	}
+	preset := presetOf(vals)
 	fields := make([]setup.Field, 0, len(got))
 	for _, v := range got {
 		f := makeField(v)
+		if r, ok := rangeOf(preset, v.path); ok {
+			f.Range = r[:]
+		}
 		f.NoEdit = f.NoEdit || missing[v.path] // a setting of 0 is left out by the game; one that is in the file can be changed
 		fields = append(fields, f)
 	}

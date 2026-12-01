@@ -251,8 +251,11 @@ export const SettingsPage = {
 
     // Network access (D-100).
     // local: false until the server says so: buttons that open a window on the rig never show before that
-    const network = reactive({ allow: false, local: false, pin: "", requirePin: true, addresses: [], port: 0, listening: false, busy: false, hostName: "", newHostName: "" });
+    const network = reactive({ allow: false, local: false, host: false, pin: "", requirePin: true, addresses: [], port: 0, listening: false, busy: false, hostName: "", newHostName: "" });
     const loadNetwork = async () => { const r = await get("/api/network").catch(() => null); if (r) { Object.assign(network, r); network.newPort = r.port; network.newHostName = r.hostName || ""; } };
+    async function markThisPC() {
+      try { location.href = (await post("/api/this-pc")).url; } catch (e) { showToast(e.message, 7000); }
+    }
     async function setNetwork(allow, newPin) {
       if (!allow && !network.local && !confirm("This computer will lose access to SetupMan until network access is enabled again on the PC it runs on. Continue?")) {
         network.allow = true;
@@ -543,7 +546,7 @@ export const SettingsPage = {
     return { issueUrl, PLATFORMS, platformIds, savePlatform, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
       hist, preview, applyHistory, countNodes, setEndurance, autostart, setAutostart,
       manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, allBackups, backUpNow, downloadFull, plural, bfGame, setBfTele, teleBack, teleBackDlg, askTeleBack, doTeleBack, binGames, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
-      teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
+      teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, markThisPC, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
   },
   template: `
     <main class="page page-narrow">
@@ -808,7 +811,7 @@ export const SettingsPage = {
             <template v-if="bf.folder">
               <p class="backup-dir">Saved in <code>{{ bf.dir }}</code></p>
               <div class="row-actions">
-                <button v-if="network.local" type="button" class="btn btn-quiet" @click="openFolder('backup')">Open folder</button>
+                <button v-if="network.host" type="button" class="btn btn-quiet" @click="openFolder('backup')">Open folder</button>
                 <button type="button" class="btn btn-quiet" :disabled="bf.busy" @click="useBf('')">Remove backup folder</button>
               </div>
             </template>
@@ -867,7 +870,7 @@ export const SettingsPage = {
               </ul>
               <p v-else class="panel-hint">No backups yet.</p>
               <div class="row-actions"><button type="button" class="btn" :disabled="backupBusy" @click="createBackup(g.id)">{{ backupBusy ? 'Creating backup…' : 'Back up setups folder' }}</button>
-                <button v-if="network.local" type="button" class="btn btn-quiet" @click="openFolder(g.id)">Open folder</button></div>
+                <button v-if="network.host" type="button" class="btn btn-quiet" @click="openFolder(g.id)">Open folder</button></div>
               </template>
               <p v-else class="panel-hint">The setups folder of {{ g.name }} was not found (Settings → Games).</p>
             </details>
@@ -926,6 +929,12 @@ export const SettingsPage = {
               <input type="text" v-model="network.newHostName" placeholder="setupman.lan" spellcheck="false" autocapitalize="off" aria-label="Network name" @keyup.enter="setHostName">
               <button type="button" class="btn btn-sm" :disabled="network.busy || (network.newHostName || '').trim().toLowerCase() === network.hostName" @click="setHostName">Save</button>
             </div>
+            <div v-if="network.hostName && network.local" class="setting-text">
+              <h4>{{ network.hostName }} on this PC</h4>
+              <p>Opened through {{ network.hostName }}, this PC looks like any other device, so Open folder and Open Recycle Bin are hidden. Select the button once in the browser you use here to show them there too; other devices stay without them.</p>
+              <button type="button" class="btn" @click="markThisPC">Recognise this browser on {{ network.hostName }}</button>
+            </div>
+            <p v-else-if="network.hostName && network.host" class="check check-ok">This browser is recognised as being on the PC SetupMan runs on.</p>
           </div>
         </section>
 
@@ -957,7 +966,7 @@ export const SettingsPage = {
               <p>Telemetry is not kept in SetupMan's bin. Delete it on a track's Telemetry page, tab Sessions: the files go to the Windows Recycle Bin of the PC SetupMan runs on, where they can be restored or deleted permanently.</p>
             </div>
             <div class="row-actions"><router-link to="/telemetry" class="btn">Open Telemetry</router-link>
-              <button v-if="network.local" type="button" class="btn btn-quiet" @click="openFolder('recyclebin')">Open Recycle Bin</button></div>
+              <button v-if="network.host" type="button" class="btn btn-quiet" @click="openFolder('recyclebin')">Open Recycle Bin</button></div>
             <dialog ref="binDlg" class="confirm">
               <h2>{{ bin.asking ? 'Delete ' + bin.asking.name + ' permanently?' : 'Empty the bin?' }}</h2>
               <p>{{ bin.asking ? 'The setup and all its versions are' : 'All setups in the bin (' + bin.all.length + ') and their versions are' }} removed from SetupMan. This can't be undone. Recorded laps and telemetry stay.</p>
@@ -1174,8 +1183,8 @@ export const SettingsPage = {
               <p><code>setupman.log</code> lists what SetupMan saw of your games: sessions, laps, which setup it recognised and changes in the setups folders. Drag it into your report; it helps most. It contains your setup names and nothing else personal.</p>
             </div>
             <div class="setting-actions">
-              <button v-if="network.local" type="button" class="btn" @click="openFolder('log')">Open log folder</button>
-              <a class="btn" :class="{ 'btn-quiet': network.local }" href="/api/log" download="setupman.log">Download log</a>
+              <button v-if="network.host" type="button" class="btn" @click="openFolder('log')">Open log folder</button>
+              <a class="btn" :class="{ 'btn-quiet': network.host }" href="/api/log" download="setupman.log">Download log</a>
             </div>
           </div>
         </section>

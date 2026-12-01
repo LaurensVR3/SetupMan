@@ -30,6 +30,8 @@ type Field struct {
 	// EditStep: the file holds real values that may have decimals (AC EVO, AC Rally); they can be changed
 	// in steps of this size. 0 = changed in whole clicks, if at all.
 	EditStep float64 `json:"editStep,omitempty"`
+	// Range: the lowest and highest value the car allows (nil = not known).
+	Range []float64 `json:"range,omitempty"`
 	// NoEdit: shown, but SetupMan can't change it (its meaning or form isn't certain).
 	NoEdit bool `json:"noEdit,omitempty"`
 	// How the setup page shows the field, following the game's own setup screens (D-144):

@@ -16,6 +16,7 @@ func drive() (*ExtraLog, ExtraLap) {
 	x.Data = make([][]float32, 5)
 	px, pz, head := 1000.0, 50.0, 0.0
 	add := func(t float64) {
+		x.T = append(x.T, float32(t))
 		for i, v := range []float64{t * 1000, px + 4000, px, pz, head} {
 			x.Data[i] = append(x.Data[i], float32(v))
 		}
@@ -75,6 +76,28 @@ func TestStageDistanceAndResets(t *testing.T) {
 	back := GoingBack(x, l)
 	if !back[700] || back[500] || back[800] || len(back) < 80 || len(back) > 110 {
 		t.Errorf("%d rows going back", len(back))
+	}
+}
+
+// The clock stops on the finish line while the car rolls on: seen as a reset in both stages of 2026-12-01.
+func TestFinishIsNoReset(t *testing.T) {
+	x, l := drive()
+	n := len(x.T)
+	x.T = append(x.T, x.T[n-1]+0.1)
+	for k := range x.Data {
+		v := x.Data[k][n-1]
+		switch k {
+		case 0:
+			v += 13 // ms: the clock stopped
+		case 1, 2:
+			v += 2
+		}
+		x.Data[k] = append(x.Data[k], v)
+	}
+	l.To++
+	d := &LapData{DistHz: 50, Dist: make(Floats, 4500)}
+	if stageDistance(d, x, &l); len(d.Resets) != 2 {
+		t.Errorf("%+v", d.Resets)
 	}
 }
 

@@ -127,6 +127,15 @@ type view struct {
 	sinceFinish time.Duration
 }
 
+// reset forgets everything: the game started anew.
+func (s *stage) reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.phase, s.ms, s.lastMs, s.done = waiting, 0, 0, 0
+	s.run++
+	s.tailOver, s.seen, s.packet = false, false, 0
+}
+
 // update takes one reading.
 func (s *stage) update(ph, gr []byte, now time.Time) view {
 	s.mu.Lock()

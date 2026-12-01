@@ -33,7 +33,28 @@ func (g *Game) read() acc.Sample {
 	if err != nil {
 		return acc.Sample{}
 	}
+	start, _ := gamekit.StartedAt(program)
+	if g.old.is(start, i32(ph, 0)) {
+		g.stage.reset()
+		return acc.Sample{}
+	}
 	return g.sample(ph, gr, st, time.Now())
+}
+
+// leftover: AC and ACC use pages with the same names, and those stay readable after the game closed. Until the
+// physics move on after AC Rally started, they may be another game's (2026-12-01: an MX-5 on a kart track in AC Rally).
+type leftover struct {
+	start  time.Time
+	packet int
+	moved  bool
+}
+
+func (l *leftover) is(start time.Time, packet int) bool {
+	if !start.Equal(l.start) {
+		*l = leftover{start: start, packet: packet}
+	}
+	l.moved = l.moved || packet != l.packet
+	return !l.moved
 }
 
 func (g *Game) sample(ph, gr, st []byte, now time.Time) acc.Sample {
