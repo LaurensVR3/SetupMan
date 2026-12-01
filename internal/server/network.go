@@ -139,14 +139,20 @@ func setPinCookie(w http.ResponseWriter, token string) {
 // computers already entered it).
 func (s *Server) handleNetwork(w http.ResponseWriter, r *http.Request) {
 	nw := s.lib.Settings().Network
-	// Through the network name the request comes from a proxy, so it is not "this PC" (D-129).
+	local := s.onThisPC(r)
+	writeJSON(w, http.StatusOK, map[string]any{"allow": nw.Allow, "local": local, "pin": nw.PIN, "requirePin": !nw.NoPIN,
+		"addresses": lanAddresses(), "port": s.Port, "listening": s.Listening, "hostName": nw.HostName})
+}
+
+// onThisPC: the browser is on the PC SetupMan runs on. Through the network name the request comes from a
+// proxy, so it is not "this PC" (D-129).
+func (s *Server) onThisPC(r *http.Request) bool {
+	nw := s.lib.Settings().Network
 	host, _, err := net.SplitHostPort(r.Host)
 	if err != nil {
 		host = r.Host
 	}
-	local := isLoopback(r.RemoteAddr) && !(nw.HostName != "" && strings.EqualFold(host, nw.HostName))
-	writeJSON(w, http.StatusOK, map[string]any{"allow": nw.Allow, "local": local, "pin": nw.PIN, "requirePin": !nw.NoPIN,
-		"addresses": lanAddresses(), "port": s.Port, "listening": s.Listening, "hostName": nw.HostName})
+	return isLoopback(r.RemoteAddr) && !(nw.HostName != "" && strings.EqualFold(host, nw.HostName))
 }
 
 // cleanHostName checks a network name typed in Settings (D-129). It accepts a pasted address

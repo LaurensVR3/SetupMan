@@ -1,6 +1,7 @@
 package library
 
 import (
+	"setupman/internal/backupfolder"
 	"setupman/internal/fullbackup"
 	"setupman/internal/game"
 )
@@ -22,6 +23,25 @@ func (l *Library) CreateFullBackup(fb *fullbackup.Store, reason string) (fullbac
 		}
 	}
 	return fb.Create(reason, l.db, folders)
+}
+
+// TelemetryDirs are the telemetry folders of the games shown, for the backup folder (D-235).
+func (l *Library) TelemetryDirs() []backupfolder.GameDir {
+	var out []backupfolder.GameDir
+	for _, g := range l.games {
+		if dir := l.teleFolder(g); dir != "" {
+			out = append(out, backupfolder.GameDir{Game: g.ID(), Dir: dir, Active: l.recordingGame(g.ID())})
+		}
+	}
+	return out
+}
+
+// recordingGame: a session of the game is being recorded.
+func (l *Library) recordingGame(id string) bool {
+	l.recMu.Lock()
+	defer l.recMu.Unlock()
+	r := l.recs[id]
+	return r != nil && r.sessionID != 0
 }
 
 // GameFolders are the setups and telemetry folders of every game: the backup folder may never be in one.

@@ -14,6 +14,7 @@ func (s *Server) registerBackupFolder() {
 	s.mux.HandleFunc("GET /api/backup-folder", s.handleBackupFolder)
 	s.mux.HandleFunc("POST /api/backup-folder", s.handleBackupFolderSet)
 	s.mux.HandleFunc("POST /api/backup-folder/run", s.handleBackupFolderRun)
+	s.mux.HandleFunc("POST /api/backup-folder/telemetry", s.handleBackupFolderTelemetry)
 	s.mux.HandleFunc("POST /api/backup-folder/{id}/prepare", s.handleBackupFolderPrepare)
 }
 
@@ -30,7 +31,31 @@ func (s *Server) handleBackupFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := s.Folder.Load()
-	writeJSON(w, http.StatusOK, map[string]any{"folder": st.Folder, "last": st.Last, "error": st.Error, "dir": s.Folder.Dir(), "backups": s.Folder.List()})
+	writeJSON(w, http.StatusOK, map[string]any{"folder": st.Folder, "last": st.Last, "error": st.Error, "dir": s.Folder.Dir(), "backups": s.Folder.List(),
+		"games": s.Folder.Games(), "progress": s.Folder.Progress()})
+}
+
+// handleBackupFolderTelemetry switches the copying of a game's telemetry files on or off (D-235).
+func (s *Server) handleBackupFolderTelemetry(w http.ResponseWriter, r *http.Request) {
+	if !s.backupFolderReady(w) {
+		return
+	}
+	var in struct {
+		Game string `json:"game"`
+		On   bool   `json:"on"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, msgBadRequest)
+		return
+	}
+	if err := s.Folder.SetTelemetry(in.Game, in.On); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if in.On {
+		go s.Folder.CopyTelemetry()
+	}
+	s.handleBackupFolder(w, r)
 }
 
 func (s *Server) handleBackupFolderSet(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +84,7 @@ func (s *Server) handleBackupFolderRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	go s.Folder.CopyTelemetry() // can take long; the page shows how far it is
 	s.handleBackupFolder(w, r)
 }
 

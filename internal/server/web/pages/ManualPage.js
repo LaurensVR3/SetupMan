@@ -249,13 +249,14 @@ export const ManualPage = {
             <section id="m-backup-kinds">
               <h2>Kinds of backup</h2>
               <p>A <b>setups folder backup</b> is a copy of a game's setups folder; restoring it makes the game's current setups folder exactly as it was. A backup made of another folder (on another PC, or before the setups folder was changed in Settings) is restored into the current setups folder; the confirmation says so.</p>
-              <p>A <b>full SetupMan backup</b> holds everything: all versions, history, notes, lap times, settings, telemetry notes and reference laps, and SetupMan's extra telemetry logs. The game's own telemetry files are not included (SetupMan never changes them). Download one to keep a copy on another drive or PC.</p>
-              <p>A <b>backup folder</b> (Settings → Backups), for example on OneDrive, a NAS or a USB drive, holds every new backup (when it can't be reached, backups are saved on this PC) and gets small copies by itself after changes, at most every 6 hours and never while driving. <b>Restore</b> makes a full backup of the copy and its logs and then restores that. The network PIN and MapTiler key are not copied; this PC keeps its own when you restore.</p>
+              <p>A <b>SetupMan backup</b> holds everything SetupMan knows, of all games: all versions, history, notes, lap times, settings, telemetry notes and reference laps, extra telemetry logs and kept laps. <b>Back up now</b> makes one. <b>Download complete ZIP</b> puts it in one file with a copy of every setups folder, for another drive or PC.</p>
+              <p><b>Telemetry files</b> (MoTeC files of the game, or the ones SetupMan records) are copied to the backup folder for the games where you enable it: Settings → Backups &amp; bin, Per game. Each file is copied once, never while driving, and stays in the backup folder when you delete the session. They are ordinary files, in <code>game-telemetry</code>.</p>
+              <p>A <b>backup folder</b> (Settings → Backups), for example on OneDrive, a NAS or a USB drive, holds every backup (when it can't be reached, backups are saved on this PC and moved into it later) and gets a new one by itself after changes, at most every 6 hours and never while driving. <b>Restore</b> makes a full backup of the copy and its logs and then restores that. The network PIN and MapTiler key are not copied; this PC keeps its own when you restore.</p>
               <p>Before every restore, SetupMan backs up the current state, so a restore can be undone.</p>
             </section>
             <section id="m-backup-where">
               <h2>Where backups are</h2>
-              <p>Without a backup folder, backups are saved in <code>%APPDATA%\\SetupMan\\backups</code> (setups folder backups, per game) and <code>%APPDATA%\\SetupMan\\full-backups</code>; <b>Open folder</b> shows them in Explorer. To use a full backup from another PC or drive, choose <b>Restore from a file…</b>.</p>
+              <p>Without a backup folder, backups are saved in <code>%APPDATA%\\SetupMan\\backups</code> (setups folder backups, per game) and <code>%APPDATA%\\SetupMan\\full-backups</code>; <b>Open folder</b> shows them in Explorer (only on the PC SetupMan runs on, not while driving). To use a full backup from another PC or drive, choose <b>Restore from a file…</b>.</p>
             </section>
             <section id="m-log">
               <h2>Log file</h2>

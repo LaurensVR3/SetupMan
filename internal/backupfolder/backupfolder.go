@@ -49,6 +49,8 @@ type State struct {
 	Last   time.Time `json:"last"`            // latest good backup
 	Hash   string    `json:"hash,omitempty"`  // of what it held: nothing changed, no new backup
 	Error  string    `json:"error,omitempty"` // of the latest attempt
+	// Telemetry: the games whose telemetry files are copied too (D-235)
+	Telemetry map[string]bool `json:"telemetry,omitempty"`
 }
 
 // Backup is one ZIP in the folder.
@@ -67,15 +69,27 @@ type Store struct {
 	Forbidden func() []string
 	// Busy: not now (driving).
 	Busy func() bool
+	// Telemetry lists the games' telemetry folders (telemetry.go).
+	Telemetry func() []GameDir
+	// Earlier move the backups made on this PC into the folder (Q-BK2).
+	Earlier []func() (int, error)
 
 	run sync.Mutex // one backup at a time
 	mu  sync.Mutex // the state file
+
+	teleRun sync.Mutex // one copying of telemetry at a time
+	progMu  sync.Mutex
+	prog    Progress
 }
 
 // Load returns the state.
 func (s *Store) Load() State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.load()
+}
+
+func (s *Store) load() State {
 	var st State
 	if b, err := os.ReadFile(filepath.Join(s.DataDir, stateFile)); err == nil {
 		json.Unmarshal(b, &st)
@@ -83,9 +97,16 @@ func (s *Store) Load() State {
 	return st
 }
 
-func (s *Store) save(st State) error {
+// change reads the state, changes it and writes it, with nothing in between.
+func (s *Store) change(f func(*State)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	st := s.load()
+	f(&st)
+	return s.write(st)
+}
+
+func (s *Store) write(st State) error {
 	b, _ := json.MarshalIndent(st, "", "  ")
 	p := filepath.Join(s.DataDir, stateFile)
 	if err := os.WriteFile(p+".tmp", b, 0o644); err != nil {
@@ -105,7 +126,7 @@ func (s *Store) SetFolder(folder string) error {
 			return err
 		}
 	}
-	return s.save(State{Folder: folder})
+	return s.change(func(st *State) { *st = State{Folder: folder, Telemetry: st.Telemetry} })
 }
 
 // usable: an existing folder, outside SetupMan's own data and every game folder (nor around them).
@@ -187,22 +208,42 @@ func (s *Store) Run(changedOnly bool) (bool, error) {
 		return false, ErrNotSet
 	}
 	made, hash, err := s.backup(st, changedOnly)
-	if err != nil {
-		if st.Error != err.Error() {
-			log.Printf("backup folder: %v", err) // once, not at every attempt
-		}
-		st.Error = err.Error()
-	} else {
-		st.Error = ""
-		if made {
-			st.Last, st.Hash = time.Now(), hash
-			log.Printf("backup folder: backup made in %s", dir(st.Folder))
-		}
+	if err == nil {
+		err = s.moveEarlier()
 	}
-	if e := s.save(st); err == nil {
+	if err != nil && st.Error != err.Error() {
+		log.Printf("backup folder: %v", err) // once, not at every attempt
+	}
+	if made {
+		log.Printf("backup folder: backup made in %s", dir(st.Folder))
+	}
+	e := s.change(func(now *State) {
+		now.Error = ""
+		if err != nil {
+			now.Error = err.Error()
+		}
+		if made {
+			now.Last, now.Hash = time.Now(), hash
+		}
+	})
+	if err == nil {
 		err = e
 	}
 	return made, err
+}
+
+// moveEarlier moves the backups on this PC into the folder: made before it was chosen or while it was away.
+func (s *Store) moveEarlier() error {
+	for _, move := range s.Earlier {
+		n, err := move()
+		if n > 0 {
+			log.Printf("backup folder: %d earlier backups moved into it", n)
+		}
+		if err != nil {
+			return fmt.Errorf("moving earlier backups: %w", err)
+		}
+	}
+	return nil
 }
 
 func (s *Store) backup(st State, changedOnly bool) (made bool, hash string, err error) {
@@ -392,6 +433,7 @@ func (s *Store) Loop(stop <-chan struct{}) {
 		if st.Folder != "" && time.Since(st.Last) >= Every && !(s.Busy != nil && s.Busy()) {
 			s.Run(true)
 		}
+		s.CopyTelemetry()
 		t.Reset(Check)
 	}
 }

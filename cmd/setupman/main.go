@@ -199,7 +199,8 @@ func main() {
 
 	// copies in a folder the user chose (D-224)
 	srv.Folder = &backupfolder.Store{DataDir: dataDir, DB: db, Full: full, Forbidden: lib.GameFolders,
-		Busy: func() bool { return lib.Live() == game.LiveDriving }}
+		Busy: func() bool { return lib.Live() == game.LiveDriving }, Telemetry: lib.TelemetryDirs,
+		Earlier: []func() (int, error){full.MoveLocal, lib.Backups.MoveLocal}}
 	full.Folder = srv.Folder.Usable // every other backup goes to the same folder (D-233)
 	lib.Backups.Folder = srv.Folder.Usable
 	stopBackups := make(chan struct{})

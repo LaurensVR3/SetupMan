@@ -58,6 +58,15 @@ func (s *Server) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msgBadRequest)
 		return
 	}
+	// a window that opens on the rig can disturb whoever races there (R-60)
+	if !s.onThisPC(r) {
+		writeError(w, http.StatusForbidden, "Folders can only be opened on the PC SetupMan runs on.")
+		return
+	}
+	if s.lib.Live() == game.LiveDriving {
+		writeError(w, http.StatusConflict, "Folders can't be opened while driving.")
+		return
+	}
 	var dir string
 	switch {
 	case in.Which == "full" && s.Full != nil:

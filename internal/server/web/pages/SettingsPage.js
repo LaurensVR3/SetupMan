@@ -1,6 +1,6 @@
 // Settings: appearance, duplicate threshold, games (visibility + folder), logos (spec D-33, D-36, D-37).
 // Every change is saved straight away.
-import { ref, reactive, computed, onMounted, watch, nextTick } from "vue";
+import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { get, put, post, enc, api } from "../api.js";
 import { store, applyTheme, showToast } from "../store.js";
@@ -98,17 +98,16 @@ export const SettingsPage = {
     const setAutoRename = (id, on) => save((n) => { gameCfg(n, id).autoRename = on; });
 
     const backups = reactive({});
-    const backupDirs = reactive({});
     async function openFolder(which) {
       try {
-        const r = await post("/api/open-folder", { which });
-        showToast(r.local ? "The folder is open in Windows Explorer." : "The folder was opened in Windows Explorer on the PC SetupMan runs on.");
+        await post("/api/open-folder", { which });
+        showToast("The folder is open in Windows Explorer.");
       } catch (e) { showToast(e.message, 7000); }
     }
     const backupBusy = ref(false);
     async function loadBackups() {
       for (const g of games.value) {
-        if (g.folder) { const r = await get(`/api/games/${enc(g.id)}/backups`); backups[g.id] = r.backups; backupDirs[g.id] = r.dir || ""; }
+        if (g.folder) { const r = await get(`/api/games/${enc(g.id)}/backups`); backups[g.id] = r.backups; }
       }
     }
     async function createBackup(id) {
@@ -157,10 +156,10 @@ export const SettingsPage = {
     const full = reactive({ list: [], dir: "", busy: false, asking: null, error: "" });
     const fullDlg = ref(null);
     const loadFull = async () => { const r = await get("/api/full-backups").catch(() => ({ backups: [] })); full.list = r.backups; full.dir = r.dir || ""; };
-    const size = (n) => (n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+    const size = (n) => (n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + " GB" : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
     async function createFull() {
       full.busy = true;
-      try { await post("/api/full-backups"); await loadFull(); await loadBackups(); showToast("Full backup created."); }
+      try { await post("/api/full-backups"); await loadFull(); await loadBackups(); showToast("Backup created."); }
       catch (e) { showToast(e.message, 7000); } finally { full.busy = false; }
     }
     async function uploadFull(ev) {
@@ -176,15 +175,38 @@ export const SettingsPage = {
       } catch (e) { showToast(e.message, 7000); } finally { full.busy = false; }
     }
     // Backup folder (D-224): small copies in a folder of the user's choice
-    const bf = reactive({ ready: false, folder: "", draft: "", last: "", error: "", dir: "", backups: [], busy: false, problem: "", all: false });
-    const bfTake = (r) => { Object.assign(bf, r, { ready: true, draft: r.folder, problem: "" }); };
+    const bf = reactive({ ready: false, folder: "", draft: "", last: "", error: "", dir: "", backups: [], games: [], progress: {}, busy: false, problem: "", all: false });
+    let bfTimer = 0;
+    const bfTake = (r) => {
+      const typing = bf.ready && bf.draft !== bf.folder && !bf.busy; // a refresh keeps what is being typed
+      Object.assign(bf, r, { ready: true, draft: typing ? bf.draft : r.folder, problem: "" });
+      clearTimeout(bfTimer);
+      if (r.progress && r.progress.running) bfTimer = setTimeout(loadBf, 3000); // only while copying
+    };
+    onUnmounted(() => clearTimeout(bfTimer));
+    const bfGame = (id) => bf.games.find((x) => x.game === id);
+    const setBfTele = (id, on) => bfDo("/api/backup-folder/telemetry", { game: id, on });
+    // every backup in one list, newest first (Q-BK4)
+    const allBackups = computed(() => [
+      ...bf.backups.map((b) => ({ key: "f" + b.id, at: b.createdAt, why: size(b.bytes) + ", telemetry logs next to it", light: b })),
+      ...full.list.map((b) => ({ key: "a" + b.id, at: b.createdAt, why: b.reason + ", complete ZIP, " + size(b.bytes), full: b })),
+    ].sort((a, b) => new Date(b.at) - new Date(a.at)));
+    const backUpNow = () => (bf.folder ? runBf().then(loadFull).then(loadBackups) : createFull());
+    async function downloadFull() {
+      full.busy = true;
+      try {
+        const b = await post("/api/full-backups");
+        await loadFull(); await loadBackups();
+        location.href = "/api/full-backups/" + encodeURIComponent(b.id) + "/download";
+      } catch (e) { showToast(e.message, 7000); } finally { full.busy = false; }
+    }
     const loadBf = async () => { const r = await get("/api/backup-folder").catch(() => null); if (r) bfTake(r); };
     async function bfDo(url, body, done) {
       bf.busy = true; bf.problem = "";
       try { bfTake(await post(url, body)); if (done) showToast(done); return true; } catch (e) { bf.problem = e.message; return false; } finally { bf.busy = false; }
     }
     async function useBf(folder) {
-      if (await bfDo("/api/backup-folder", { folder })) { if (folder) await runBf(); else showToast("Backup folder removed. The backups in it stay."); }
+      if (await bfDo("/api/backup-folder", { folder })) { if (folder) { await runBf(); await loadFull(); await loadBackups(); } else showToast("Backup folder removed. The backups in it stay."); }
     }
     const runBf = () => bfDo("/api/backup-folder/run", {}, "Backup made in the backup folder.");
     function browseBf() { picker.game = ""; picker.kind = "backup"; picker.start = bf.folder || ""; picker.open = true; }
@@ -268,6 +290,11 @@ export const SettingsPage = {
 
     // The bin (D-102).
     const bin = reactive({ list: [], days: 30, asking: null, all: [], busy: false });
+    const binGames = computed(() => {
+      const by = new Map();
+      for (const b of bin.list) { if (!by.has(b.game)) by.set(b.game, []); by.get(b.game).push(b); }
+      return [...by].map(([id, list]) => ({ id, list, short: (games.value.find((g) => g.id === id) || { short: id }).short }));
+    });
     const binDlg = ref(null);
     function askBin(b) { bin.asking = b; bin.all = bin.list.map((x) => x.id); binDlg.value.showModal(); }
     async function doBin() {
@@ -492,8 +519,8 @@ export const SettingsPage = {
     const issueUrl = (form) => `https://github.com/LaurensVR3/SetupMan/issues/new?template=${form}&version=${encodeURIComponent(store.app?.number || "")}`;
     return { issueUrl, lfmId, saveLfm, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
       hist, preview, applyHistory, countNodes, setEndurance, autostart, setAutostart,
-      manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
-      teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, backupDirs, openFolder, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
+      manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, allBackups, backUpNow, downloadFull, plural, bfGame, setBfTele, binGames, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
+      teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
   },
   template: `
     <main class="page page-narrow">
@@ -704,7 +731,7 @@ export const SettingsPage = {
             <div v-if="g.recorded" class="setting manage-row">
               <div class="setting-text">
                 <h3>Record telemetry</h3>
-                <p>{{ g.short }} writes no telemetry of its own, so SetupMan records it while you drive: speed, pedals, steering, gear, engine speed, G-forces, suspension travel, tyre pressures and temperatures, brake temperatures (50 readings per second), plus car position, fuel, ride height, wheel slip and tyre wear. Each session is saved as a MoTeC file while you drive (more often at the start), in the pits and when it ends, about 20 MB per hour of driving, in SetupMan's own folder: <code>{{ g.detectedTelemetry }}</code>. These files are not included in full backups.</p>
+                <p>{{ g.short }} writes no telemetry of its own, so SetupMan records it while you drive: speed, pedals, steering, gear, engine speed, G-forces, suspension travel, tyre pressures and temperatures, brake temperatures (50 readings per second), plus car position, fuel, ride height, wheel slip and tyre wear. Each session is saved as a MoTeC file while you drive (more often at the start), in the pits and when it ends, about 20 MB per hour of driving, in SetupMan's own folder: <code>{{ g.detectedTelemetry }}</code>. They can be copied to the backup folder: Settings → Backups &amp; bin.</p>
               </div>
               <label class="switch switch-lg"><input type="checkbox" :checked="!s.games[g.id]?.extraLogOff" @change="setExtraLog(g.id, $event.target.checked)"><span></span><span class="sr">Record telemetry for {{ g.short }}</span></label>
             </div>
@@ -746,8 +773,7 @@ export const SettingsPage = {
           <div v-if="bf.ready" class="setting setting-stack">
             <div class="setting-text">
               <h3>Backup folder</h3>
-              <p>One folder for every backup, such as a OneDrive, NAS or USB folder. New setups folder backups and full backups are saved there; when it can't be reached they are saved on this PC. Earlier backups stay where they are and remain listed below. SetupMan also copies its data there by itself after changes, at most every 6 hours and never while driving. The network PIN and the MapTiler key are never copied. Anyone who can open that folder can read your setups and lap times.</p>
-              <details class="how"><summary>How this works</summary><p>Each backup is a small ZIP with all setup versions, history, notes, lap times and settings. Extra telemetry logs, kept laps and data pack telemetry are copied next to it once. The 10 newest backups stay, and the last of every month for a year; SetupMan deletes only its own older backups there. The game's own telemetry files (MoTeC) are not included.</p></details>
+              <p>One folder for every backup, such as a OneDrive, NAS or USB folder. SetupMan backs up there by itself after changes, at most every 6 hours and never while driving. Without a backup folder, or when it can't be reached, backups are saved on this PC and moved into the folder later.</p>
             </div>
             <div class="folder-row">
               <input type="text" v-model="bf.draft" placeholder="No backup folder" spellcheck="false" aria-label="Backup folder" @keyup.enter="useBf(bf.draft)">
@@ -757,29 +783,57 @@ export const SettingsPage = {
             <p v-if="bf.problem" class="field-error" role="alert">{{ bf.problem }}</p>
             <p v-else-if="bf.error" class="field-error">The latest backup failed: {{ bf.error }}</p>
             <template v-if="bf.folder">
-              <ul v-if="bf.backups.length" class="backup-list">
-                <li v-for="b in (bf.all ? bf.backups : bf.backups.slice(0, 3))" :key="b.id">
-                  <span class="bk-when">{{ dateTime(b.createdAt) }}</span>
-                  <span class="bk-why">{{ size(b.bytes) }}, and the logs next to it</span>
-                  <span class="bk-actions"><button type="button" class="btn btn-sm" :disabled="bf.busy" @click="restoreBf(b)">Restore</button></span>
-                </li>
-              </ul>
-              <p v-else class="panel-hint">No backups in this folder yet.</p>
-              <button v-if="bf.backups.length > 3" type="button" class="btn-link" @click="bf.all = !bf.all">{{ bf.all ? 'Show fewer' : 'Show all ' + bf.backups.length }}</button>
               <p class="backup-dir">Saved in <code>{{ bf.dir }}</code></p>
               <div class="row-actions">
-                <button type="button" class="btn" :disabled="bf.busy" @click="runBf">{{ bf.busy ? 'Working…' : 'Back up now' }}</button>
-                <button type="button" class="btn btn-quiet" @click="openFolder('backup')">Open folder</button>
+                <button v-if="network.local" type="button" class="btn btn-quiet" @click="openFolder('backup')">Open folder</button>
                 <button type="button" class="btn btn-quiet" :disabled="bf.busy" @click="useBf('')">Remove backup folder</button>
               </div>
             </template>
           </div>
-          <template v-for="g in games.filter(x => x.folder)" :key="'b' + g.id">
-            <div class="setting setting-stack">
-              <div class="setting-text">
-                <h3>{{ g.short }} setups folder backups</h3>
-                <p>Only the files in {{ g.name }}'s setups folder. Restoring puts that folder back exactly as it was at that moment. SetupMan's own history and notes are not changed.</p>
+          <div class="setting setting-stack">
+            <div class="setting-text">
+              <h3>SetupMan backups</h3>
+              <p>Every version of every setup, history, notes, lap times, fuel use, settings, extra telemetry logs and kept laps, of all games together. The games' own files are backed up per game below.</p>
+              <details class="how"><summary>How this works</summary><p>In the backup folder each backup is a small ZIP with the library and settings; extra telemetry logs, kept laps and data pack telemetry are copied next to it once. The 10 newest stay, and the last of every month for a year; SetupMan deletes only its own older backups there. A complete ZIP holds all of that in one file plus a copy of every setups folder, for moving to another PC. The network PIN and the MapTiler key are never copied to the backup folder. Anyone who can open that folder can read your setups and lap times.</p></details>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-primary" :disabled="bf.busy || full.busy" @click="backUpNow">{{ bf.busy || full.busy ? 'Working…' : 'Back up now' }}</button>
+              <button type="button" class="btn" :disabled="full.busy" @click="downloadFull">Download complete ZIP</button>
+              <label class="btn btn-file btn-quiet">Restore from a file…<input type="file" accept=".zip" :disabled="full.busy" @change="uploadFull"></label>
+            </div>
+            <ul v-if="allBackups.length" class="backup-list">
+              <li v-for="b in (bf.all ? allBackups : allBackups.slice(0, 3))" :key="b.key">
+                <span class="bk-when">{{ dateTime(b.at) }}</span>
+                <span class="bk-why">{{ b.why }}</span>
+                <span class="bk-actions">
+                  <a v-if="b.full" class="btn btn-sm btn-quiet" :href="'/api/full-backups/' + encodeURIComponent(b.full.id) + '/download'" download>Download</a>
+                  <button type="button" class="btn btn-sm" :disabled="bf.busy" @click="b.light ? restoreBf(b.light) : askFull(b.full)">Restore</button>
+                </span>
+              </li>
+            </ul>
+            <p v-else class="panel-hint">No backups yet.</p>
+            <button v-if="allBackups.length > 3" type="button" class="btn-link" @click="bf.all = !bf.all">{{ bf.all ? 'Show fewer' : 'Show all ' + allBackups.length }}</button>
+          </div>
+          <div class="setting setting-stack">
+            <div class="setting-text">
+              <h3>Per game</h3>
+              <p>A backup of a game's setups folder is made before SetupMan changes anything in it, and on request. Telemetry files are copied to the backup folder for the games where that is enabled.</p>
+            </div>
+            <p v-if="bf.progress.running && bf.progress.total" class="notice notice-tight" role="status">Copying {{ (games.find(x => x.id === bf.progress.game) || {}).short }} telemetry: {{ bf.progress.done }} of {{ bf.progress.total }} files. Copying pauses while driving.</p>
+            <p v-else-if="bf.progress.error" class="field-error">Telemetry was not copied: {{ bf.progress.error }}</p>
+            <details v-for="g in games.filter(x => x.folder || bfGame(x.id))" :key="'b' + g.id" class="bk-game">
+              <summary><b>{{ g.short }}</b><span class="bk-sum">{{ plural((backups[g.id] || []).length, 'setups folder backup') }}<template v-if="bfGame(g.id)">, telemetry {{ bfGame(g.id).on ? bfGame(g.id).saved + ' of ' + bfGame(g.id).files + ' files backed up' : 'files not backed up' }}</template></span></summary>
+              <div v-if="bfGame(g.id)" class="setting manage-row">
+                <div class="setting-text">
+                  <h4>Telemetry</h4>
+                  <p>{{ bfGame(g.id).files }} telemetry files ({{ size(bfGame(g.id).bytes) }}), copied once each. Copies of sessions you delete stay in the backup folder. Extra logs and kept laps ({{ bfGame(g.id).extra }}) are always in the backup.</p>
+                  <p v-if="!bf.folder" class="panel-hint">Choose a backup folder first.</p>
+                </div>
+                <label class="switch switch-lg"><input type="checkbox" :checked="bfGame(g.id).on" :disabled="!bf.folder || bf.busy" @change="setBfTele(g.id, $event.target.checked)"><span></span><span class="sr">Back up {{ g.short }} telemetry</span></label>
               </div>
+              <template v-if="g.folder">
+              <h4>Setups folder</h4>
+              <p class="panel-hint">Restoring puts {{ g.name }}'s setups folder back exactly as it was at that moment. SetupMan's history and notes are not changed.</p>
               <ul v-if="(backups[g.id] || []).length" class="backup-list">
                 <li v-for="b in backups[g.id]" :key="b.id">
                   <span class="bk-when">{{ dateTime(b.createdAt) }}</span>
@@ -788,33 +842,11 @@ export const SettingsPage = {
                 </li>
               </ul>
               <p v-else class="panel-hint">No backups yet.</p>
-              <p v-if="backupDirs[g.id]" class="backup-dir">Saved in <code>{{ backupDirs[g.id] }}</code></p>
-              <div class="row-actions"><button type="button" class="btn" :disabled="backupBusy" @click="createBackup(g.id)">{{ backupBusy ? 'Creating backup…' : 'Create backup now' }}</button>
-                <button type="button" class="btn btn-quiet" @click="openFolder(g.id)">Open folder</button></div>
-            </div>
-          </template>
-          <div class="setting setting-stack">
-            <div class="setting-text">
-              <h3>Full SetupMan backups</h3>
-              <p>Everything SetupMan knows: all setup versions, history, notes, lap times, settings, telemetry notes and reference laps, and SetupMan's extra telemetry logs, plus a backup of each setups folder. The game's own telemetry files (MoTeC) are not included: SetupMan never changes them. Download a backup to keep a copy on another drive or PC.</p>
-            </div>
-            <ul v-if="full.list.length" class="backup-list">
-              <li v-for="b in full.list" :key="b.id">
-                <span class="bk-when">{{ dateTime(b.createdAt) }}</span>
-                <span class="bk-why">{{ b.reason }}, {{ size(b.bytes) }}</span>
-                <span class="bk-actions">
-                  <a class="btn btn-sm btn-quiet" :href="'/api/full-backups/' + encodeURIComponent(b.id) + '/download'" download>Download</a>
-                  <button type="button" class="btn btn-sm" @click="askFull(b)">Restore</button>
-                </span>
-              </li>
-            </ul>
-            <p v-else class="panel-hint">No full backups yet.</p>
-            <p v-if="full.dir" class="backup-dir">Saved in <code>{{ full.dir }}</code></p>
-            <div class="row-actions">
-              <button type="button" class="btn" :disabled="full.busy" @click="createFull">{{ full.busy ? 'Creating backup…' : 'Create full backup now' }}</button>
-              <label class="btn btn-file">Restore from a file…<input type="file" accept=".zip" :disabled="full.busy" @change="uploadFull"></label>
-              <button type="button" class="btn btn-quiet" @click="openFolder('full')">Open folder</button>
-            </div>
+              <div class="row-actions"><button type="button" class="btn" :disabled="backupBusy" @click="createBackup(g.id)">{{ backupBusy ? 'Creating backup…' : 'Back up setups folder' }}</button>
+                <button v-if="network.local" type="button" class="btn btn-quiet" @click="openFolder(g.id)">Open folder</button></div>
+              </template>
+              <p v-else class="panel-hint">The setups folder of {{ g.name }} was not found (Settings → Games).</p>
+            </details>
           </div>
         </section>
 
@@ -879,24 +911,29 @@ export const SettingsPage = {
             <div class="setting-text">
               <p>Deleted setups stay here for {{ bin.days }} days, with all their versions. Restore puts a setup back in SetupMan, hidden from the game.</p>
             </div>
-            <ul v-if="bin.list.length" class="backup-list">
-              <li v-for="b in bin.list" :key="b.id">
-                <span class="bk-when">{{ b.name }}</span>
-                <span class="bk-why">{{ b.carName }}, {{ b.trackName }}. Deleted {{ dateTime(b.deletedAt) }}, permanently deleted {{ dateTime(b.goneAt) }}</span>
-                <span class="bk-actions"><button type="button" class="btn btn-sm" @click="undelete(b)">Restore</button>
-                  <button type="button" class="btn btn-sm btn-quiet" @click="askBin(b)">Delete permanently…</button></span>
-              </li>
-            </ul>
+            <template v-if="bin.list.length">
+              <details v-for="g in binGames" :key="'bin' + g.id" class="bk-game">
+                <summary><b>{{ g.short }}</b><span class="bk-sum">{{ g.list.length === 1 ? '1 setup' : g.list.length + ' setups' }}</span></summary>
+                <ul class="backup-list">
+                  <li v-for="b in g.list" :key="b.id">
+                    <span class="bk-when">{{ b.name }}</span>
+                    <span class="bk-why">{{ b.carName }}, {{ b.trackName }}. Deleted {{ dateTime(b.deletedAt) }}, permanently deleted {{ dateTime(b.goneAt) }}</span>
+                    <span class="bk-actions"><button type="button" class="btn btn-sm" @click="undelete(b)">Restore</button>
+                      <button type="button" class="btn btn-sm btn-quiet" @click="askBin(b)">Delete permanently…</button></span>
+                  </li>
+                </ul>
+              </details>
+            </template>
             <p v-else class="panel-hint">The bin is empty.</p>
             <div v-if="bin.list.length" class="row-actions"><button type="button" class="btn" @click="askBin(null)">Empty bin…</button></div>
           </div>
           <div class="setting setting-stack">
             <div class="setting-text">
               <h3>Deleted telemetry</h3>
-              <p>Telemetry is not kept in SetupMan's bin. Delete it on a track's Telemetry page, tab Sessions: the files go to the Windows Recycle Bin, where they can be restored or deleted permanently.</p>
+              <p>Telemetry is not kept in SetupMan's bin. Delete it on a track's Telemetry page, tab Sessions: the files go to the Windows Recycle Bin of the PC SetupMan runs on, where they can be restored or deleted permanently.</p>
             </div>
             <div class="row-actions"><router-link to="/telemetry" class="btn">Open Telemetry</router-link>
-              <button type="button" class="btn btn-quiet" @click="openFolder('recyclebin')">Open Recycle Bin</button></div>
+              <button v-if="network.local" type="button" class="btn btn-quiet" @click="openFolder('recyclebin')">Open Recycle Bin</button></div>
             <dialog ref="binDlg" class="confirm">
               <h2>{{ bin.asking ? 'Delete ' + bin.asking.name + ' permanently?' : 'Empty the bin?' }}</h2>
               <p>{{ bin.asking ? 'The setup and all its versions are' : 'All setups in the bin (' + bin.all.length + ') and their versions are' }} removed from SetupMan. This can't be undone. Recorded laps and telemetry stay.</p>
