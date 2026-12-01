@@ -26,7 +26,7 @@
   <a href="https://github.com/LaurensVR3/SetupMan/discussions"><b>Discussions</b></a>
 </p>
 
-![Lap analysis in 3D: two laps on the real track at Imola, with the graphs below](docs/images/lap-analysis-3d.jpg)
+![Lap analysis in 3D: two laps on the real track at Watkins Glen, with the graphs below](docs/images/lap-analysis-3d.jpg)
 
 <p align="center"><a href="https://youtube.com/shorts/Vt2xNsNmqpQ"><b>▶ Watch SetupMan in a short video</b></a></p>
 
@@ -52,6 +52,7 @@ lap time, with the pressure change for today's temperature and a complete fuel a
 and AC Rally. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road.
 </td>
 <td width="50%" valign="top">
+<img src="docs/images/pit-stop.jpg" alt="The Pit stop page: fuel to add and tyre pressures to set"><br>
 <b>On your second screen while you race.</b> Pit stop advice on a tablet or phone: fuel to add and tyre
 pressures for the next stop, worked out from your last laps.<br><br>
 <b>Your PC, your data.</b> Everything stays on your PC: no account, no tracking. SetupMan only reads your
