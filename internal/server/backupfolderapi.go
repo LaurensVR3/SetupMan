@@ -15,6 +15,8 @@ func (s *Server) registerBackupFolder() {
 	s.mux.HandleFunc("POST /api/backup-folder", s.handleBackupFolderSet)
 	s.mux.HandleFunc("POST /api/backup-folder/run", s.handleBackupFolderRun)
 	s.mux.HandleFunc("POST /api/backup-folder/telemetry", s.handleBackupFolderTelemetry)
+	s.mux.HandleFunc("GET /api/backup-folder/telemetry/{game}/restore", s.handleTelemetryRestore)
+	s.mux.HandleFunc("POST /api/backup-folder/telemetry/{game}/restore", s.handleTelemetryRestore)
 	s.mux.HandleFunc("POST /api/backup-folder/{id}/prepare", s.handleBackupFolderPrepare)
 }
 
@@ -33,6 +35,28 @@ func (s *Server) handleBackupFolder(w http.ResponseWriter, r *http.Request) {
 	st := s.Folder.Load()
 	writeJSON(w, http.StatusOK, map[string]any{"folder": st.Folder, "last": st.Last, "error": st.Error, "dir": s.Folder.Dir(), "backups": s.Folder.List(),
 		"games": s.Folder.Games(), "progress": s.Folder.Progress()})
+}
+
+// handleTelemetryRestore tells what a restore of a game's telemetry would put back (GET), or does it (POST; D-240).
+func (s *Server) handleTelemetryRestore(w http.ResponseWriter, r *http.Request) {
+	if !s.backupFolderReady(w) {
+		return
+	}
+	game := r.PathValue("game")
+	if r.Method == http.MethodGet {
+		p, err := s.Folder.PlanRestore(game)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, p)
+		return
+	}
+	if err := s.Folder.StartRestore(game); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	s.handleBackupFolder(w, r)
 }
 
 // handleBackupFolderTelemetry switches the copying of a game's telemetry files on or off (D-235).

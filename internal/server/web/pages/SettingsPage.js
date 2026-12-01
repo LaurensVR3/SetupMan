@@ -20,16 +20,19 @@ const FEATURE_GAMES = ["ACC", "AC", "AC EVO", "AC Rally"];
 const FEATURES = [
   ["Read, compare and keep every version", true, true, true, true],
   ["Change values", true, true, "Most settings", "Numbers, game closed"],
-  ["Values in real units (degrees, mm, N/m)", true, "With AC installed", true, "As stored"],
+  ["Values in real units (degrees, mm, N/m)", true, "With AC installed", true, true],
   ["Choose which setups the game lists", true, true, true, false],
   ["Rename, remove duplicates, naming standard", true, true, true, false],
-  ["Record laps and recognise the setup driven", true, "No valid-lap flag", "To be tested", false],
-  ["Pit stop advice", true, true, "To be tested", false],
+  ["Record laps or stages", true, "No valid-lap flag", true, true],
+  ["Recognise the setup driven", true, true, true, "Chosen by hand"],
+  ["Pit stop advice", true, true, true, "No pit stops"],
   ["Adjust for temperature", true, true, false, false],
-  ["Race prep and fuel calculator", true, true, true, false],
-  ["Telemetry and lap analysis", true, "Recorded by SetupMan", "From its MoTeC files", false],
+  ["Race prep and fuel calculator", true, true, true, "No fuel use"],
+  ["Telemetry and lap analysis", "From its MoTeC files", "Recorded by SetupMan", "From its MoTeC files", "Recorded by SetupMan"],
+  ["Extra telemetry log (car position, slip, tyres)", true, true, true, true],
+  ["3D view on a real map", true, true, true, true],
   ["Data packs: share and import setups and laps", true, true, true, false],
-  ["Download and backups", true, true, true, true],
+  ["Backups: setups folder and telemetry files", true, true, true, true],
 ];
 
 export const SettingsPage = {
@@ -185,6 +188,18 @@ export const SettingsPage = {
     };
     onUnmounted(() => clearTimeout(bfTimer));
     const bfGame = (id) => bf.games.find((x) => x.game === id);
+    const teleBack = reactive({ game: null, plan: null, error: "", busy: false });
+    const teleBackDlg = ref(null);
+    async function askTeleBack(g) {
+      Object.assign(teleBack, { game: g, plan: null, error: "", busy: false });
+      teleBackDlg.value.showModal();
+      try { teleBack.plan = await get(`/api/backup-folder/telemetry/${enc(g.id)}/restore`); } catch (e) { teleBack.error = e.message; }
+    }
+    async function doTeleBack() {
+      teleBack.busy = true;
+      try { bfTake(await post(`/api/backup-folder/telemetry/${enc(teleBack.game.id)}/restore`)); teleBackDlg.value.close(); }
+      catch (e) { teleBack.error = e.message; } finally { teleBack.busy = false; }
+    }
     const setBfTele = (id, on) => bfDo("/api/backup-folder/telemetry", { game: id, on });
     // every backup in one list, newest first (Q-BK4)
     const allBackups = computed(() => [
@@ -520,7 +535,7 @@ export const SettingsPage = {
     const issueUrl = (form) => `https://github.com/LaurensVR3/SetupMan/issues/new?template=${form}&version=${encodeURIComponent(store.app?.number || "")}`;
     return { issueUrl, lfmId, saveLfm, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
       hist, preview, applyHistory, countNodes, setEndurance, autostart, setAutostart,
-      manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, allBackups, backUpNow, downloadFull, plural, bfGame, setBfTele, binGames, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
+      manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, allBackups, backUpNow, downloadFull, plural, bfGame, setBfTele, teleBack, teleBackDlg, askTeleBack, doTeleBack, binGames, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
       teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
   },
   template: `
@@ -820,8 +835,8 @@ export const SettingsPage = {
               <h3>Per game</h3>
               <p>A backup of a game's setups folder is made before SetupMan changes anything in it, and on request. Telemetry files are copied to the backup folder for the games where that is enabled.</p>
             </div>
-            <p v-if="bf.progress.running && bf.progress.total" class="notice notice-tight" role="status">Copying {{ (games.find(x => x.id === bf.progress.game) || {}).short }} telemetry: {{ bf.progress.done }} of {{ bf.progress.total }} files. Copying pauses while driving.</p>
-            <p v-else-if="bf.progress.error" class="field-error">Telemetry was not copied: {{ bf.progress.error }}</p>
+            <p v-if="bf.progress.running && bf.progress.total" class="notice notice-tight" role="status">{{ bf.progress.restoring ? 'Restoring' : 'Copying' }} {{ (games.find(x => x.id === bf.progress.game) || {}).short }} telemetry: {{ bf.progress.done }} of {{ bf.progress.total }} files. {{ bf.progress.restoring ? 'Restoring stops' : 'Copying pauses' }} while driving.</p>
+            <p v-else-if="bf.progress.error" class="field-error">Telemetry: {{ bf.progress.error }}</p>
             <details v-for="g in games.filter(x => x.folder || bfGame(x.id))" :key="'b' + g.id" class="bk-game">
               <summary><b>{{ g.short }}</b><span class="bk-sum">{{ plural((backups[g.id] || []).length, 'setups folder backup') }}<template v-if="bfGame(g.id)">, telemetry {{ bfGame(g.id).on ? bfGame(g.id).saved + ' of ' + bfGame(g.id).files + ' files backed up' : 'files not backed up' }}</template></span></summary>
               <div v-if="bfGame(g.id)" class="setting manage-row">
@@ -832,6 +847,7 @@ export const SettingsPage = {
                 </div>
                 <label class="switch switch-lg"><input type="checkbox" :checked="bfGame(g.id).on" :disabled="!bf.folder || bf.busy" @change="setBfTele(g.id, $event.target.checked)"><span></span><span class="sr">Back up {{ g.short }} telemetry</span></label>
               </div>
+              <div v-if="bf.folder && bfGame(g.id)" class="row-actions"><button type="button" class="btn" :disabled="bf.busy || bf.progress.running" @click="askTeleBack(g)">Restore telemetry…</button></div>
               <template v-if="g.folder">
               <h4>Setups folder</h4>
               <p class="panel-hint">Restoring puts {{ g.name }}'s setups folder back exactly as it was at that moment. SetupMan's history and notes are not changed.</p>
@@ -1010,6 +1026,25 @@ export const SettingsPage = {
           </template>
         </dialog>
 
+        <dialog ref="teleBackDlg" class="confirm">
+          <template v-if="teleBack.game">
+            <h2>Restore {{ teleBack.game.short }} telemetry?</h2>
+            <p v-if="!teleBack.plan && !teleBack.error">Comparing the folders…</p>
+            <template v-if="teleBack.plan">
+              <p v-if="!teleBack.plan.files">Nothing is missing: every telemetry file in the backup folder is also in the telemetry folder.</p>
+              <template v-else>
+                <p>{{ plural(teleBack.plan.files, 'file') }} ({{ size(teleBack.plan.bytes) }}) in the backup folder {{ teleBack.plan.files === 1 ? 'is' : 'are' }} missing in <code>{{ teleBack.plan.to }}</code> and will be put back there. No file is replaced.</p>
+                <p>Sessions you deleted on purpose are missing too, so they come back.</p>
+              </template>
+            </template>
+            <p v-if="teleBack.error" class="field-error">{{ teleBack.error }}</p>
+            <div class="picker-actions">
+              <button type="button" class="btn" @click="teleBackDlg.close()">{{ teleBack.plan && !teleBack.plan.files ? 'Close' : 'Cancel' }}</button>
+              <button v-if="teleBack.plan && teleBack.plan.files" type="button" class="btn btn-primary" :disabled="teleBack.busy" @click="doTeleBack">Restore telemetry</button>
+            </div>
+          </template>
+        </dialog>
+
         <dialog ref="fullDlg" class="confirm" @close="full.asking = null">
           <template v-if="full.asking">
             <h2>Restore SetupMan to {{ dateTime(full.asking.createdAt) }}?</h2>
@@ -1155,7 +1190,7 @@ export const SettingsPage = {
               </tbody>
             </table>
           </div>
-          <p class="panel-hint">AC Rally keeps all setups in one save file, so SetupMan only reads them. Details per game are in the <router-link to="/manual?s=games">Manual</router-link> (Supported games).</p>
+          <p class="panel-hint">AC Rally keeps all setups in one save file: SetupMan changes numbers in it only with the game closed, and new setups are made in the game. 3D needs a place that exists in real life. Details per game are in the <router-link to="/manual?s=games">Manual</router-link> (Supported games).</p>
         </section>
 
         <section v-if="tab === 'about'" class="settings-section about">

@@ -755,7 +755,7 @@ input[type="range"] { width: 100%; accent-color: var(--kerb); }
 @media (max-width: 560px) { .game-tile, .game-tile:has(.has-logo) { grid-template-columns: 1fr; } .game-art.has-logo { min-height: 90px; } }
 
 /* phone widths */
-.table-scroll { overflow-x: auto; }
+.table-scroll { overflow-x: auto; position: relative; } /* relative: hidden texts for screen readers scroll along */
 .st-name a { overflow-wrap: break-word; }
 .st-ses-inline { display: none; }
 @media (max-width: 600px) {

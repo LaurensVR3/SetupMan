@@ -49,6 +49,8 @@ type Progress struct {
 	Done    int    `json:"done"`
 	Total   int    `json:"total"`
 	Error   string `json:"error,omitempty"`
+	// Restoring: files are put back, not copied to the backup folder
+	Restoring bool `json:"restoring,omitempty"`
 }
 
 type teleFile struct {
