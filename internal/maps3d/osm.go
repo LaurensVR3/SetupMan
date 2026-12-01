@@ -144,8 +144,15 @@ func (m *Maps) Raceways(p Place, radius float64) (telemetry.GeoTrack, error) {
 }
 
 // Roads returns the ordinary roads within radius metres of a place, for rally stages and street circuits (D-238).
-// One request; without Overpass there is no other way (an area holds thousands of roads).
+// From the map tiles; Overpass is only asked when those can't be reached.
 func (m *Maps) Roads(p Place, radius float64) (telemetry.GeoTrack, error) {
+	if g, err := m.roadTiles(p, radius); err == nil {
+		return g, nil
+	}
+	return m.roadsOverpass(p, radius)
+}
+
+func (m *Maps) roadsOverpass(p Place, radius float64) (telemetry.GeoTrack, error) {
 	dl := radius / 111320
 	dk := dl / math.Cos(p.Lat*math.Pi/180)
 	q := fmt.Sprintf(`[out:json][timeout:60];way[highway~"^(raceway|motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|track|living_street|pedestrian|road)(_link)?$"](%.5f,%.5f,%.5f,%.5f);out geom;`, p.Lat-dl, p.Lon-dk, p.Lat+dl, p.Lon+dk)

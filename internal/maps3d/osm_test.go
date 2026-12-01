@@ -101,7 +101,7 @@ func TestRoadsWaitLonger(t *testing.T) {
 	defer func() { overpassURL = old }()
 	m := New(t.TempDir())
 	m.Client.Timeout = 100 * time.Millisecond
-	g, err := m.Roads(Place{Lat: 60, Lon: 13}, 5000)
+	g, err := m.roadsOverpass(Place{Lat: 60, Lon: 13}, 5000)
 	if err != nil || len(g.Ways) != 1 {
 		t.Fatal(err, g.Ways)
 	}

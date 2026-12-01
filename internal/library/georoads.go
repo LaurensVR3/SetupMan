@@ -16,7 +16,6 @@ import (
 // the line at 2.5 m, the next best place 28 %, the line mirrored (which can't be right) 27.7 %.
 const (
 	roadCoverage = 0.85
-	roadAhead    = 0.20 // how much better than any other place
 	roadMinLine  = 2000.0
 	roadKeep     = 500.0 // metres around the line whose roads are kept
 )
@@ -56,8 +55,11 @@ func (l *Library) tryRoads(gameID, track string, p maps3d.Place, lines []geoLine
 		return false, err
 	}
 	s, ok := telemetry.FitToRoads(g, ln.x, ln.z, true)
-	log.Printf("3D: %s on the roads around %.4f,%.4f: %.1f %% of the line at %.1f m, next best place %.1f %%", track, p.Lat, p.Lon, s.Coverage*100, s.Fit.RMS, s.Next*100)
-	if !ok || s.Coverage < roadCoverage || s.Coverage-s.Next < roadAhead {
+	log.Printf("3D: %s on the roads around %.4f,%.4f: %.1f %% of the line within 15 m and %.1f %% within 5 m (the next best place %.1f and %.1f %%), %.1f m off", track, p.Lat, p.Lon, s.Coverage*100, s.Tight*100, s.Next*100, s.NextTight*100, s.Fit.RMS)
+	if !ok || !s.Sure() {
+		return false, nil
+	}
+	if math.Abs(s.Fit.Scale-1) > 0.002 {
 		return false, nil
 	}
 	fit := s.Fit
@@ -101,18 +103,26 @@ func (l *Library) roadFit(gameID, track string) *telemetry.GeoFit {
 	return l.keptGeoOf(gameID, track).Fit
 }
 
-// shippedArea places a stage in an area SetupMan ships; nothing is asked online.
-func (l *Library) shippedArea(gameID, track string, lines []geoLine) (bool, error) {
-	for _, ln := range lines {
-		if !ln.exact || ln.length() < roadMinLine {
-			continue
+// tryNames looks a track up by names and tries the roads there: several places can have the same name (Munster is
+// also a village 100 km from the Munster of the rally), so up to four are tried.
+func (l *Library) tryNames(gameID, track string, names []string, lines []geoLine) (bool, error) {
+	tried, seen := 0, []maps3d.Place(nil)
+	for _, q := range names {
+		ps, err := l.Maps.Search(q)
+		if err != nil {
+			return false, err
 		}
-		for _, a := range telemetry.StageAreas(gameID) {
-			c := a.Geo.Coverage(a.Fit, ln.x, ln.z, geoLimit)
-			log.Printf("3D: %s in the area of %s: %.1f %% of the line on its roads", track, a.Name, c*100)
-			if c >= roadCoverage {
-				fit := a.Fit
-				return true, l.keepGeo(gameID, track, keptGeo{Geo: near(a.Geo, fit, ln), From: "the area of " + a.Name + ", which SetupMan ships", Fit: &fit})
+		for _, p := range ps {
+			if tried == 4 {
+				return false, nil
+			}
+			if !far(p, seen) {
+				continue
+			}
+			tried++
+			seen = append(seen, p)
+			if done, err := l.tryRoads(gameID, track, p, lines, "its name: "+q); done || err != nil {
+				return done, err
 			}
 		}
 	}
@@ -121,19 +131,8 @@ func (l *Library) shippedArea(gameID, track string, lines []geoLine) (bool, erro
 
 // findStage looks a rally stage up by its name.
 func (l *Library) findStage(gameID, track, name string, lines []geoLine) error {
-	for _, q := range stageNames(name) {
-		ps, err := l.Maps.Search(q)
-		if err != nil {
-			return geoErr(err)
-		}
-		if len(ps) == 0 {
-			continue
-		}
-		done, err := l.tryRoads(gameID, track, ps[0], lines, "its name: "+q)
-		if done || err != nil {
-			return geoErr(err)
-		}
-		break // one large answer at a time; the user can enter a location
+	if done, err := l.tryNames(gameID, track, stageNames(name), lines); done || err != nil {
+		return geoErr(err)
 	}
 	msg := "SetupMan could not place this stage by its name. Enter its location: a village or coordinates within a few kilometres of it."
 	c := &l.scene3D
@@ -144,6 +143,19 @@ func (l *Library) findStage(gameID, track, name string, lines []geoLine) error {
 	c.notFound[gameID+"/"+track] = msg
 	c.mu.Unlock()
 	return &NotPlacedError{msg}
+}
+
+// far: not close to a place that was tried already.
+func far(p maps3d.Place, seen []maps3d.Place) bool {
+	for _, s := range seen {
+		g := telemetry.GeoTrack{Lat: s.Lat, Lon: s.Lon}
+		if math.Abs(s.Lat-p.Lat) < 1 && math.Abs(s.Lon-p.Lon) < 1 {
+			if e, n := g.EN(p.Lat, p.Lon); math.Hypot(e, n) < 4000 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // stageNames are the names to look a stage up by: "Sweden Ransbysätter East" is the rally, the place and which part.

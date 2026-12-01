@@ -13,18 +13,12 @@ import (
 	"sort"
 )
 
-const earthR = 6378137.0 // metres (the radius web map tiles use)
+const earthR = 6378137.0 // metres: the round, flat Earth of the generated lines (FromFlat)
 
 // GeoTrack is the real-world data shipped for one track.
 type GeoTrack struct {
 	Lat, Lon float64     // origin
 	Ways     [][]float32 // OpenStreetMap race track lines: E, N pairs in metres from the origin
-}
-
-// Geo returns the shipped data of a track (ok false when SetupMan has none).
-func Geo(track string) (GeoTrack, bool) {
-	g, ok := geoTracks[track]
-	return g, ok
 }
 
 // GeoFit turns game coordinates (x, z) into E, N: first z is mirrored when Mirror, then the
@@ -178,6 +172,12 @@ func FitToGeo(g GeoTrack, xs, zs []float64, freeScale bool) (GeoFit, bool) {
 	bestRMS := math.Inf(1)
 	for _, c := range cands[:min(6, len(cands))] {
 		f := refine(ix, px, pz, c.f, freeScale)
+		if !math.IsInf(f.RMS, 1) {
+			if p := polish(ix, px, pz, f, freeScale); trimmed(ix, px, pz, p) <= f.RMS+0.01 { // never worse than it was
+				p.RMS = trimmed(ix, px, pz, p)
+				f = p
+			}
+		}
 		if f.RMS < bestRMS {
 			bestRMS, out = f.RMS, f
 		}
@@ -189,6 +189,27 @@ func FitToGeo(g GeoTrack, xs, zs []float64, freeScale bool) (GeoFit, bool) {
 	out.N -= cn - on
 	out.Points = len(px)
 	return out, out.RMS <= 6
+}
+
+// trimmed is the error of the closest 80 % of the points (the rest can be the pit lane or another layout).
+func trimmed(ix *segIndex, px, pz []float64, f GeoFit) float64 {
+	var ds []float64
+	for i := range px {
+		e, n := f.Apply(px[i], pz[i])
+		if _, _, d := ix.nearest(e, n, 40); d < 40 {
+			ds = append(ds, d)
+		}
+	}
+	if len(ds) < 30 {
+		return math.Inf(1)
+	}
+	sort.Float64s(ds)
+	ds = ds[:len(ds)*8/10]
+	s := 0.0
+	for _, d := range ds {
+		s += d * d
+	}
+	return math.Sqrt(s / float64(len(ds)))
 }
 
 // refine improves a fit by pairing every point with its closest OSM point and solving for the best
@@ -323,20 +344,6 @@ func (g *distGrid) at(e, n float64) float64 {
 		return 1e6
 	}
 	return float64(g.d[y*int(g.cols)+x])
-}
-
-// LatLon turns E, N back into latitude and longitude (good to centimetres over a few km).
-func (g GeoTrack) LatLon(e, n float64) (lat, lon float64) {
-	lat = g.Lat + n/earthR*180/math.Pi
-	lon = g.Lon + e/(earthR*math.Cos(g.Lat*math.Pi/180))*180/math.Pi
-	return
-}
-
-// EN turns latitude and longitude into E, N.
-func (g GeoTrack) EN(lat, lon float64) (e, n float64) {
-	n = (lat - g.Lat) * math.Pi / 180 * earthR
-	e = (lon - g.Lon) * math.Pi / 180 * earthR * math.Cos(g.Lat*math.Pi/180)
-	return
 }
 
 // Near tells whether a point lies within limit metres of one of the OSM lines.

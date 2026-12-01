@@ -49,7 +49,7 @@ Notes:
   game fills (stage clock, distance, position, car physics). Its game models no fuel use or tyre wear.
 - **Telemetry** reads the MoTeC files ACC and AC EVO write (only read, never changed). AC writes none, so SetupMan
   records it itself. The same goes for AC Rally, where a stage counts as a lap.
-- **3D view**: for places that exist in real life. 24 circuits and the Ransbysätter rally area are included; other circuits,
-  street circuits and rally stages are looked up in OpenStreetMap once, from a driven lap or stage.
+- **3D view**: for places that exist in real life. 24 circuits are included; other circuits, street circuits and rally
+  stages are looked up on OpenStreetMap data once, from a driven lap or stage.
 
 See the [roadmap](ROADMAP.md) for what is planned per game.

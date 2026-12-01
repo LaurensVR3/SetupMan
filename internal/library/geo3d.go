@@ -23,7 +23,7 @@ import (
 // ErrNo3D: SetupMan has no real-world data for this track.
 var ErrNo3D = errors.New("no 3D map data for this track yet")
 
-const scene3DVersion = 3
+const scene3DVersion = 4
 
 // Path3D is a line in the scene: metres east, north and up, with the distance along the lap.
 type Path3D struct {
@@ -140,6 +140,9 @@ func (l *Library) buildScene3D(gameID, track, mkey string, g telemetry.GeoTrack)
 	}
 	s := &Scene3D{Track: track, Lat: g.Lat, Lon: g.Lon, Source: k.Source, fit: k.Fit, built: time.Now(),
 		Credits: []string{"Track lines © OpenStreetMap contributors (ODbL)"}}
+	if l.roadFit(gameID, track) != nil {
+		s.Credits = append(s.Credits, maps3d.TilesCredit)
+	}
 	if l.Maps != nil {
 		t, err := l.Maps.Terrain(mkey, g)
 		if err != nil {

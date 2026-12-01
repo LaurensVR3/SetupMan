@@ -6,8 +6,8 @@
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, markRaw } from "vue";
 import { get, post, enc } from "../api.js";
 import { valueAt, bytes } from "../telemetry.js";
+import { projection } from "../geoproj.js";
 
-const R = 6378137;
 const BAND = 300; // photos for this far around the track (as the offline set)
 const MAPTILER = "https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=";
 export const PEDALS = "@pedals"; // colour: throttle green / brake red
@@ -253,8 +253,7 @@ export const Tele3D = {
     function buildPhotos() {
       const s = scene.value, T = s.terrain, plan = photoPlan(), z = plan.z;
       const per = Math.max(1, 1024 / plan.px); // tiles per block side (1024 px blocks)
-      const toLL = (e, n) => [s.lat + (n / R) * 180 / Math.PI, s.lon + (e / (R * Math.cos((s.lat * Math.PI) / 180))) * 180 / Math.PI];
-      const toEN = (lat, lon) => [((lon - s.lon) * Math.PI) / 180 * R * Math.cos((s.lat * Math.PI) / 180), ((lat - s.lat) * Math.PI) / 180 * R];
+      const { toLL, toEN } = projection(s.lat, s.lon);
       // tiles near the line
       const L = s.line, cell = 100, near = new Map();
       for (let i = 0; i < L.e.length; i += 3) near.set(Math.floor(L.e[i] / cell) + ":" + Math.floor(L.n[i] / cell), true);

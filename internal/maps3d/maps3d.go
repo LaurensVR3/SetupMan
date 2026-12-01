@@ -120,7 +120,8 @@ func (m *Maps) Terrain(track string, g telemetry.GeoTrack) (*Terrain, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := filepath.Join(dir, "terrain.bin")
+	p := filepath.Join(dir, "terrain2.bin") // 2: the projection of D-242
+	os.Remove(filepath.Join(dir, "terrain.bin"))
 	if t, err := readTerrain(p); err == nil {
 		return t, nil
 	}

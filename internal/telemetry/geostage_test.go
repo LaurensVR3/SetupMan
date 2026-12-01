@@ -72,3 +72,20 @@ func TestOpenOutline(t *testing.T) {
 		t.Errorf("open %v, from %d to %d", o.Open, o.X[0], o.X[len(o.X)-1])
 	}
 }
+
+func TestSure(t *testing.T) {
+	for _, c := range []struct {
+		s    StageFit
+		want bool
+	}{
+		{StageFit{Coverage: 0.995, Next: 0.288, Tight: 0.857, NextTight: 0.118}, true},  // Ransbysätter (driven)
+		{StageFit{Coverage: 1, Next: 0.888, Tight: 1, NextTight: 0.534}, true},          // Monaco
+		{StageFit{Coverage: 0.316, Next: 0.323, Tight: 0.136, NextTight: 0.129}, false}, // the other Munster
+		{StageFit{Coverage: 0.97, Next: 0.95, Tight: 0.7, NextTight: 0.6}, false},       // a town where it fits everywhere
+		{StageFit{Coverage: 0.84, Next: 0.1, Tight: 0.8, NextTight: 0.1}, false},
+	} {
+		if c.s.Sure() != c.want {
+			t.Errorf("%+v", c.s)
+		}
+	}
+}

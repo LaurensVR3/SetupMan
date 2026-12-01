@@ -16,6 +16,14 @@ type StageFit struct {
 	Fit      GeoFit
 	Coverage float64 // share of the line within 15 m of a road
 	Next     float64 // the same for the best place elsewhere (turned or shifted clearly differently)
+	// Tight and NextTight: within 5 m. In a town with roads everywhere, 15 m nearly fits elsewhere too.
+	Tight, NextTight float64
+}
+
+// Sure: the place is right, and no other is nearly as good.
+func (s StageFit) Sure() bool {
+	return s.Coverage >= 0.85 && s.Coverage-s.Next >= 0.20 ||
+		s.Coverage >= 0.95 && s.Tight >= 0.80 && s.Tight-s.NextTight >= 0.25
 }
 
 // FitToRoads searches every turn and shift. The line must be long and winding for the answer to mean anything.
@@ -111,32 +119,51 @@ func FitToRoads(g GeoTrack, xs, zs []float64, mirrored bool) (StageFit, bool) {
 	type done struct {
 		f GeoFit
 		c float64
+		t float64
 	}
 	var ds []done
 	for _, c := range all[:min(30, len(all))] {
-		f := refine(ix, px, pz, c.f, false)
+		f := refine(ix, px, pz, c.f, true)
 		if math.IsInf(f.RMS, 1) {
 			continue
 		}
-		n := 0
-		for i := range px {
-			e, nn := f.Apply(px[i], pz[i])
-			if _, _, d := ix.nearest(e, nn, 25); d <= 15 {
-				n++
+		if math.Abs(f.Scale-1) > 0.0015 { // a map grid differs less than 0.1 % from true metres
+			if f = refine(ix, px, pz, c.f, false); math.IsInf(f.RMS, 1) {
+				continue
 			}
 		}
-		ds = append(ds, done{f, float64(n) / float64(len(px))})
+		if p := polish(ix, px, pz, f, true); math.Abs(p.Scale-1) <= 0.0015 {
+			f = p
+		} else {
+			f = polish(ix, px, pz, f, false)
+		}
+		n, tight, near, sum := 0, 0, 0, 0.0
+		for i := range px {
+			e, nn := f.Apply(px[i], pz[i])
+			_, _, d := ix.nearest(e, nn, 25)
+			if d <= 15 {
+				n++
+			}
+			if d <= 5 {
+				tight++
+			}
+			if d < 25 {
+				near++
+				sum += d * d
+			}
+		}
+		f.RMS = math.Sqrt(sum / float64(max(1, near))) // of all points, not only the best
+		ds = append(ds, done{f, float64(n) / float64(len(px)), float64(tight) / float64(len(px))})
 	}
 	if len(ds) == 0 {
 		return out, false
 	}
-	sort.Slice(ds, func(i, j int) bool { return ds[i].c > ds[j].c })
-	out.Fit, out.Coverage = ds[0].f, ds[0].c
+	sort.Slice(ds, func(i, j int) bool { return ds[i].c+ds[i].t > ds[j].c+ds[j].t })
+	out.Fit, out.Coverage, out.Tight = ds[0].f, ds[0].c, ds[0].t
 	for _, d := range ds[1:] {
 		turn := math.Abs(math.Remainder(d.f.Angle-out.Fit.Angle, 2*math.Pi))
 		if d.f.Mirror != out.Fit.Mirror || turn > 0.05 || math.Hypot(d.f.E-out.Fit.E, d.f.N-out.Fit.N) > 150 {
-			out.Next = d.c
-			break
+			out.Next, out.NextTight = max(out.Next, d.c), max(out.NextTight, d.t)
 		}
 	}
 	ce, cn := out.Fit.Apply(cx, cz)

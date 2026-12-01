@@ -40,6 +40,8 @@ type keptGeo struct {
 	From    string             `json:"from"` // how it was found, shown in the view
 	// Fit: placed on ordinary roads (D-238). It is kept, because placing again would need every road around.
 	Fit *telemetry.GeoFit `json:"fit,omitempty"`
+	// V 2: the lines are in the projection of D-242; before, on a flat Earth.
+	V int `json:"v,omitempty"`
 }
 
 func geoKV(gameID, track string) string { return "tele-geo/" + gameID + "/" + track }
@@ -55,6 +57,12 @@ func (l *Library) keptGeoOf(gameID, track string) keptGeo {
 	if l.db != nil {
 		if v, _ := l.db.GetKV(geoKV(gameID, strings.ToLower(track))); v != "" {
 			json.Unmarshal([]byte(v), &k)
+			if k.V < 2 && k.Shipped == "" {
+				if k.Fit != nil { // placed on roads in the old projection: found again
+					return keptGeo{}
+				}
+				k.Geo = k.Geo.FromFlat()
+			}
 		}
 	}
 	return k
@@ -70,10 +78,7 @@ func (l *Library) GeoOf(gameID, track string) (g telemetry.GeoTrack, key, from s
 	if l.db == nil {
 		return g, "", "", false
 	}
-	var k keptGeo
-	if v, _ := l.db.GetKV(geoKV(gameID, track)); v == "" || json.Unmarshal([]byte(v), &k) != nil {
-		return g, "", "", false
-	}
+	k := l.keptGeoOf(gameID, track)
 	if k.Shipped != "" {
 		g, ok := telemetry.Geo(k.Shipped)
 		return g, k.Shipped, k.From, ok
@@ -99,9 +104,6 @@ func (l *Library) findGeo(gameID, track string) error {
 		if placesTrack(g, lines) {
 			return l.keepGeo(gameID, track, keptGeo{Shipped: id, From: "a map SetupMan ships"})
 		}
-	}
-	if done, err := l.shippedArea(gameID, track, lines); done || err != nil {
-		return err
 	}
 	key := gameID + "/" + track
 	c.mu.Lock()
@@ -150,16 +152,8 @@ func (l *Library) findGeo(gameID, track string) error {
 			}
 		}
 	}
-	for _, q := range searchNames(name, country)[:min(1, len(searchNames(name, country)))] { // a street circuit (one place: the answers are large)
-		ps, err := l.Maps.Search(q)
-		if err != nil {
-			return geoErr(err)
-		}
-		if len(ps) > 0 {
-			if done, err := l.tryRoads(gameID, track, ps[0], lines, "its name: "+q); done || err != nil {
-				return geoErr(err)
-			}
-		}
+	if done, err := l.tryNames(gameID, track, append(searchNames(name, country), stageNames(name)...), lines); done || err != nil { // a street circuit
+		return geoErr(err)
 	}
 	msg = "SetupMan could not find this track on OpenStreetMap. If it is a real track, enter its location."
 	if seen > 0 {
@@ -256,6 +250,7 @@ func readPlace(s string) (maps3d.Place, bool) {
 }
 
 func (l *Library) keepGeo(gameID, track string, k keptGeo) error {
+	k.V = 2
 	b, err := json.Marshal(k)
 	if err != nil {
 		return err
