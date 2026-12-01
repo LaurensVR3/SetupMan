@@ -35,6 +35,7 @@ import (
 	"setupman/internal/library"
 	"setupman/internal/logos"
 	"setupman/internal/maps3d"
+	"setupman/internal/privatelog"
 	"setupman/internal/server"
 	"setupman/internal/settings"
 	histstore "setupman/internal/store"
@@ -255,11 +256,12 @@ func setupLog(path string) {
 	if st, err := os.Stat(path); err == nil && st.Size() > 1<<20 {
 		_ = os.Rename(path, path+".old")
 	}
+	privatelog.CleanFile(path) // written by a version before 1.0
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
 	}
-	log.SetOutput(io.MultiWriter(f, os.Stderr))
+	log.SetOutput(io.MultiWriter(privatelog.Writer(f), os.Stderr))
 }
 
 // fail shows an error to the user (a message box, since there is no console) and exits.

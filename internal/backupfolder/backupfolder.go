@@ -215,7 +215,7 @@ func (s *Store) Run(changedOnly bool) (bool, error) {
 		log.Printf("backup folder: %v", err) // once, not at every attempt
 	}
 	if made {
-		log.Printf("backup folder: backup made in %s", dir(st.Folder))
+		log.Printf("backup folder: backup made")
 	}
 	e := s.change(func(now *State) {
 		now.Error = ""
