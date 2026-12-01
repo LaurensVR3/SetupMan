@@ -5,6 +5,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -60,6 +61,7 @@ func (s *Server) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 	}
 	// a window that opens on the rig can disturb whoever races there (R-60)
 	if !s.onThisPC(r) {
+		log.Printf("refused to open a window for %s (%s)", r.RemoteAddr, r.Host)
 		writeError(w, http.StatusForbidden, "Folders can only be opened on the PC SetupMan runs on.")
 		return
 	}
@@ -78,6 +80,7 @@ func (s *Server) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case in.Which == "recyclebin":
+		log.Printf("opening the Recycle Bin for %s (%s)", r.RemoteAddr, r.Host)
 		if err := openFolder("shell:RecycleBinFolder"); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -96,6 +99,7 @@ func (s *Server) handleOpenFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	log.Printf("opening %s for %s (%s)", dir, r.RemoteAddr, r.Host)
 	if err := openFolder(dir); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

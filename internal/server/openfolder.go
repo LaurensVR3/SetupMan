@@ -5,14 +5,17 @@ import (
 	"runtime"
 )
 
+// openWindow really opens a window; tests replace it, so a test can never open one on the PC it runs on.
+var openWindow = func(name, arg string) error { return exec.Command(name, arg).Start() }
+
 // openFolder shows a folder in the file manager of the PC SetupMan runs on.
 func openFolder(dir string) error {
 	switch runtime.GOOS {
 	case "windows":
-		return exec.Command("explorer.exe", dir).Start() // explorer reports exit code 1 even when it worked
+		return openWindow("explorer.exe", dir) // explorer reports exit code 1 even when it worked
 	case "darwin":
-		return exec.Command("open", dir).Start()
+		return openWindow("open", dir)
 	default:
-		return exec.Command("xdg-open", dir).Start()
+		return openWindow("xdg-open", dir)
 	}
 }

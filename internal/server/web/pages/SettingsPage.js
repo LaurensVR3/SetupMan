@@ -229,7 +229,8 @@ export const SettingsPage = {
     }
 
     // Network access (D-100).
-    const network = reactive({ allow: false, local: true, pin: "", requirePin: true, addresses: [], port: 0, listening: false, busy: false, hostName: "", newHostName: "" });
+    // local: false until the server says so: buttons that open a window on the rig never show before that
+    const network = reactive({ allow: false, local: false, pin: "", requirePin: true, addresses: [], port: 0, listening: false, busy: false, hostName: "", newHostName: "" });
     const loadNetwork = async () => { const r = await get("/api/network").catch(() => null); if (r) { Object.assign(network, r); network.newPort = r.port; network.newHostName = r.hostName || ""; } };
     async function setNetwork(allow, newPin) {
       if (!allow && !network.local && !confirm("This computer will lose access to SetupMan until network access is enabled again on the PC it runs on. Continue?")) {
