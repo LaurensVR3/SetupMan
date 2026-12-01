@@ -187,6 +187,7 @@ func fields(rec Record) []setup.Field {
 	for _, kv := range vals {
 		out = append(out, makeField(kv[0], kv[1]))
 	}
+	applyLimits(rec.Car, out)
 	return out
 }
 
