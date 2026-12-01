@@ -102,7 +102,9 @@ const osmPause = 15 * time.Minute
 
 // osmGet asks one thing at a time, at most once a second, and a server that failed nothing for a while (the
 // others can still be asked).
-func (m *Maps) osmGet(u string) ([]byte, error) {
+func (m *Maps) osmGet(u string) ([]byte, error) { return m.osmGetWithin(u, m.Client.Timeout) }
+
+func (m *Maps) osmGetWithin(u string, d time.Duration) ([]byte, error) {
 	m.osmMu.Lock()
 	defer m.osmMu.Unlock()
 	host := u
@@ -115,7 +117,7 @@ func (m *Maps) osmGet(u string) ([]byte, error) {
 	if d := time.Until(m.osmLast.Add(time.Second)); d > 0 {
 		time.Sleep(d)
 	}
-	b, _, err := m.get(u)
+	b, _, err := m.getWithin(u, d)
 	m.osmLast = time.Now()
 	if err != nil {
 		if m.osmWait == nil {
@@ -147,7 +149,7 @@ func (m *Maps) Roads(p Place, radius float64) (telemetry.GeoTrack, error) {
 	dl := radius / 111320
 	dk := dl / math.Cos(p.Lat*math.Pi/180)
 	q := fmt.Sprintf(`[out:json][timeout:60];way[highway~"^(raceway|motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|track|living_street|pedestrian|road)(_link)?$"](%.5f,%.5f,%.5f,%.5f);out geom;`, p.Lat-dl, p.Lon-dk, p.Lat+dl, p.Lon+dk)
-	b, err := m.osmGet(overpassURL + "?data=" + url.QueryEscape(q))
+	b, err := m.osmGetWithin(overpassURL+"?data="+url.QueryEscape(q), 90*time.Second) // longer than the 60 s the server may take
 	if err != nil {
 		return telemetry.GeoTrack{}, err
 	}

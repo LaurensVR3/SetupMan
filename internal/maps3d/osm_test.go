@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestParseCoord(t *testing.T) {
@@ -85,5 +86,23 @@ func TestReadWays(t *testing.T) {
 	}
 	if _, err := readWays(Place{}, []byte(`{"remark":"runtime error: Query timed out","elements":[]}`)); err == nil {
 		t.Error("an incomplete answer was accepted")
+	}
+}
+
+// The roads of an area can take the server longer than any other answer.
+func TestRoadsWaitLonger(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		w.Write([]byte(`{"elements":[{"geometry":[{"lat":60,"lon":13},{"lat":60.001,"lon":13.001}]}]}`))
+	}))
+	defer srv.Close()
+	old := overpassURL
+	overpassURL = srv.URL
+	defer func() { overpassURL = old }()
+	m := New(t.TempDir())
+	m.Client.Timeout = 100 * time.Millisecond
+	g, err := m.Roads(Place{Lat: 60, Lon: 13}, 5000)
+	if err != nil || len(g.Ways) != 1 {
+		t.Fatal(err, g.Ways)
 	}
 }

@@ -58,13 +58,18 @@ func (m *Maps) trackDir(track string) (string, error) {
 	return filepath.Join(m.Dir, track), nil
 }
 
-func (m *Maps) get(url string) ([]byte, string, error) {
+func (m *Maps) get(url string) ([]byte, string, error) { return m.getWithin(url, m.Client.Timeout) }
+
+// getWithin waits longer for an answer the server needs time for (all roads of an area).
+func (m *Maps) getWithin(url string, d time.Duration) ([]byte, string, error) {
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, "", err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	resp, err := m.Client.Do(req)
+	c := *m.Client
+	c.Timeout = d
+	resp, err := c.Do(req)
 	if err != nil {
 		return nil, "", err
 	}
