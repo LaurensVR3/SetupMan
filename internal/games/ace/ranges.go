@@ -1,11 +1,14 @@
 package ace
 
-// What a car allows (D-250, D-252). The setup file doesn't say it, and the game silently takes the closest value it
-// allows. Known are a few values seen in the game, and whatever an optional file on this PC says (LimitsFile);
-// SetupMan neither ships nor makes that file. It belongs to one build of the game: after a game update it is
-// ignored, so old limits never block a value.
+// What a car allows (D-250 to D-253). The setup file doesn't say it, and the game silently takes the closest value it
+// allows. The limits of every car are built in (limits.json.gz, made from one build of the game). With another build
+// installed they are pointed out and not enforced, so a game update never blocks a value. A newer file on this PC
+// (LimitsFile) is used instead when it belongs to the installed build.
 
 import (
+	"bytes"
+	"compress/gzip"
+	_ "embed"
 	"encoding/json"
 	"log"
 	"math"
@@ -46,10 +49,25 @@ func (l limit) allows(x float64) bool {
 	return x >= l.Min-tol && x <= l.Max+tol
 }
 
-// seen: the MX-5's camber, from the owner; equal to where the sliders stand on their screenshots.
-var seen = map[string]map[string]limit{
-	"ks_mazda_mx5_nd_cup": {"4{w}.2": {Min: -3.8, Max: -1, Step: 0.1, Adjustable: true}},
+//go:embed limits.json.gz
+var builtInFile []byte
+
+type limitsDoc struct {
+	Build string                      `json:"build"`
+	Cars  map[string]map[string]limit `json:"cars"`
 }
+
+// builtIn are the limits SetupMan ships.
+var builtIn = sync.OnceValue(func() (d limitsDoc) {
+	gz, err := gzip.NewReader(bytes.NewReader(builtInFile))
+	if err == nil {
+		err = json.NewDecoder(gz).Decode(&d)
+	}
+	if err != nil {
+		log.Printf("AC EVO limits: the built-in file can't be read: %v", err) // a test checks it
+	}
+	return
+})
 
 var limits struct {
 	sync.Mutex
@@ -57,6 +75,7 @@ var limits struct {
 	mod     time.Time
 	checked time.Time
 	cars    map[string]map[string]limit
+	build   string // of the installed game
 }
 
 // steamBuild is the installed game's build; a variable for the tests.
@@ -67,29 +86,27 @@ func fileLimits() map[string]map[string]limit {
 	l := &limits
 	l.Lock()
 	defer l.Unlock()
-	if LimitsFile == "" {
-		return nil
-	}
 	if l.file == LimitsFile && time.Since(l.checked) < 30*time.Second {
 		return l.cars
 	}
-	l.checked = time.Now()
+	l.checked, l.build = time.Now(), steamBuild()
+	if LimitsFile == "" {
+		l.file, l.cars = "", nil
+		return nil
+	}
 	st, err := os.Stat(LimitsFile)
 	if err != nil {
 		l.file, l.mod, l.cars = LimitsFile, time.Time{}, nil
 		return nil
 	}
-	var f struct {
-		Build string                      `json:"build"`
-		Cars  map[string]map[string]limit `json:"cars"`
-	}
+	var f limitsDoc
 	b, err := os.ReadFile(LimitsFile)
 	if err == nil {
 		err = json.Unmarshal(b, &f)
 	}
 	fresh := l.file != LimitsFile || !st.ModTime().Equal(l.mod)
 	l.file, l.mod, l.cars = LimitsFile, st.ModTime(), nil
-	now := steamBuild()
+	now := l.build
 	switch {
 	case err != nil:
 		if fresh {
@@ -97,7 +114,7 @@ func fileLimits() map[string]map[string]limit {
 		}
 	case f.Build == "" || f.Build != now:
 		if fresh {
-			log.Printf("AC EVO limits: made for game build %s, installed is %s: not used", f.Build, now)
+			log.Printf("AC EVO limits: made for game build %s, installed is %s: the built-in ones are used", f.Build, now)
 		}
 	default:
 		l.cars = f.Cars
@@ -117,18 +134,19 @@ func carOf(preset string) string {
 	return car
 }
 
-// limitOf is what the car of a setup allows for a value (ok false: not known).
-func limitOf(preset, path string) (limit, bool) {
+// limitOf is what the car of a setup allows for a value (ok false: not known). exact: for the installed game; else the
+// limits are of another build, or the game isn't on this PC.
+func limitOf(preset, path string) (l limit, exact, ok bool) {
 	car := carOf(preset)
-	if cars := fileLimits(); cars[car] != nil {
-		l, ok := cars[car][path]
-		return l, ok
+	if own := fileLimits(); own[car] != nil {
+		l, ok = own[car][path]
+		return l, true, ok
 	}
-	if m := reWheel.FindStringSubmatch(path); m != nil {
-		path = m[1] + "{w}." + m[3]
-	}
-	l, ok := seen[car][path]
-	return l, ok
+	d := builtIn()
+	l, ok = d.Cars[car][path]
+	limits.Lock()
+	defer limits.Unlock()
+	return l, limits.build == d.Build, ok
 }
 
 func presetOf(vals []pbValue) string {

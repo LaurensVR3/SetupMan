@@ -61,8 +61,9 @@ func Parse(r io.Reader) (*Setup, error) {
 	}
 	s := &Setup{CarName: fmt.Sprint(car.scalar)}
 	flatten(root, nil, "", s, mainTyres)
-	applyCarUnits(s) // real values for this car (D-141)
-	applyScreens(s)  // the game's own tabs, names and order (D-144)
+	applyCarUnits(s)
+	applyLimits(s)  // real values for this car (D-141)
+	applyScreens(s) // the game's own tabs, names and order (D-144)
 	return s, nil
 }
 

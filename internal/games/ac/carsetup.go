@@ -23,6 +23,8 @@ import (
 // acRange is one setting of a car's setup.ini.
 type acRange struct {
 	min, step float64
+	max       float64
+	hasMax    bool
 	mode      int  // SHOW_CLICKS
 	ratios    bool // a gear ratio list: shown by name in the game, kept as stored here
 }
@@ -100,6 +102,9 @@ func parseRanges(ini []byte) map[string]acRange {
 		r.min, _ = strconv.ParseFloat(kv["MIN"], 64)
 		if s, err := strconv.ParseFloat(kv["STEP"], 64); err == nil && s != 0 {
 			r.step = s
+		}
+		if m, err := strconv.ParseFloat(kv["MAX"], 64); err == nil {
+			r.max, r.hasMax = m, true
 		}
 		r.mode, _ = strconv.Atoi(kv["SHOW_CLICKS"])
 		out[sec] = r

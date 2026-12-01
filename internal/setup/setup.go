@@ -32,6 +32,10 @@ type Field struct {
 	EditStep float64 `json:"editStep,omitempty"`
 	// Range: the lowest and highest value the car allows (nil = not known).
 	Range []float64 `json:"range,omitempty"`
+	// RangeSoft: the limits may not be exactly the installed game's: a value outside is pointed out, never refused.
+	RangeSoft bool `json:"rangeSoft,omitempty"`
+	// ClickStep: the stored number changes by this much at a time (0 = 1).
+	ClickStep float64 `json:"clickStep,omitempty"`
 	// Allowed: the only values the car allows, lowest first.
 	Allowed []float64 `json:"allowed,omitempty"`
 	// NoEdit: shown, but SetupMan can't change it (its meaning or form isn't certain).

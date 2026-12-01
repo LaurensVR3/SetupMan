@@ -81,6 +81,9 @@ func (g *Game) MatchSetup(t game.Telemetry, candidates [][]byte) []int {
 
 // EditSetup changes values in an AC setup file (see Edit).
 func (g *Game) EditSetup(content []byte, edits map[string]string) ([]byte, error) {
+	if err := g.checkLimits(content, edits); err != nil {
+		return nil, err
+	}
 	return Edit(content, edits)
 }
 
@@ -101,7 +104,9 @@ func (g *Game) Detect() game.Detection {
 func (g *Game) ParseSetup(content []byte) ([]setup.Field, error) {
 	fields, err := Parse(content)
 	if err == nil {
-		applyRanges(fields, g.ranges(carModel(fields)))
+		r := g.ranges(carModel(fields))
+		applyRanges(fields, r)
+		applyLimits(fields, r)
 	}
 	return fields, err
 }

@@ -1,0 +1,679 @@
+{
+ "_source": "Highest and lowest clicks per setting, where Race Element (github.com/RiddleTime/Race-Element) publishes them. Only the numbers are used.",
+ "cars": {
+  "alpine_a110_gt4": {
+   "Camber": {
+    "front": [
+     0,
+     50
+    ],
+    "rear": [
+     0,
+     50
+    ]
+   },
+   "Toe": {
+    "front": [
+     0,
+     80
+    ],
+    "rear": [
+     0,
+     80
+    ]
+   },
+   "BrakeBias": {
+    "all": [
+     0,
+     125
+    ]
+   },
+   "PreloadDifferential": {
+    "all": [
+     0,
+     7
+    ]
+   },
+   "BrakePower": {
+    "all": [
+     0,
+     20
+    ]
+   },
+   "SteeringRatio": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "BumpstopRate": {
+    "all": [
+     0,
+     7
+    ]
+   },
+   "RideHeight": {
+    "front": [
+     0,
+     25
+    ],
+    "rear": [
+     0,
+     40
+    ]
+   },
+   "BrakeDucts": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "RearWing": {
+    "all": [
+     0,
+     4
+    ]
+   },
+   "AntiRollBarFront": {
+    "all": [
+     0,
+     3
+    ]
+   },
+   "AntiRollBarRear": {
+    "all": [
+     0,
+     2
+    ]
+   },
+   "BumpSlow": {
+    "all": [
+     0,
+     24
+    ]
+   },
+   "ReboundSlow": {
+    "all": [
+     0,
+     24
+    ]
+   }
+  },
+  "amr_v12_vantage_gt3": {
+   "Camber": {
+    "front": [
+     0,
+     25
+    ],
+    "rear": [
+     0,
+     25
+    ]
+   },
+   "Toe": {
+    "front": [
+     0,
+     80
+    ],
+    "rear": [
+     0,
+     80
+    ]
+   },
+   "BrakeBias": {
+    "all": [
+     0,
+     105
+    ]
+   },
+   "PreloadDifferential": {
+    "all": [
+     0,
+     28
+    ]
+   },
+   "BrakePower": {
+    "all": [
+     0,
+     20
+    ]
+   },
+   "SteeringRatio": {
+    "all": [
+     0,
+     4
+    ]
+   },
+   "BumpstopRate": {
+    "all": [
+     0,
+     22
+    ]
+   },
+   "BumpstopRange": {
+    "front": [
+     0,
+     22
+    ],
+    "rear": [
+     0,
+     68
+    ]
+   },
+   "RideHeight": {
+    "front": [
+     0,
+     25
+    ],
+    "rear": [
+     0,
+     35
+    ]
+   },
+   "BrakeDucts": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "RearWing": {
+    "all": [
+     0,
+     10
+    ]
+   },
+   "AntiRollBarFront": {
+    "all": [
+     0,
+     8
+    ]
+   },
+   "AntiRollBarRear": {
+    "all": [
+     0,
+     8
+    ]
+   },
+   "BumpSlow": {
+    "all": [
+     0,
+     40
+    ]
+   },
+   "BumpFast": {
+    "all": [
+     0,
+     49
+    ]
+   },
+   "ReboundSlow": {
+    "all": [
+     0,
+     40
+    ]
+   },
+   "ReboundFast": {
+    "all": [
+     0,
+     49
+    ]
+   }
+  },
+  "amr_v8_vantage_gt3": {
+   "Camber": {
+    "front": [
+     0,
+     25
+    ],
+    "rear": [
+     0,
+     25
+    ]
+   },
+   "Toe": {
+    "front": [
+     0,
+     80
+    ],
+    "rear": [
+     0,
+     80
+    ]
+   },
+   "BrakeBias": {
+    "all": [
+     0,
+     105
+    ]
+   },
+   "PreloadDifferential": {
+    "all": [
+     0,
+     28
+    ]
+   },
+   "BrakePower": {
+    "all": [
+     0,
+     20
+    ]
+   },
+   "SteeringRatio": {
+    "all": [
+     0,
+     4
+    ]
+   },
+   "BumpstopRate": {
+    "all": [
+     0,
+     22
+    ]
+   },
+   "BumpstopRange": {
+    "front": [
+     0,
+     23
+    ],
+    "rear": [
+     0,
+     68
+    ]
+   },
+   "RideHeight": {
+    "front": [
+     0,
+     25
+    ],
+    "rear": [
+     0,
+     35
+    ]
+   },
+   "BrakeDucts": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "RearWing": {
+    "all": [
+     0,
+     10
+    ]
+   },
+   "AntiRollBarFront": {
+    "all": [
+     0,
+     8
+    ]
+   },
+   "AntiRollBarRear": {
+    "all": [
+     0,
+     8
+    ]
+   },
+   "BumpSlow": {
+    "all": [
+     0,
+     40
+    ]
+   },
+   "BumpFast": {
+    "all": [
+     0,
+     49
+    ]
+   },
+   "ReboundSlow": {
+    "all": [
+     0,
+     40
+    ]
+   },
+   "ReboundFast": {
+    "all": [
+     0,
+     49
+    ]
+   }
+  },
+  "bmw_m2_cs_racing": {
+   "Camber": {
+    "front": [
+     0,
+     20
+    ],
+    "rear": [
+     0,
+     15
+    ]
+   },
+   "Toe": {
+    "front": [
+     0,
+     40
+    ],
+    "rear": [
+     0,
+     31
+    ]
+   },
+   "BrakePower": {
+    "all": [
+     0,
+     20
+    ]
+   },
+   "SteeringRatio": {
+    "all": [
+     0,
+     7
+    ]
+   },
+   "BumpstopRange": {
+    "front": [
+     0,
+     48
+    ],
+    "rear": [
+     0,
+     40
+    ]
+   },
+   "RideHeight": {
+    "front": [
+     0,
+     15
+    ],
+    "rear": [
+     0,
+     15
+    ]
+   },
+   "BrakeDucts": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "RearWing": {
+    "all": [
+     0,
+     4
+    ]
+   },
+   "AntiRollBarFront": {
+    "all": [
+     0,
+     2
+    ]
+   },
+   "AntiRollBarRear": {
+    "all": [
+     0,
+     2
+    ]
+   },
+   "BumpSlow": {
+    "all": [
+     0,
+     19
+    ]
+   },
+   "ReboundSlow": {
+    "all": [
+     0,
+     19
+    ]
+   }
+  },
+  "porsche_991ii_gt3_r": {
+   "Camber": {
+    "front": [
+     0,
+     25
+    ],
+    "rear": [
+     0,
+     25
+    ]
+   },
+   "Toe": {
+    "front": [
+     0,
+     80
+    ],
+    "rear": [
+     0,
+     80
+    ]
+   },
+   "BrakeBias": {
+    "all": [
+     0,
+     105
+    ]
+   },
+   "PreloadDifferential": {
+    "all": [
+     0,
+     28
+    ]
+   },
+   "BrakePower": {
+    "all": [
+     0,
+     20
+    ]
+   },
+   "SteeringRatio": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "BumpstopRate": {
+    "all": [
+     0,
+     22
+    ]
+   },
+   "BumpstopRange": {
+    "front": [
+     0,
+     49
+    ],
+    "rear": [
+     0,
+     50
+    ]
+   },
+   "RideHeight": {
+    "front": [
+     0,
+     32
+    ],
+    "rear": [
+     0,
+     35
+    ]
+   },
+   "BrakeDucts": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "Splitter": {
+    "all": [
+     0,
+     5
+    ]
+   },
+   "RearWing": {
+    "all": [
+     0,
+     12
+    ]
+   },
+   "AntiRollBarFront": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "AntiRollBarRear": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "BumpSlow": {
+    "all": [
+     0,
+     17
+    ]
+   },
+   "BumpFast": {
+    "all": [
+     0,
+     12
+    ]
+   },
+   "ReboundSlow": {
+    "all": [
+     0,
+     17
+    ]
+   },
+   "ReboundFast": {
+    "all": [
+     0,
+     12
+    ]
+   }
+  },
+  "porsche_992_gt3_r": {
+   "Camber": {
+    "front": [
+     0,
+     25
+    ],
+    "rear": [
+     0,
+     25
+    ]
+   },
+   "Toe": {
+    "front": [
+     0,
+     80
+    ],
+    "rear": [
+     0,
+     80
+    ]
+   },
+   "BrakeBias": {
+    "all": [
+     0,
+     105
+    ]
+   },
+   "PreloadDifferential": {
+    "all": [
+     0,
+     28
+    ]
+   },
+   "BrakePower": {
+    "all": [
+     0,
+     20
+    ]
+   },
+   "SteeringRatio": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "BumpstopRate": {
+    "all": [
+     0,
+     22
+    ]
+   },
+   "BumpstopRange": {
+    "front": [
+     0,
+     49
+    ],
+    "rear": [
+     0,
+     50
+    ]
+   },
+   "RideHeight": {
+    "front": [
+     0,
+     32
+    ],
+    "rear": [
+     0,
+     35
+    ]
+   },
+   "BrakeDucts": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "RearWing": {
+    "all": [
+     0,
+     12
+    ]
+   },
+   "AntiRollBarFront": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "AntiRollBarRear": {
+    "all": [
+     0,
+     6
+    ]
+   },
+   "BumpSlow": {
+    "all": [
+     0,
+     17
+    ]
+   },
+   "BumpFast": {
+    "all": [
+     0,
+     12
+    ]
+   },
+   "ReboundSlow": {
+    "all": [
+     0,
+     17
+    ]
+   },
+   "ReboundFast": {
+    "all": [
+     0,
+     12
+    ]
+   }
+  }
+ }
+}

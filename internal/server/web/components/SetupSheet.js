@@ -88,25 +88,33 @@ export const SetupSheet = {
         const x = Number(String(v).replace(",", "."));
         if (!isFinite(x) || (!f.signed && x < 0)) return;
         // what the car allows: the closest of its values, else inside its limits
-        const y = f.allowed ? f.allowed.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a)) : f.range ? Math.min(f.range[1], Math.max(f.range[0], x)) : x;
+        const y = f.rangeSoft ? x : f.allowed ? f.allowed.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a)) : f.range ? Math.min(f.range[1], Math.max(f.range[0], x)) : x;
         const t = String(Number(y.toFixed(5)));
         if (Number(t) === Number(f.value)) delete edits[f.path];
         else edits[f.path] = t;
         return;
       }
       const r = Math.round(Number(v));
-      const n = f.signed ? r : Math.max(0, r);
+      const n = f.range && !f.rangeSoft ? Math.min(f.range[1], Math.max(f.range[0], r)) : f.signed ? r : Math.max(0, r);
       if (!isFinite(n)) return;
       if (String(n) === String(f.value)) delete edits[f.path];
       else edits[f.path] = String(n);
     }
     const step = (f, d) => {
       const x = Number(current(f));
-      if (!f.allowed) return setValue(f, x + d * (f.editStep || 1));
+      if (!f.allowed) return setValue(f, x + d * (f.editStep || f.clickStep || 1));
       const next = d > 0 ? f.allowed.find((v) => v > x + 1e-6) : [...f.allowed].reverse().find((v) => v < x - 1e-6);
       if (next !== undefined) setValue(f, next);
     };
-    const limitText = (f) => (f.allowed ? "This car allows " + f.allowed.join(", ") : f.range ? `This car allows ${f.range[0]} to ${f.range[1]}, in steps of ${f.editStep || 1}` : null);
+    // limits in what the page shows (real values for clicks)
+    const inReal = (f, x) => (f.table && f.table.length ? f.table[x] ?? x : f.real && !(f.editStep > 0) ? Number(((f.offset || 0) + x * (f.step || 1)).toFixed(3)) : x);
+    const limitText = (f) => {
+      if (!f.range) return null;
+      const u = f.unit ? " " + f.unit : "";
+      const text = f.allowed ? f.allowed.join(", ") + u : inReal(f, f.range[0]) + " to " + inReal(f, f.range[1]) + u + (f.real && !(f.editStep > 0) ? ` (${f.range[0]} to ${f.range[1]} clicks)` : "");
+      return "This car allows " + text + (f.rangeSoft ? " according to SetupMan; your version of the game may differ" : "");
+    };
+    const outside = (f) => { if (!f.range) return false; const x = Number(current(f)); return f.allowed ? !f.allowed.some((v) => Math.abs(v - x) < 1e-6 + Math.abs(v) * 1e-5) : x < f.range[0] - 1e-6 || x > f.range[1] + 1e-6; };
     const changeCount = computed(() => Object.keys(edits).length);
     function discard() {
       for (const k of Object.keys(edits)) delete edits[k];
@@ -117,13 +125,13 @@ export const SetupSheet = {
       if (asNew && !askName.value) { askName.value = true; return; }
       emit("save", { edits: { ...edits }, newName: asNew ? newName.value.trim() : "" });
     }
-    return { real, showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, limitText, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
+    return { real, showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, limitText, outside, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
   },
   template: `
     <div class="sheet">
       <div class="compare-tools">
         <button v-if="editable && !editing" type="button" class="btn btn-primary" @click="editing = true">Change values</button>
-        <span v-if="editing" class="sheet-editing">Use − and + or type a number. {{ real ? 'Numbers are the values the game shows. Where SetupMan knows the limits of the car (point at the number), it keeps to them. Elsewhere stay within what the game allows: AC EVO takes the closest value it allows.' : 'Numbers are the values stored in the setup file: clicks for most settings, not degrees.' }}</span>
+        <span v-if="editing" class="sheet-editing">Use − and + or type a number. {{ real ? 'Numbers are the values the game shows. Where SetupMan knows the limits of the car (point at the number), it keeps to them. A value outside them is marked in orange.' : 'Numbers are the values stored in the setup file: clicks for most settings, not degrees. Point at a number to see what the car allows; a value outside it is marked in orange.' }}</span>
         <label class="switch" title="Settings the game doesn't show on its setup screens, such as the car name and values it works out itself"><input type="checkbox" v-model="showAll"><span></span>Also show hidden settings</label>
         <span v-if="!editing" class="compare-count">Values are shown as in the game where SetupMan knows the car; other numbers are the game's own steps (clicks). Settings in grey are ignored when comparing setups.</span>
       </div>
@@ -147,9 +155,9 @@ export const SetupSheet = {
                 <td class="ct-val" :title="f.kind === 'float' ? f.value : ''">
                   <template v-if="canEdit(f)">
                     <span class="stepper">
-                      <button type="button" :aria-label="'Lower ' + f.label" @click="step(f, -1)" :disabled="f.range ? Number(current(f)) <= f.range[0] : !f.signed && Number(current(f)) <= 0">−</button>
-                      <input :value="current(f)" @change="setValue(f, $event.target.value); $event.target.value = current(f)" inputmode="decimal" :aria-label="f.label" :title="limitText(f)">
-                      <button type="button" :aria-label="'Raise ' + f.label" @click="step(f, 1)" :disabled="f.range ? Number(current(f)) >= f.range[1] : !!(f.choices && f.choices.length) && Number(current(f)) >= f.choices.length - 1">+</button>
+                      <button type="button" :aria-label="'Lower ' + f.label" @click="step(f, -1)" :disabled="f.range && !f.rangeSoft ? Number(current(f)) <= f.range[0] : !f.signed && Number(current(f)) <= 0">−</button>
+                      <input :value="current(f)" @change="setValue(f, $event.target.value); $event.target.value = current(f)" inputmode="decimal" :aria-label="f.label" :title="limitText(f)" :class="{ 'is-outside': outside(f) }">
+                      <button type="button" :aria-label="'Raise ' + f.label" @click="step(f, 1)" :disabled="f.range && !f.rangeSoft ? Number(current(f)) >= f.range[1] : !!(f.choices && f.choices.length) && Number(current(f)) >= f.choices.length - 1">+</button>
                     </span>
                     <span v-if="hasReal(f) || (f.choices && f.choices.length)" class="was">{{ shown({ ...f, value: current(f) }) }}</span>
                     <span v-if="changed(f)" class="was">was {{ shown(f) }}</span>
