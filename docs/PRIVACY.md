@@ -43,7 +43,7 @@ MapTiler key are never copied.
 | What | Goes to | When | What is sent |
 |---|---|---|---|
 | Brand logos | Wikimedia Commons | The first time a car brand is shown; cached afterwards | The logo's file name |
-| LFM next race | Low Fuel Motorsport | Only if you enter your LFM ID (Race prep) | Your LFM ID or a race number |
+| LFM next race | Low Fuel Motorsport | Only if you enter your LFM ID (Settings, External platforms) or a race number (Race prep) | Your LFM ID or a race number |
 | 3D terrain | Mapzen terrain tiles (Amazon S3) | The first time you open a track in 3D; kept | The map tiles around the circuit |
 | Roads for rally stages and street circuits (3D) | OpenFreeMap (map tiles); Overpass only when that can't be reached | The first time you open such a track in 3D; kept | Which map tiles: the area around the place found or entered |
 | Track location (3D) | OpenStreetMap (Nominatim, and Overpass or OpenStreetMap's own server) | The first time you open a track in 3D that SetupMan has no map of, such as a modded AC track, or when you enter its location; kept | The track's name and country or coordinates, or what you entered |

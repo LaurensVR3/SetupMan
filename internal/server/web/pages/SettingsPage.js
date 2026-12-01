@@ -13,7 +13,13 @@ import { TeleLapsDialog } from "../components/TeleLaps.js";
 import { ExtBadge, openPackFile } from "../components/DataPack.js";
 import { lapTime } from "../components/LapTimes.js";
 
-const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemetry"], ["compare", "Comparing & history"], ["backups", "Backups & bin"], ["packs", "Data packs"], ["network", "Network"], ["about", "About"]];
+const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemetry"], ["compare", "Comparing & history"], ["backups", "Backups & bin"], ["packs", "Data packs"], ["platforms", "External platforms"], ["network", "Network"], ["about", "About"]];
+
+// External platforms: key = its place in the settings. A new platform is one entry here and one field in settings.go.
+const PLATFORMS = [
+  { key: "lfmId", name: "Low Fuel Motorsport", label: "LFM ID", numeric: true, placeholder: "e.g. 12345",
+    text: "With your LFM ID, Race prep shows your next LFM race: track, session times, mandatory stops and the server's weather settings, and fills in Race prep for it. The ID is the number in your LFM profile address (lowfuelmotorsport.com/profile/number). It is kept on this PC and only sent to LFM. Leave empty to not use LFM." },
+];
 
 // About → Features per game: true = yes, false = no, text = yes with a remark.
 const FEATURE_GAMES = ["ACC", "AC", "AC EVO", "AC Rally"];
@@ -378,8 +384,9 @@ export const SettingsPage = {
     const setVisibility = (id, v) => save((n) => { gameCfg(n, id).visibility = v; });
     const setLogos = (on) => save((n) => { n.downloadLogos = on; });
     // LFM ID for the next race in Race prep (D-142).
-    const lfmId = ref(store.settings?.lfmId || "");
-    const saveLfm = () => save((n) => { n.lfmId = String(lfmId.value || "").trim(); });
+    // External platforms: your ID on each (one entry in PLATFORMS per platform).
+    const platformIds = reactive(Object.fromEntries(PLATFORMS.map((p) => [p.key, store.settings?.[p.key] || ""])));
+    const savePlatform = (p) => save((n) => { n[p.key] = String(platformIds[p.key] || "").trim(); });
     // 3D telemetry (D-190): the user's own MapTiler key, and the offline aerial photos kept per track
     const mapTilerKey = ref(store.settings?.mapTilerKey || "");
     const showKey = ref(false);
@@ -533,7 +540,7 @@ export const SettingsPage = {
     const visLabel = { auto: "When installed", show: "Always", hide: "Never" };
     // GitHub issue forms (D-156); the forms read ?version= into their version field.
     const issueUrl = (form) => `https://github.com/LaurensVR3/SetupMan/issues/new?template=${form}&version=${encodeURIComponent(store.app?.number || "")}`;
-    return { issueUrl, lfmId, saveLfm, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
+    return { issueUrl, PLATFORMS, platformIds, savePlatform, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
       hist, preview, applyHistory, countNodes, setEndurance, autostart, setAutostart,
       manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, allBackups, backUpNow, downloadFull, plural, bfGame, setBfTele, teleBack, teleBackDlg, askTeleBack, doTeleBack, binGames, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
       teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
@@ -1114,16 +1121,16 @@ export const SettingsPage = {
           </div>
         </section>
 
-        <section v-if="tab === 'general'" class="settings-section">
-          <h2>Low Fuel Motorsport</h2>
-          <div class="setting setting-stack">
+        <section v-if="tab === 'platforms'" class="settings-section">
+          <h2>External platforms</h2>
+          <div v-for="p in PLATFORMS" :key="p.key" class="setting setting-stack">
             <div class="setting-text">
-              <h3>LFM ID</h3>
-              <p>With your LFM ID, Race prep shows your next LFM race: track, session times, mandatory stops and the server's weather settings, and fills in Race prep for it. The ID is the number in your LFM profile address (lowfuelmotorsport.com/profile/<i>number</i>). It is kept on this PC and only sent to LFM. Leave empty to not use LFM.</p>
+              <h3>{{ p.name }}</h3>
+              <p>{{ p.text }}</p>
             </div>
             <div class="folder-row">
-              <input type="text" v-model="lfmId" inputmode="numeric" placeholder="e.g. 12345" spellcheck="false" aria-label="LFM ID" @keyup.enter="saveLfm">
-              <button type="button" class="btn btn-sm" :disabled="String(lfmId || '').trim() === (s.lfmId || '')" @click="saveLfm">Save</button>
+              <input type="text" v-model="platformIds[p.key]" :inputmode="p.numeric ? 'numeric' : null" :placeholder="p.placeholder" spellcheck="false" :aria-label="p.label" @keyup.enter="savePlatform(p)">
+              <button type="button" class="btn" :disabled="String(platformIds[p.key] || '').trim() === (s[p.key] || '')" @click="savePlatform(p)">Save {{ p.label }}</button>
             </div>
           </div>
         </section>

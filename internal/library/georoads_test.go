@@ -1,20 +1,34 @@
 package library
 
 import (
+	"strings"
 	"testing"
 
 	"setupman/internal/telemetry"
 )
 
 func TestStageNames(t *testing.T) {
-	got := stageNames("Sweden Ransbysätter East")
-	want := []string{"Ransbysätter East, Sweden", "Ransbysätter, Sweden", "Sweden Ransbysätter East"}
-	if len(got) != len(want) {
-		t.Fatal(got)
+	for name, want := range map[string][]string{
+		"Sweden Ransbysätter East": {"Ransbysätter East, Sweden", "Ransbysätter, Sweden", "Ransbysätter forest, Sweden"},
+		"Wales Hafren North":       {"Hafren North, Wales", "Hafren, Wales", "Hafren forest, Wales"},
+		"Monte-Carlo Sisteron":     {"Sisteron, Monte-Carlo", "Sisteron forest, Monte-Carlo", "Sisteron"},
+		"Livigno":                  {"Livigno"},
+	} {
+		got := stageNames(name)
+		if len(got) > maxNames || len(got) < len(want) {
+			t.Errorf("%s: %q", name, got)
+			continue
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("%s: %q, want %q", name, got[i], want[i])
+			}
+		}
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("%q, want %q", got[i], want[i])
+	turini := strings.Join(stageNames("Monte-Carlo La Bollène-Vésubie Col De Turini"), "|")
+	for _, q := range []string{"|Col De Turini", "|La Bollène-Vésubie|"} {
+		if !strings.Contains(turini+"|", q) {
+			t.Error(turini)
 		}
 	}
 }

@@ -148,7 +148,7 @@ export const ManualPage = {
             </section>
             <section id="m-lfm">
               <h2>Low Fuel Motorsport</h2>
-              <p>With your LFM ID in Settings → General, Race prep shows your next LFM race: track, start time, session lengths, mandatory stops and the server's weather settings exactly as LFM sets them (for ACC: air temperature, cloud level, rain and randomness). These are settings, not a forecast; the link to the ACC weather simulator (Lenny's Lounge) shows what weather they can give.</p>
+              <p>With your LFM ID in Settings → External platforms, Race prep shows your next LFM race: track, start time, session lengths, mandatory stops and the server's weather settings exactly as LFM sets them (for ACC: air temperature, cloud level, rain and randomness). These are settings, not a forecast; the link to the ACC weather simulator (Lenny's Lounge) shows what weather they can give.</p>
               <p>Any other race can be shown by its race number; <b>Next race in series</b> replaces a race with the one after it, and <b>Remove</b> takes a race off the list. A race you signed off from on LFM is no longer shown; select <b>Refresh</b> after signing up or off. <b>Prepare for this race</b> fills in Race prep: your car from the entry list, the track, the race length, the mandatory stops and, when Race prep is set to air temperature, the server's temperature.</p>
             </section>
             <section id="m-fuel">
@@ -171,7 +171,7 @@ export const ManualPage = {
             <section id="m-weekend">
               <h2>A race weekend, step by step</h2>
               <ol class="manual-steps">
-                <li><b>Before practice:</b> check that the extra telemetry log is enabled (Settings → Telemetry); for an LFM race, have your LFM ID in Settings → General.</li>
+                <li><b>Before practice:</b> check that the extra telemetry log is enabled (Settings → Telemetry); for an LFM race, have your LFM ID in Settings → External platforms.</li>
                 <li><b>Practice</b> in the setup you plan to race. If <b>Manual setup select</b> appears, click the right setup once. Drive at least 5 clean laps on race fuel.</li>
                 <li><b>Race prep:</b> choose the race and its temperature; it ranks your setups and shows the fuel plan from your practice laps. For another temperature, use <b>More → Adjust for another temperature</b> on the setup.</li>
                 <li><b>Fuel calculator</b> (from the track page): race length, mandatory stops, the time a stop costs (filled in from your recorded stops when the box is empty) and safety margin; the fuel to start with and to add per stop.</li>

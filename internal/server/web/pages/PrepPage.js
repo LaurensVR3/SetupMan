@@ -266,12 +266,12 @@ export const PrepPage = {
         <div class="prep-lfm-head">
           <h2 id="lfm-h" class="panel-title">Low Fuel Motorsport</h2>
           <form class="prep-lfm-number" @submit.prevent="loadRace(lfm.number)">
-            <input v-model="lfm.number" inputmode="numeric" placeholder="Race number" aria-label="LFM race number">
+            <input v-model="lfm.number" inputmode="numeric" placeholder="Race number" aria-label="LFM race number (of a race, not your LFM ID)" title="The number of a race on LFM. Your LFM ID is in Settings → External platforms.">
             <button type="submit" class="btn btn-sm" :disabled="!lfm.number || lfm.loading">Show race</button>
             <button v-if="lfm.configured" type="button" class="btn btn-sm btn-quiet" :disabled="lfm.loading" @click="loadNext" title="Ask LFM again for your next race (after signing up or off)">Refresh</button>
           </form>
         </div>
-        <p v-if="!lfm.configured && !lfm.races.length" class="panel-hint">Enter your LFM ID in <router-link to="/settings">Settings → General</router-link> to see your next LFM race here, or enter a race number.</p>
+        <p v-if="!lfm.configured && !lfm.races.length" class="panel-hint">Enter your LFM ID in <router-link to="/settings?tab=platforms">Settings → External platforms</router-link> to see your next LFM race here, or enter a race number.</p>
         <p v-else-if="lfm.loading && !lfm.races.length" class="panel-hint">Asking LFM…</p>
         <p v-else-if="lfm.configured && !lfm.races.length && !lfm.error && lfm.removed" class="panel-hint">No race shown. Select Refresh to see your next LFM race, or enter a race number.</p>
         <p v-else-if="lfm.configured && !lfm.races.length && !lfm.error" class="panel-hint">LFM shows no upcoming race for you. Enter a race number to see any race.</p>

@@ -103,17 +103,29 @@ func (l *Library) roadFit(gameID, track string) *telemetry.GeoFit {
 	return l.keptGeoOf(gameID, track).Fit
 }
 
+// stageHints: stages whose name OpenStreetMap's search doesn't know as a place.
+var stageHints = map[string]string{"hafren": "52.475, -3.66", "livigno": "46.538, 10.135"}
+
 // tryNames looks a track up by names and tries the roads there: several places can have the same name (Munster is
-// also a village 100 km from the Munster of the rally), so up to four are tried.
+// also a village 100 km from the Munster of the rally), so up to five are tried.
 func (l *Library) tryNames(gameID, track string, names []string, lines []geoLine) (bool, error) {
 	tried, seen := 0, []maps3d.Place(nil)
+	for word, where := range stageHints { // a hint where to look; whether it is right, the driven line decides
+		if p, ok := readPlace(where); ok && strings.Contains(strings.ToLower(track), word) {
+			tried++
+			seen = append(seen, p)
+			if done, err := l.tryRoads(gameID, track, p, lines, "its name"); done || err != nil {
+				return done, err
+			}
+		}
+	}
 	for _, q := range names {
 		ps, err := l.Maps.Search(q)
 		if err != nil {
 			return false, err
 		}
 		for _, p := range ps {
-			if tried == 4 {
+			if tried == 5 {
 				return false, nil
 			}
 			if !far(p, seen) {
@@ -158,16 +170,42 @@ func far(p maps3d.Place, seen []maps3d.Place) bool {
 	return true
 }
 
-// stageNames are the names to look a stage up by: "Sweden Ransbysätter East" is the rally, the place and which part.
+// stageNames are the names to look a stage up by, the most precise first: "Sweden Ransbysätter East" is the rally, the
+// place and which part of it. Which words are the place isn't known ("Monte-Carlo La Bollène-Vésubie Col De Turini",
+// "Wales Hafren North"), so words are left out from the end and from the front.
 func stageNames(name string) []string {
 	w := strings.Fields(strings.ReplaceAll(name, "_", " "))
-	var out []string
-	if len(w) >= 2 {
-		rally, place := w[0], w[1:]
-		out = append(out, strings.Join(place, " ")+", "+rally)
-		if len(place) > 1 {
-			out = append(out, strings.Join(place[:len(place)-1], " ")+", "+rally)
-		}
+	if len(w) < 2 {
+		return w
 	}
-	return append(out, strings.Join(w, " "))
+	rally, place := w[0], w[1:]
+	var out []string
+	add := func(words []string, suffix string) {
+		if len(out) == maxNames || len(words) == 1 && len([]rune(words[0])) < 4 {
+			return
+		}
+		q := strings.Join(words, " ") + suffix
+		for _, o := range out {
+			if o == q {
+				return
+			}
+		}
+		out = append(out, q)
+	}
+	n := len(place)
+	add(place, ", "+rally)
+	if n > 1 {
+		add(place[:n-1], ", "+rally)
+	}
+	add(place[:1], " forest, "+rally) // many gravel stages are named after their forest
+	for k := 1; k < n; k++ {
+		add(place[:n-k], "")
+		add(place[k:], "")
+	}
+	add(place, "")
+	add(w, "")
+	return out
 }
+
+// maxNames: a search takes a second.
+const maxNames = 10
