@@ -7,7 +7,7 @@ see [Feedback in the README](README.md#feedback). Ideas and questions are welcom
 
 - **Something wrong, or a value that differs from the game**: use the forms under
   [New issue](https://github.com/LaurensVR3/SetupMan/issues/new/choose), or Settings → About → Feedback in the
-  app (fills in your version). Attach `setupman.log` (Settings → About → Open log folder).
+  app (fills in your version). Attach `setupman.log` (Settings → About → Open log folder). [What to test first](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
 - **Questions, ideas, your setup workflow**: [Discussions](https://github.com/LaurensVR3/SetupMan/discussions).
 
 ## Building
@@ -21,18 +21,16 @@ go test ./...
 go build -ldflags "-H=windowsgui" -o SetupMan.exe ./cmd/setupman
 ```
 
-Leave out `-ldflags "-H=windowsgui"` to see the log in a console. For development, run
-`SetupMan.exe --no-browser --no-tray --port 8766`.
+Leave out `-ldflags "-H=windowsgui"` to see the log in a console.
 
-To try changes without touching your real data, give the test run its own data folder and a **copy** of your
-setups:
+**Run it with a test folder.** `--test` keeps everything inside one new or empty folder (own data, settings and game folders, no
+tray icon, port 8766), so your real setups and your own SetupMan are never touched:
 
 ```powershell
-$env:APPDATA = "C:\Temp\setupman-test"
-.\SetupMan.exe --no-tray --port 8766
+.\SetupMan.exe --test C:\Temp\setupman-test
 ```
 
-Then point Settings → Games at a copy of your setups folder.
+Copy some setups into it, for example into `C:\Temp\setupman-test\Documents\Assetto Corsa Competizione\Setups`.
 
 ## Ground rules
 
@@ -40,7 +38,8 @@ These keep SetupMan safe and simple. A pull request that breaks one can't be mer
 
 - **Never write to a player's setups folder** unless folder management is enabled for that game. The only
   code that writes there is in `internal/library/staging.go`, `internal/library/rename.go` and the backup
-  restore in `internal/folderbackup`. Every read of a setups folder goes through `internal/lastopened`.
+  restore in `internal/folderbackup`. Telemetry files of a game are only moved (to the Recycle Bin, `teledelete.go`) or put back
+  when missing (`backupfolder/restore.go`), both on the player's button. Every read of a setups folder goes through `internal/lastopened`.
 - **Pure Go**: standard library and `golang.org/x/sys` (plus the libraries already in `go.mod`). No cgo: it
   must build with `CGO_ENABLED=0`.
 - **No frontend build step**: the pages are Vue 3 ES modules in `internal/server/web/`, with libraries
@@ -48,7 +47,8 @@ These keep SetupMan safe and simple. A pull request that breaks one can't be mer
 - **Light on the PC**: nothing polls heavily; idle CPU stays well under 0.5 % of one core. Players run
   this next to a sim.
 - **Plain language** in the app, the Manual and the docs: written for racers, not programmers.
-- **No personal details** in files, tests or commits (IP addresses, machine names, real names).
+- **No personal details** in files, tests, commits or the log (IP addresses, machine names, real names); `internal/privatelog` keeps
+  them out of the log.
 
 ## Finding your way
 
@@ -64,7 +64,10 @@ These keep SetupMan safe and simple. A pull request that breaks one can't be mer
 | `internal/fuel` | Fuel plans for race and qualifying |
 | `internal/motec`, `internal/telemetry` | Reading MoTeC files, lap analysis, track maps, 3D placement |
 | `internal/server` | The web server and API; the pages in `internal/server/web/` |
-| `internal/folderbackup`, `internal/fullbackup` | Backups and restore |
+| `internal/folderbackup`, `internal/fullbackup`, `internal/backupfolder` | Backups and restore |
+| `internal/maps3d` | Terrain, roads and aerial photos for the 3D view |
+| `internal/recycle` | Moving files to the Windows Recycle Bin |
+| `internal/privatelog` | Keeping personal details out of the log |
 
 [`SetupMan Spec.md`](SetupMan%20Spec.md) holds every design decision (the D-xx table). If a change alters
 how SetupMan behaves, add a decision there. [`CLAUDE.md`](CLAUDE.md) has the same rules in short form.

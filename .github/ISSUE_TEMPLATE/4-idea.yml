@@ -1,7 +1,11 @@
 name: Idea or missing feature
-description: Something SetupMan could do better, or a game it should support.
+description: Something SetupMan could do better, or a game or platform it should support.
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Not sure yet, or want to hear what others think? Start in [Discussions](https://github.com/LaurensVR3/SetupMan/discussions). What is planned is on the [roadmap](https://github.com/LaurensVR3/SetupMan/blob/main/docs/ROADMAP.md).
   - type: textarea
     id: idea
     attributes:
@@ -24,4 +28,10 @@ body:
         - Assetto Corsa (AC)
         - Assetto Corsa EVO (AC EVO)
         - Assetto Corsa Rally (AC Rally)
-        - A game SetupMan doesn't support yet (say which above)
+        - A game or platform SetupMan doesn't support yet (say which above)
+  - type: input
+    id: version
+    attributes:
+      label: SetupMan version
+      description: Settings → About.
+      placeholder: "1.0.0"

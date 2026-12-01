@@ -27,10 +27,11 @@ const FEATURES = [
   ["Read, compare and keep every version", true, true, true, true],
   ["Change values", true, true, "Most settings", "Numbers, game closed"],
   ["Values in real units (degrees, mm, N/m)", true, "With AC installed", true, true],
+  ["Limits of the car", "Marked; all of 6 cars, part of most", "Refused; with AC installed", "Refused (71 cars)", "Marked (20 cars)"],
   ["Choose which setups the game lists", true, true, true, false],
   ["Rename, remove duplicates, naming standard", true, true, true, false],
   ["Record laps or stages", true, "No valid-lap flag", true, true],
-  ["Recognise the setup driven", true, true, true, "Chosen by hand"],
+  ["Recognise the setup driven", true, true, "By its values", "Chosen by hand"],
   ["Pit stop advice", true, true, true, "No pit stops"],
   ["Adjust for temperature", true, true, false, false],
   ["Race prep and fuel calculator", true, true, true, "No fuel use"],
@@ -764,7 +765,7 @@ export const SettingsPage = {
             <div v-else-if="g.telemetry" class="setting setting-stack">
               <div class="setting-text">
                 <h3>MoTeC folder</h3>
-                <p>SetupMan reads the MoTeC telemetry {{ g.short }} writes. Sessions SetupMan recorded get their setup automatically; for older sessions, choose the setup on the track's Sessions tab. SetupMan only reads these files and never changes, moves or deletes them.</p>
+                <p>SetupMan reads the MoTeC telemetry {{ g.short }} writes. Sessions SetupMan recorded get their setup automatically; for older sessions, choose the setup on the track's Sessions tab. SetupMan never changes these files. Only <b>Delete…</b> on a session moves them, to the Recycle Bin, after you confirm.</p>
                 <p v-if="g.detectedTelemetry">Found automatically: <code>{{ g.detectedTelemetry }}</code>. Leave empty to use it.</p>
                 <p v-else-if="teleValue(g)">{{ g.short }}'s own MoTeC folder was not found on this PC; SetupMan uses the folder below.</p>
                 <p v-else>Not found automatically. {{ g.short }} creates the folder once it has written telemetry; or choose a folder below.</p>
@@ -1159,7 +1160,7 @@ export const SettingsPage = {
           <h2>SetupMan</h2>
           <p v-if="app.number"><b>Version {{ app.number }}</b><template v-if="app.commit">, build {{ app.commit }}<template v-if="app.dirty"> (with uncommitted changes)</template></template><template v-if="app.built"> of {{ app.built }}</template></p>
           <p v-if="app.host">Running on computer <b>{{ app.host }}</b></p>
-          <p>SetupMan is free and open source (MIT licence). It only changes a game's setups folder when folder management is enabled for that game, and it creates a backup first.</p>
+          <p>SetupMan is free and open source (MIT licence). It only changes a game's setups folder when folder management is enabled for that game, or when you select Write to AC Rally, and it creates a backup first.</p>
           <ul class="about-links">
             <li><a href="https://github.com/LaurensVR3/SetupMan" target="_blank" rel="noopener">SetupMan on GitHub</a></li>
             <li><a href="https://github.com/LaurensVR3/SetupMan/releases/latest" target="_blank" rel="noopener">Latest version</a></li>
@@ -1170,7 +1171,7 @@ export const SettingsPage = {
         <!-- Feedback (D-156): each button opens the matching GitHub form with this version filled in -->
         <section v-if="tab === 'about'" class="settings-section about">
           <h2>Feedback</h2>
-          <p>SetupMan is new and so far tested on one sim rig, mostly with ACC. Reports from players make it better quickly, especially for AC, AC EVO and AC Rally. Each button opens a short form on GitHub (a free GitHub account is needed) with your version already filled in.</p>
+          <p>Version 1.0 is tested on one sim rig, with all four games. Your PC, cars, tracks and mods are different, so every report helps, also a short one that everything works. Each button opens a form on GitHub (a free GitHub account is needed) with your version already filled in.</p>
           <div class="feedback-actions">
             <a class="btn btn-primary" :href="issueUrl('1-problem.yml')" target="_blank" rel="noopener">Report a problem</a>
             <a class="btn" :href="issueUrl('2-values.yml')" target="_blank" rel="noopener">A value differs from the game</a>
@@ -1180,7 +1181,7 @@ export const SettingsPage = {
           <div class="setting">
             <div class="setting-text">
               <h3>Log file</h3>
-              <p><code>setupman.log</code> lists what SetupMan saw of your games: sessions, laps, which setup it recognised and changes in the setups folders. Drag it into your report; it helps most. It contains your setup names and nothing else personal.</p>
+              <p><code>setupman.log</code> lists what SetupMan saw of your games: sessions, laps, which setup it recognised and changes in the setups folders. Drag it into your report; it helps most. Your Windows user name, the computer name, addresses on your network and network folders are left out. It does contain your setup names, the folders of your games and the name of a 3D location you entered: read it first if you like.</p>
             </div>
             <div class="setting-actions">
               <button v-if="network.host" type="button" class="btn" @click="openFolder('log')">Open log folder</button>
@@ -1212,9 +1213,9 @@ export const SettingsPage = {
         <section v-if="tab === 'about'" class="settings-section about">
           <h2>Credits</h2>
           <p>Brand logos: Wikimedia Commons. Logos are trademarks of their owners and are only used to identify the cars.</p>
-          <p>Real values for ACC cars: the open-source Race Element project.</p>
+          <p>Real values and limits for ACC cars: the open-source Race Element project. Limits of AC EVO, AC Rally and AC cars: the numbers in the games' own data.</p>
           <p>3D track view: three.js (MIT licence).</p>
-          <p>3D map data: race track lines © OpenStreetMap contributors (ODbL); terrain: Mapzen terrain tiles; satellite photos: MapTiler, with your own key; offline aerial photos: government sources, credited on the view.</p>
+          <p>3D map data: race track lines © OpenStreetMap contributors (ODbL); roads: OpenFreeMap © OpenMapTiles, data from OpenStreetMap; terrain: Mapzen terrain tiles; satellite photos: MapTiler, with your own key; offline aerial photos: government sources, credited on the view.</p>
           <p>Official turn numbers: circuit maps from Wikimedia Commons.</p>
         </section>
         <TeleLapsDialog ref="teleLapsDlg" :game="teleLapsGame.id" :short="teleLapsGame.short" />

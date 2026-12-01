@@ -1,11 +1,11 @@
-name: A setup value differs from the game
-description: SetupMan shows a different number or name than the game's setup screen (camber, ride height, pressures, fuel …).
+name: A value, limit or name differs from the game
+description: SetupMan shows a different number, limit, step or name than the game's setup screen.
 labels: ["car data"]
 body:
   - type: markdown
     attributes:
       value: |
-        SetupMan shows values the way the game does, using a table per car. When a number is off, the table for that car needs fixing. A screenshot of SetupMan's Setup tab next to the game's screen is the quickest way to show it.
+        SetupMan shows values the way the game does, with data per car. When something is off, the data of that car needs fixing. A screenshot of SetupMan's Setup tab next to the game's screen is the quickest way to show it.
   - type: dropdown
     id: game
     attributes:
@@ -17,10 +17,23 @@ body:
         - Assetto Corsa Rally (AC Rally)
     validations:
       required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What differs?
+      options:
+        - A value
+        - A limit (the lowest or highest value SetupMan shows or accepts)
+        - The step of − and +
+        - A name, or where the setting is on the page
+        - A setting is missing
+    validations:
+      required: true
   - type: input
     id: car
     attributes:
       label: Car
+      description: For a mod, also its name or where it comes from.
       placeholder: "Porsche 718 Cayman GT4"
     validations:
       required: true
@@ -47,13 +60,21 @@ body:
     validations:
       required: true
   - type: input
+    id: gameversion
+    attributes:
+      label: Game version
+      description: As the game's menu shows it. Limits can change with an update.
+      placeholder: "ACC 1.10.4"
+  - type: input
     id: version
     attributes:
       label: SetupMan version
       description: Settings → About.
-      placeholder: "0.23.0"
+      placeholder: "1.0.0"
+    validations:
+      required: true
   - type: textarea
     id: files
     attributes:
       label: Screenshots and the setup file
-      description: A screenshot of both screens helps most. You can also drag the setup file here (from the game's setups folder), so we can check the raw value.
+      description: A screenshot of both screens helps most. You can also drag the setup file here (zipped, from the game's setups folder), so we can check the raw value.

@@ -1,56 +1,80 @@
 name: Test report for a game
-description: You tried SetupMan with a game and want to tell what works and what doesn't. Especially welcome for AC, AC EVO and AC Rally.
+description: You tried SetupMan with a game and want to tell what works and what doesn't. "Everything works" is a useful report too.
 labels: ["test report"]
 body:
   - type: markdown
     attributes:
       value: |
-        ACC has been tested on a real rig; the other games were built from public documentation, so every report helps. Tick what worked, leave the rest unticked, and add notes where something was off. Takes about ten minutes of driving.
+        All four games were driven on one sim rig. Your PC, cars, tracks and mods are different, so every report helps. Tick what you tried and worked; about ten minutes of driving is enough. What to test first is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
   - type: dropdown
     id: game
     attributes:
       label: Game
       options:
+        - Assetto Corsa Competizione (ACC)
         - Assetto Corsa (AC)
         - Assetto Corsa EVO (AC EVO)
         - Assetto Corsa Rally (AC Rally)
-        - Assetto Corsa Competizione (ACC)
+    validations:
+      required: true
+  - type: dropdown
+    id: overall
+    attributes:
+      label: How did it go?
+      options:
+        - Everything I tried worked
+        - Mostly, with small things
+        - Something important didn't work
     validations:
       required: true
   - type: checkboxes
     id: worked
     attributes:
-      label: What worked?
+      label: What did you try, and worked?
+      description: Leave what you didn't try unticked. What you tried and did not work goes in the box below.
       options:
-        - label: SetupMan found the game and its setups by itself (Games page)
+        - label: SetupMan found the game and its setups by itself
         - label: The setup values match the game's setup screen
+        - label: The limits match the game's sliders
+        - label: A value changed in SetupMan showed up in the game
+        - label: Choosing which setups the game lists (folder management) worked
         - label: The top bar says the game is running, and "Driving" when on track
-        - label: Laps were recorded (setup page → Lap times)
+        - label: My laps or stages were recorded
         - label: SetupMan recognised the setup I drove (or offered Manual setup select)
         - label: The Pit stop page showed fuel and tyre advice during a session
-        - label: Choosing which setups the game lists (folder management) worked
-        - label: Changing a value in SetupMan showed up in the game
-  - type: input
-    id: program
-    attributes:
-      label: The game's program name
-      description: "While driving: Task Manager → Details. SetupMan knows a game runs from this name, so it's very useful."
-      placeholder: "acs.exe"
+        - label: Race prep and the fuel calculator gave sensible numbers
+        - label: My laps or stages are on the Telemetry page and open in Lap analysis
+        - label: The 3D view puts the track or stage in the right place
+        - label: A backup, or restoring one, worked
+        - label: A data pack (export or import) worked
+        - label: SetupMan on a phone, tablet or other PC worked
+        - label: I noticed no loss of frame rate
   - type: textarea
     id: notes
     attributes:
-      label: What was off?
-      description: For each unticked item, what you saw. Car and track help.
+      label: What was off, or what was good?
+      description: For anything that didn't work, what you saw. Car and track or stage help, and for a mod its name.
+  - type: input
+    id: gameversion
+    attributes:
+      label: Game version
+      placeholder: "AC Rally 0.7"
+  - type: input
+    id: pc
+    attributes:
+      label: Windows version and PC
+      description: "Optional: Windows 10 or 11, processor and graphics card."
+      placeholder: "Windows 11, Ryzen 7 7800X3D, RTX 4070"
   - type: input
     id: version
     attributes:
       label: SetupMan version
       description: Settings → About.
-      placeholder: "0.23.0"
+      placeholder: "1.0.0"
     validations:
       required: true
   - type: textarea
     id: files
     attributes:
       label: Log and screenshots
-      description: Drag `setupman.log` here (Settings → About → Open log folder). It shows what SetupMan saw of the game, lap by lap.
+      description: "Drag `setupman.log` here (Settings → About → **Open log folder**; on a phone: **Download log**). Since version 1.0 your Windows user name, computer name, network addresses and network folders are left out. It does contain your setup names and the folders of your games: read it first if you like. A log of an older version contains more: start 1.0 once, which cleans it."

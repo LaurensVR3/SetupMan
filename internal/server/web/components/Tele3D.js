@@ -634,7 +634,7 @@ export const Tele3D = {
             <button type="button" class="btn btn-sm" :disabled="placing" @click="place('')">Search again</button>
           </form>
           <p v-if="placeError" class="field-error">{{ placeError }}</p>
-          <p>SetupMan sends this to OpenStreetMap. It is used only when your laps really lie on a race track there.</p>
+          <p>SetupMan sends this to OpenStreetMap. It is used only when your laps really lie on a race track or on roads there.</p>
         </div>
         <div class="t3d-legend">
           <span v-for="(x, i) in exactness" :key="i"><i class="lap-dot" :style="{ background: x.color }"></i>{{ x.label }}

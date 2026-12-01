@@ -53,16 +53,16 @@ export const ManualPage = {
           <template v-if="tab === 'start'">
             <section id="m-welcome">
               <h2>What SetupMan does</h2>
-              <p>SetupMan keeps every setup you have, with every change you ever made, and helps you choose, compare and tidy them. It records your laps while you drive, works out fuel and pit stops, and analyses ACC's telemetry.</p>
+              <p>SetupMan keeps every setup you have, with every change you ever made, and helps you choose, compare and tidy them. It records your laps while you drive, works out fuel and pit stops, and analyses your telemetry.</p>
               <p>It runs in the background, with an icon next to the clock: click the icon to open SetupMan; right-click it for <b>Open SetupMan</b>, <b>Start with Windows</b> and <b>Stop SetupMan</b>. It finds your games and their setups folders by itself; if it can't, set the folder in <router-link to="/settings?tab=games">Settings → Games</router-link>.</p>
               <p>SetupMan only <b>reads</b> your setups until you enable folder management (see <a href="#/manual" @click.prevent="go('folder')">Choosing what the game shows</a>). It keeps its own copy of every setup and every change, so nothing gets lost.</p>
             </section>
             <section id="m-games">
               <h2>Supported games</h2>
               <ul>
-                <li><b>Assetto Corsa Competizione (ACC)</b>: everything in this manual.</li>
+                <li><b>Assetto Corsa Competizione (ACC)</b>: everything in this manual, except what is marked for another game.</li>
                 <li><b>Assetto Corsa (AC)</b>: setups (.ini files) are read, compared and kept with their history; with folder management, SetupMan controls which setups AC lists. Values can be changed, and laps are recorded with pit stop advice (see <a href="#/manual" @click.prevent="go('recognition')">Which setup you drive</a> for what AC reports). Car and track names come from the installed game.</li>
-                <li><b>Assetto Corsa EVO (AC EVO)</b>: setups (.carsetup files) are read, compared and kept with their history; with folder management, SetupMan controls which setups AC EVO lists. The file does not name its settings: the settings SetupMan is sure of can be changed, the others are only shown. Laps are recorded while you drive, and its telemetry is read.</li>
+                <li><b>Assetto Corsa EVO (AC EVO)</b>: setups (.carsetup files) are read, compared and kept with their history; with folder management, SetupMan controls which setups AC EVO lists. The file does not name its settings: the settings SetupMan is sure of can be changed, the others are only shown. Laps are recorded while you drive, with pit stop advice, and its telemetry is read. AC EVO does not show which setup you opened, so SetupMan goes by the values; setups with equal values can't be told apart.</li>
                 <li><b>Assetto Corsa Rally (AC Rally)</b>: setups are read, compared and kept with their history. AC Rally keeps all setups in one save file. Change numbers in SetupMan, then select <b>Write to AC Rally</b> with the game closed; a backup is made first (Settings → Backups &amp; bin restores it). New setups are made, renamed and removed in the game.</li>
               </ul>
               <p>Settings → <router-link to="/settings?tab=about">About</router-link> has a table of the features per game.</p>
@@ -81,7 +81,15 @@ export const ManualPage = {
               <p>Values are shown as the game shows them: camber and toe in degrees, ride height in mm, wheel rates in N/m, brake bias in %, caster from the car's own table, and so on. For ACC, SetupMan knows these numbers for every car (from the open-source Race Element project). For AC, it reads them from the car's data in the installed game, so on a PC without AC they stay as stored in the file. AC EVO stores real values already. Settings the game itself shows as steps (dampers, for example) stay in steps (clicks).</p>
               <p>Settings the game doesn't show, such as the car name and values it works out itself, are hidden; enable <b>Also show hidden settings</b> to see them. ACC ride heights can differ a few mm from the game, because ACC adjusts them per track (Balance of Performance) and those numbers are not published.</p>
               <h3>Changing values</h3>
-              <p>For ACC and AC, click <b>Change values</b>, use − and +, then <b>Save as new version</b> (the setup changes, the old version is kept) or <b>Save as new setup</b> (a copy with a new name). With folder management enabled, the game receives the change immediately. AC stores some settings below zero (camber, for example); those can be changed below zero too. SetupMan does not know each car's limits, so check a changed value on the game's setup screen.</p>
+              <p>Click <b>Change values</b>, use − and +, then <b>Save as new version</b> (the setup changes, the old version is kept) or <b>Save as new setup</b> (a copy with a new name). With folder management enabled, the game receives the change immediately. AC stores some settings below zero (camber, for example); those can be changed below zero too.</p>
+              <h3>Limits</h3>
+              <p>Point at a number to see the lowest and highest value the car allows. − and + follow the game's own steps.</p>
+              <ul>
+                <li><b>AC EVO</b> (71 cars): values outside the limits are refused. After an update of the game they are only marked in orange, until the limits are checked again.</li>
+                <li><b>AC</b>: the limits of the car in the installed game, mods included. Values outside are refused; fuel is only marked.</li>
+                <li><b>AC Rally</b> (20 cars) and <b>ACC</b>: a value outside is marked in orange and never refused. For ACC, nearly every limit is known for six cars, and pressures, caster and wheel rates for most others.</li>
+              </ul>
+              <p>A setting without a limit in SetupMan has none that is known: check it on the game's setup screen.</p>
             </section>
             <section id="m-history">
               <h2>Versions and families</h2>
@@ -130,7 +138,7 @@ export const ManualPage = {
           <template v-else-if="tab === 'racing'">
             <section id="m-laps">
               <h2>Lap times and sessions</h2>
-              <p>While ACC or AC runs, SetupMan records your laps: lap time, whether it was valid, fuel used, air and track temperature and hot tyre pressures.</p>
+              <p>While a game runs, SetupMan records your laps (in AC Rally your stages): lap time, whether it was valid, fuel used, air and track temperature and hot tyre pressures.</p>
               <p>The <b>Lap times</b> tab of a setup shows your best and average lap (valid laps without pit stops), fuel per lap, and a graph of lap time against track temperature. Click a session in that list for the <b>session report</b>: a summary (best, average, consistency, fuel per lap, temperatures, tyre pressures), the stints between pit stops, and every lap with its time, gap to the best lap, fuel used, temperatures and hot tyre pressures. The <b>Fuel</b> section shows the litres in the tank and the fuel used per lap. The small cog above a lap table chooses its columns; the choice is the same for every lap table and device.</p>
             </section>
             <section id="m-recognition">
@@ -161,7 +169,7 @@ export const ManualPage = {
             </section>
             <section id="m-pit">
               <h2>Pit stop advice</h2>
-              <p>During an ACC or AC session, the <b>Pit stop</b> page in the top bar shows what to set in the pit menu for the next stop. It fits one phone screen without scrolling: fuel to add, the pressures to set per tyre and the main facts; <b>How this is calculated</b> explains the numbers. A value shown in green is already set in the pit menu. It updates by itself, so it can stay open on a phone, tablet or second screen (see <a href="#/manual" @click.prevent="go('network')">Other devices</a>). SetupMan does not change the pit menu itself; enter the values in the game.</p>
+              <p>During a session in ACC, AC or AC EVO, the <b>Pit stop</b> page in the top bar shows what to set in the pit menu for the next stop. It fits one phone screen without scrolling: fuel to add, the pressures to set per tyre and the main facts; <b>How this is calculated</b> explains the numbers. A value shown in green is already set in the pit menu. It updates by itself, so it can stay open on a phone, tablet or second screen (see <a href="#/manual" @click.prevent="go('network')">Other devices</a>). SetupMan does not change the pit menu itself; enter the values in the game.</p>
               <p><b>Fuel to add:</b> the average fuel use and lap time of your last 5 valid laps (out-laps and in-laps not counted) give the laps still to go and the fuel needed to finish, including the safety margin from the fuel calculator (2 L unless set otherwise). The advice is marked provisional until 3 valid laps are recorded.</p>
               <p><b>End of a timed race:</b> the race ends when the leader crosses the line after the clock has run out, and you finish at your next crossing. That can be one lap more than your own clock suggests, for example when the leader starts another lap just before zero and you cross just after. In ACC, SetupMan follows the leader through ACC's broadcasting connection (the one timing tools use; set in Documents\\Assetto Corsa Competizione\\Config\\broadcasting.json, which SetupMan only reads), so the laps to go and the fuel count that lap. Without it, the laps are counted as if you lead, marked "(if you lead)".</p>
               <p><b>Stint plan:</b> nothing needs to be chosen during the race. With a race (R) setup the fuel is split evenly over the stops still needed. With an Endurance setup every stint is as long as the tank and the server's maximum stint time allow, and the last two stints are equal. The tank size and the maximum stint time come from ACC. Extra stops are planned when one stop can't add enough fuel.</p>
@@ -262,7 +270,7 @@ export const ManualPage = {
             </section>
             <section id="m-log">
               <h2>Log file</h2>
-              <p>SetupMan writes what it does to <code>%APPDATA%\\SetupMan\\setupman.log</code>: when a game starts and stops, when you start and stop driving, every recorded lap with what the game reported, which setup it recognised, and what changed in the setups folder. Type that path in Windows' Run box (Windows key + R) to open it. When something doesn't work as expected, this file shows what SetupMan saw.</p>
+              <p>SetupMan writes what it does to <code>%APPDATA%\\SetupMan\\setupman.log</code>: when a game starts and stops, when you start and stop driving, every recorded lap with what the game reported, which setup it recognised, and what changed in the setups folder. Your Windows user name, the computer name, addresses on your network and network folders are left out, so you can attach it to a report; your setup names are in it. Type that path in Windows' Run box (Windows key + R) to open it. When something doesn't work as expected, this file shows what SetupMan saw.</p>
             </section>
           </template>
 
@@ -311,6 +319,8 @@ export const ManualPage = {
                 <dt>Full lap</dt><dd>A lap that starts and ends at the line and is as long as the track (laps through the pit lane included); only full laps count in lap totals and best laps.</dd>
                 <dt>No data</dt><dd>A telemetry lap ACC kept only the lap time of: it can't be analysed.</dd>
                 <dt>Reference lap</dt><dd>The lap marked with a star for a car on a track, to compare others against.</dd>
+                <dt>Limits</dt><dd>The lowest and highest value a car allows for a setting. Orange: outside them.</dd>
+                <dt>Stage</dt><dd>In AC Rally, from the start to the finish line. A stage counts as a lap.</dd>
                 <dt>Extra telemetry log</dt><dd>SetupMan's own recording while you drive: car position, fuel, lap validity, brake wear and more.</dd>
               </dl>
             </section>

@@ -14,10 +14,10 @@ Everything is in `%APPDATA%\SetupMan` on your own PC:
 | `backups\` | Backups of a game's setups folder (ZIP files) |
 | `full-backups\` | Full SetupMan backups you made |
 | `backup-folder.json` | Which backup folder you chose, if any |
-| `telemetry\` | SetupMan's optional extra telemetry log |
+| `telemetry\` | Extra telemetry logs, recorded AC and AC Rally sessions, kept laps and data pack telemetry |
 | `maps\` | Terrain and offline aerial photos for the 3D track view |
-| `logos\` | Brand logos, cached |
-| `setupman.log` | The log: what SetupMan saw of your games and your setup names |
+| `logos\` | Logos of cars (Wikimedia Commons) and games (also copied from Steam on your PC), cached |
+| `setupman.log` | The log: what SetupMan saw of your games. Your Windows user name, computer name, network addresses and network folders are left out; setup names, the folders of your games and a 3D location you entered are in it |
 
 Nothing is sent anywhere automatically. The log only leaves your PC if you attach it to a report yourself.
 
@@ -25,17 +25,20 @@ Nothing is sent anywhere automatically. The log only leaves your PC if you attac
 
 - **Setups folders**: only read, until you enable **folder management** for a game. Enabling it makes a
   backup of the whole folder first. Reading never changes a file's "last opened" time.
-- **ACC's MoTeC telemetry folder**: only read, never changed, moved or deleted.
+- **The games' telemetry folders** (ACC, AC EVO): files are never changed. **Delete…** moves the files of a session to the Windows
+  Recycle Bin after you confirm them by name. **Restore telemetry…** puts back files that are missing and never replaces one.
+- **AC Rally's save file**: only changed when you select **Write to AC Rally**, with the game closed and after a backup.
 - **ACC's broadcasting settings** (`broadcasting.json`): only read, to follow the race leader in timed
   races. SetupMan never sends commands to the game.
-- **The game's shared memory** (ACC, AC): only read, while you drive, to record laps.
+- **The games' shared memory** (all four games): only read, while you drive, to record laps and telemetry.
+- **The installed games**: names, logos and the limits of AC cars are read from them. Nothing in a game is ever changed.
 - **Data packs**: made only when you export one, as a file in your Downloads folder. A pack contains the setups
   and laps you selected and your initials, nothing else about you or your PC. Nothing is sent anywhere; you
   decide who gets the file.
 - **Windows registry**: only the **Start with Windows** entry, when you enable it.
 
-If you choose a **backup folder** (Settings, Backups), SetupMan copies its library, settings and telemetry logs
-there. If that folder is synchronised with a cloud service, that service receives them. The network PIN and the
+If you choose a **backup folder** (Settings → Backups & bin), SetupMan copies its library, settings and telemetry logs
+there, and the telemetry files of the games you enable it for. If that folder is synchronised with a cloud service, that service receives them. The network PIN and the
 MapTiler key are never copied.
 
 ## When SetupMan goes online
@@ -63,8 +66,8 @@ When you enable **Settings → Network → Network access**, other devices on yo
 - They must enter a **PIN** once (enabled by default). The PC SetupMan runs on never needs it.
 - A device with the PIN has full use of SetupMan, Settings included. Treat the PIN like a Wi-Fi password.
 - SetupMan only answers requests addressed by IP address or its own network name, which blocks web pages
-  that try to reach it through a trick address (DNS rebinding). Changes are only accepted as JSON
-  requests, which a web page on another site can't send to it.
+  that try to reach it through a trick address (DNS rebinding). Requests a page of another web site makes
+  are refused, reading included; changes are also only accepted as JSON requests.
 - You can turn the PIN off (SetupMan asks first). Then every device on your network has full use.
 - SetupMan uses plain HTTP, not HTTPS. Use network access on your home network only, never on public
   Wi-Fi, and allow SetupMan through the Windows firewall for **private** networks only.

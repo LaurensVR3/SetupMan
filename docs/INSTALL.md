@@ -49,7 +49,8 @@ upgrade keeps everything.
 3. Replace the old `SetupMan.exe` with the new one (same folder, so **Start with Windows** keeps working).
 4. Start it. **Settings → About** shows the new version number.
 
-Want a safety net? Before upgrading, make a full backup in **Settings → Backups & bin**.
+Want a safety net? Before upgrading, select **Back up now** or **Download complete ZIP** in **Settings → Backups & bin**.
+Coming from 0.25 or older: everything is kept, and the log is cleaned of your Windows user name and computer name at the first start.
 **Settings → About → Latest version** opens the releases page; SetupMan does not check for updates by itself.
 
 ## Checking the download
@@ -85,7 +86,7 @@ to allow SetupMan through the firewall: allow it for **private** networks only. 
    somewhere else if you might come back.
 
 SetupMan never changes the Windows registry except for the **Start with Windows** entry, and never changes
-the game's MoTeC telemetry files.
+the games' telemetry files (Delete… moves them to the Recycle Bin, after you confirm).
 
 ## Problems
 

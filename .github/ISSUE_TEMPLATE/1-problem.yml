@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         Thanks for helping! A few short answers are enough. The **log file** helps most: SetupMan → Settings → About → **Open log folder**, then drag `setupman.log` into the box at the bottom.
+        A number that differs from the game? Use [A value, limit or name differs from the game](https://github.com/LaurensVR3/SetupMan/issues/new?template=2-values.yml) instead.
   - type: dropdown
     id: game
     attributes:
@@ -24,14 +25,18 @@ body:
       label: Where in SetupMan?
       options:
         - Finding the game or its setups
-        - Setup values or names (Setup tab)
-        - Recording laps or recognising the setup I drive
-        - Pit stop page
-        - Race prep or fuel calculator
-        - Choosing what the game shows (folder management), renaming, duplicates
+        - Setup page (values, limits, changing values)
         - History, comparing, families
-        - Backups, sharing, import or export
-        - Phone or other PC (network access)
+        - Choosing what the game shows (folder management), renaming, duplicates
+        - Recording laps or stages
+        - Recognising the setup I drive
+        - Pit stop page
+        - Race prep, fuel calculator or LFM
+        - Telemetry and lap analysis
+        - 3D track view
+        - Data packs, sharing, import or export
+        - Backups, backup folder or restoring
+        - Phone, tablet or other PC (network access)
         - Starting SetupMan, tray icon, Start with Windows
         - Something else
     validations:
@@ -49,22 +54,31 @@ body:
     attributes:
       label: What did you expect?
       placeholder: "The top bar shows the name of my setup."
+  - type: dropdown
+    id: often
+    attributes:
+      label: Does it happen again?
+      options:
+        - Every time
+        - Sometimes
+        - Once
+        - I haven't tried again
   - type: input
     id: car-track
     attributes:
-      label: Car and track (if it's about one)
+      label: Car and track or stage (if it's about one)
+      description: For a mod, also its name or where it comes from.
       placeholder: "Ferrari 296 GT3 at Imola"
   - type: input
     id: version
     attributes:
       label: SetupMan version
-      description: Settings → About. Filled in when you start from SetupMan's "Report a problem" link.
-      placeholder: "0.23.0"
+      description: Settings → About. Filled in when you start from SetupMan's "Report a problem" button.
+      placeholder: "1.0.0"
     validations:
       required: true
   - type: textarea
     id: files
     attributes:
       label: Log and screenshots
-      description: |
-        Drag `setupman.log` here (Settings → About → Open log folder), plus screenshots if they help. The log lists your setup names and what SetupMan saw of the game; nothing else personal. Read it first if you like.
+      description: "Drag `setupman.log` here (Settings → About → **Open log folder**; on a phone: **Download log**). Since version 1.0 your Windows user name, computer name, network addresses and network folders are left out. It does contain your setup names and the folders of your games: read it first if you like. A log of an older version contains more: start 1.0 once, which cleans it."

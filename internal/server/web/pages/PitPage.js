@@ -54,7 +54,7 @@ export const PitPage = {
       <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
 
       <EmptyState v-if="data && !data.active" title="No session running">
-        <p>Pit stop advice appears while you drive a session in ACC or AC: fuel to add and tyre pressures for the next stop, based on your last laps. It updates by itself; this page can stay open on a phone, tablet or second screen.</p>
+        <p>Pit stop advice appears while you drive a session in ACC, AC or AC EVO: fuel to add and tyre pressures for the next stop, based on your last laps. It updates by itself; this page can stay open on a phone, tablet or second screen.</p>
       </EmptyState>
 
       <template v-else-if="data">

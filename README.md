@@ -22,10 +22,13 @@
   <a href="docs/COMPATIBILITY.md"><b>Supported games</b></a> ·
   <a href="docs/PRIVACY.md"><b>Privacy</b></a> ·
   <a href="docs/ROADMAP.md"><b>Roadmap</b></a> ·
+  <a href="https://github.com/LaurensVR3/SetupMan/wiki"><b>Wiki</b></a> ·
   <a href="https://github.com/LaurensVR3/SetupMan/discussions"><b>Discussions</b></a>
 </p>
 
 ![Lap analysis in 3D: two laps on the real track at Imola, with the graphs below](docs/images/lap-analysis-3d.jpg)
+
+<p align="center"><a href="https://youtube.com/shorts/Vt2xNsNmqpQ"><b>▶ Watch SetupMan in a short video</b></a></p>
 
 ## What it does
 
@@ -45,8 +48,8 @@ lap time, with the pressure change for today's temperature and a complete fuel a
 <tr>
 <td width="50%" valign="top">
 <img src="docs/images/telemetry-sessions.jpg" alt="Telemetry sessions with stints and setups per lap"><br>
-<b>Telemetry linked to your setups.</b> ACC's own MoTeC files, matched to the session and the setup you
-drove. Compare up to four laps, turn by turn, and see where the time went.
+<b>Telemetry linked to your setups.</b> From the MoTeC files of ACC and AC EVO, and recorded by SetupMan for AC
+and AC Rally. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road.
 </td>
 <td width="50%" valign="top">
 <b>On your second screen while you race.</b> Pit stop advice on a tablet or phone: fuel to add and tyre
@@ -68,48 +71,54 @@ setups folder until you allow more, and backs it up first.
 Upgrading, uninstalling and using a tablet: [installation guide](docs/INSTALL.md).
 
 **Reference laps for ACC.** The [Shareables](Shareables) folder has data packs to import with **Settings → Data packs → Import data pack**, such as the [fastest laps of 22 tracks](https://github.com/LaurensVR3/SetupMan/raw/main/Shareables/LVR%2022%20tracks%20SetupMan%20pack%202026-11-25.zip) (26 laps, mostly Ferrari 296 GT3). Compare your own laps with them in Lap analysis, or make one your reference lap.
-The Manual inside SetupMan (top bar → Manual) explains every feature.
+The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.com/LaurensVR3/SetupMan/wiki) explain every feature.
 
-> **Early version, looking for testers.** Assetto Corsa Competizione is tested on a sim rig and in online
-> races. Assetto Corsa, AC EVO and AC Rally are built from real setup files and need players to try them:
-> [your feedback](#feedback) moves them forward fastest. What works per game: [supported games](docs/COMPATIBILITY.md).
+> **Version 1.0: all four games driven, now it needs your PC.** ACC is tested on a sim rig and in online races; AC, AC EVO
+> and AC Rally are driven on the same rig. Other cars, tracks, mods and PCs have not been: [ten minutes of
+> testing](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan) and a short [report](#feedback) help most, also when everything works.
+> What works per game: [supported games](docs/COMPATIBILITY.md).
 
 ## All features
 
-- Shows your setups per game, car and track, with readable names and brand logos.
-- Finds identical and near-identical setups and compares them side by side.
-- Keeps every version of every setup, shows where a setup came from (family tree with Q / R / endurance
-  branches) and lets you add notes. Your existing setups get a *probable* history, which you can correct.
-- Updates automatically when setups change, but not while you are driving.
-- **Change values** of a setup as the game shows them, and save it as a new version or a new setup.
-- **Fuel calculator** for races (stops, pit window) and qualifying, per car and track.
-- **Session reports**: every practice, qualifying or race session on one page, with stints and every lap
-  (time, fuel, temperatures, hot tyre pressures). Open one from a setup's Lap times tab.
-- **Pit stop advice** during an ACC or AC session (top bar → Pit stop): fuel to add and tyre pressures for the next
-  stop, from your last laps (targets 27.0 psi dry, 30.0 psi wet). Made for a second screen or tablet.
-- **Records your laps** while ACC or AC runs: best and average lap, fuel per lap and track temperature per setup
-  version. The setup you drive is recognised from what the car reports (in ACC: fuel, the pit
-  strategy's tyre pressures, TC, ABS, engine map; in AC also the setup file the game opened last). When setups
-  fit equally well, **Manual setup select** sets it with one click.
+**Setups**
+- Shows your setups per game, car and track, with readable names and logos, and values as the game shows them.
+- **Keeps every version** of every setup and shows where a setup came from (family tree with Q / R / endurance
+  branches), with your notes. Your existing setups get a *probable* history, which you can correct.
+- **Compares** setups side by side and finds identical and near-identical ones.
+- **Changes values**, as a new version or a new setup. **Limits** per car: − and + follow the game's steps, and a value
+  outside what the car allows is refused or marked ([per game](docs/COMPATIBILITY.md)).
 - **Naming standard**: suggested names per setup or for a whole game at once (with a preview), rename by
-  hand, or apply it to new in-game saves automatically (opt-in). The track page shows each setup's game version.
+  hand, or apply it to new in-game saves automatically (opt-in).
 - **Adjust for temperature**: proposes tyre pressure and brake duct changes, learned from your own setups.
-- **Data packs**: export setups, laps and telemetry (with the extra log) as one ZIP file for other SetupMan
-  users, or your fastest lap of every car on every track (Settings → Data packs). Imported setups and laps
-  carry an External badge with the sender's initials: comparable with your own laps, never counted as yours.
-- **Export and import** setups as ZIP files (track page), and **full SetupMan backups** of everything
-  (Settings → Backups & bin), which you can download and restore, also on another PC.
-- Optionally manages the game's setups folder so ACC only shows the setups you pick (see below).
-- **Race prep**: pick the car, track, session and temperature; SetupMan ranks your setups (tyres in the
-  window first, then lap time), suggests the pressure change for the day's temperature and plans the fuel,
-  pit stops included (measured pit lane time + a planned standing time).
-- **Telemetry** (ACC): SetupMan reads ACC's own MoTeC files and links every lap to its session and setup
-  (per stint when you swap setups). Compare up to four laps along the distance: time difference, any
-  channel, the track map with official turn numbers, tyres and brakes, and a table of time gained or lost
-  per turn. An optional extra log adds what MoTeC lacks (car position, fuel, brake wear, slip).
-- **3D track view**: every lap on its own driving line on the real, hilly track, with a wall showing a
-  channel (e.g. speed) and the graph cursor as a marker. Sharp satellite photos with your own free MapTiler
-  key, or government aerial photos you can keep for offline use at 13 tracks.
+- **Folder management** (opt-in): the game only lists the setups you pick (see below).
+
+**Driving and racing**
+- **Records your laps and rally stages** while you drive: best and average, fuel per lap, temperatures and tyre pressures
+  per setup version, and a report of every session with its stints. The setup you drive is recognised from what the
+  car reports; when several fit equally well, **Manual setup select** sets it with one click.
+- **Pit stop advice** on a second screen, tablet or phone: fuel to add and tyre pressures for the next stop, from your
+  last laps. In ACC it knows when the race leader gives you an extra lap.
+- **Race prep**: ranks your setups for the session (tyres in the window first, then lap time), suggests the pressure
+  change for the day's temperature, and plans fuel and pit stops. With your LFM ID it fills in your next
+  Low Fuel Motorsport race.
+- **Fuel calculator** for races (stops, pit window, formation lap) and qualifying, per car and track.
+
+**Telemetry**
+- Every lap linked to its session and setup, per stint when you swap setups. ACC and AC EVO write MoTeC files, which SetupMan
+  reads; AC and AC Rally write none, so SetupMan records them (the files also open in MoTeC i2).
+- **Lap analysis**: up to four laps along the distance, with the time difference, any channel, the track map with official turn
+  numbers, tyres and brakes, and a table of time gained or lost per turn. Rally stages are compared by the position on the
+  stage, with every reset to the track marked.
+- **3D view** on real terrain: circuits, modded tracks, street circuits and rally stages that exist in real life.
+- **Extra telemetry log**: car position, fuel, tyres, slip and more, which the games' own files lack.
+- **Delete telemetry** you no longer need: files go to the Recycle Bin after you confirm, and laps you want to keep are cut out first.
+
+**Sharing and safety**
+- **Data packs**: setups, laps and telemetry in one ZIP file for other SetupMan users. Imported setups and laps carry an
+  External badge: comparable with your own, never counted as yours.
+- **Backups**: a backup folder of your choice (OneDrive, a NAS, a USB drive) that SetupMan keeps up to date by itself, complete
+  backups as one file, and setups folder backups. Every restore can be undone.
+- **On your network** (opt-in, with a PIN): phone, tablet or a second PC.
 
 
 ## Folder management
@@ -143,7 +152,7 @@ SetupMan.exe --no-tray        no tray icon; stop with Ctrl+C (for development)
 
 All of SetupMan's data is in `%APPDATA%\SetupMan` (settings, the library with every setup version, backups,
 the log `setupman.log`). What is stored and when SetupMan goes online: [Privacy and security](docs/PRIVACY.md).
-ACC's own MoTeC files are only read, never changed, moved or deleted.
+The games' own telemetry files are never changed; only **Delete…** moves files, to the Recycle Bin, after you confirm.
 
 ## How "similar" is calculated
 
@@ -163,31 +172,34 @@ checksum next to the download.
 
 ## Feedback
 
-SetupMan is tested on one sim rig so far, mostly with ACC. Reports from players make it better quickly,
-especially for Assetto Corsa, AC EVO and AC Rally. The easiest way: in SetupMan, **Settings → About →
-Feedback**. Each button opens a short form with your version filled in:
+SetupMan 1.0 is tested on one sim rig, with all four games. Your PC, cars, tracks and mods are different, so reports from
+players make it better quickly. What helps most right now is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
+The easiest way to report: in SetupMan, **Settings → About → Feedback**. Each button opens a short form with your version filled in:
 
 - **Report a problem**: something is wrong, missing or doesn't start;
-- **A value differs from the game**: a number on the Setup tab doesn't match the game's setup screen;
+- **A value differs from the game**: a number, limit or name on the Setup tab doesn't match the game's setup screen;
 - **Send a test report**: tick what worked with a game (about ten minutes of driving);
 - **Suggest an idea**.
 
 Or [open an issue](https://github.com/LaurensVR3/SetupMan/issues/new/choose) here directly. The log file helps
-most: Settings → About → **Open log folder**, then drag `setupman.log` into the form. It lists what SetupMan
-saw of your games and your setup names, nothing else personal.
+most: Settings → About → **Open log folder**, then drag `setupman.log` into the form. Your Windows user name, computer name,
+network addresses and network folders are left out; it does contain your setup names and the folders of your games.
 
 Questions, or want to share how you use SetupMan? Join the [Discussions](https://github.com/LaurensVR3/SetupMan/discussions).
 
 ## Credits
 
 - [Vue](https://vuejs.org), [Vue Router](https://router.vuejs.org) and [three.js](https://threejs.org) (MIT). Licences are in `internal/server/web/vendor`.
-- 3D track view: race track lines © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL);
+- 3D track view: race track lines © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL); roads from
+  [OpenFreeMap](https://openfreemap.org) © OpenMapTiles, data from OpenStreetMap;
   terrain from the open [Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM, EU-DEM, USGS 3DEP and others);
   satellite photos from [MapTiler](https://www.maptiler.com) with your own key (loaded by your browser, never stored);
   offline aerial photos from PDOK (NL), Digitaal Vlaanderen and SPW Wallonie (BE), LVermGeo Rheinland-Pfalz (DE),
   basemap.at (AT), IGN (FR), PNOA / IGN (ES), GSI (JP) and USGS (US), each credited on the view as its licence asks.
 - Official turn numbers: worked out from the circuit maps on [Wikimedia Commons](https://commons.wikimedia.org).
-- Real setup values for every ACC car: the numbers from the open-source [Race Element](https://github.com/RiddleTime/Race-Element) project (GPL-3; only its data is used, not its code).
+- Real setup values for every ACC car, and ACC's limits: the numbers from the open-source [Race Element](https://github.com/RiddleTime/Race-Element) project (GPL-3; only its data is used, not its code).
+- Limits of AC EVO and AC Rally cars: the numbers in the games' own data (nothing else of the games is included). Limits of AC cars are read from the installed game.
+- AC Rally's live data: established by the community projects named in `internal/games/acr/stage.go`; AC EVO's was checked against acevo-shared-memory (MIT).
 - [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) (pure Go SQLite), [fyne.io/systray](https://github.com/fyne-io/systray) and [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys).
 - Brand logos are downloaded from [Wikimedia Commons](https://commons.wikimedia.org) when SetupMan runs. They are trademarks of
   their owners and are only used to identify the cars.

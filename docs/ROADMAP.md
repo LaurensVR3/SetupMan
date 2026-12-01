@@ -5,26 +5,32 @@ Have an idea? [Suggest it](https://github.com/LaurensVR3/SetupMan/issues/new?tem
 
 ## In testing
 
-- **Timed race end from the race leader** (ACC): fuel advice that knows you'll do an extra lap when the leader
-  crosses the line just before the clock runs out.
-- **Assetto Corsa on track**: lap recording, setup recognition and pit stop advice in AC need players to
-  drive with them.
-- **AC Rally on track**: stage times and telemetry per stage need players to drive with them.
-- **AC EVO on track**: lap recording, setup recognition and pit stop advice need players to drive with them.
-- **AC EVO and AC Rally setup values**: setting names and values compared with each game's setup screen.
+Everything in 1.0 works on the developer's sim rig. These need players most:
+
+- **Cars, tracks and mods** nobody has tried: values, limits, names, lap recording and the 3D view.
+- **AC Rally stages**: whether each stage is found on the map, and whether resets are marked where they were.
+- **AC EVO and AC Rally limits**, after an update of the game.
+- **Other PCs**: Windows 10, multiple monitors, VR, and frame rate with SetupMan running.
+- **Timed race end from the race leader** (ACC) in races with several classes.
+
+What to test first, with steps: [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
 
 ## Planned
 
 - **The last AC EVO setting names**, so every value can be changed.
-- **Cloud backup** of the SetupMan library (OneDrive, Google Drive or Dropbox).
+- **More ACC limits**: all settings of the cars that have only part of them.
+- **More external platforms** next to Low Fuel Motorsport.
 
 ## Being considered
 
 - More games, for example Le Mans Ultimate, Automobilista 2 or iRacing.
-- Real units for every setting of every car, and each car's limits when changing values.
 
 ## Done
 
+- **1.0**: AC EVO and AC Rally driven, recorded and analysed; AC telemetry recording; limits per car; 3D for modded tracks, street
+  circuits and rally stages; resets to the track marked; backup folder that keeps itself up to date, restoring telemetry; deleting
+  telemetry to the Recycle Bin; saved data packs; LFM under External platforms; private log.
+- **0.25**: data packs.
 - **0.24**: telemetry suite (ACC MoTeC files linked to sessions and setups, lap analysis of up to four laps,
   official turn numbers, time gained or lost per turn), 3D track view on real terrain, session and reference
   laps, race prep ranking setups by tyre temperature, pit stops planned with a standing time.

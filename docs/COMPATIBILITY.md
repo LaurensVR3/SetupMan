@@ -5,16 +5,18 @@ app (Settings → About).
 
 ## Testing status
 
+Everything below was tested on **one** sim rig. Other PCs, cars, tracks and mods still need players.
+
 | Game | Status | Tested with |
 |---|---|---|
-| **Assetto Corsa Competizione** | **Tested on a sim rig**: four test rounds and online races | ACC 1.10.4 (Steam), November 2026 |
-| **Assetto Corsa** | **Driven on a sim rig**: laps, telemetry, 3D | Steam version, November 2026 |
-| **Assetto Corsa EVO** | **Driven on a sim rig**: laps, pit lane, fuel, telemetry, 3D; loading a changed setup is being retested | Steam version, November 2026 |
-| **Assetto Corsa Rally** | **One stage driven on a sim rig**: time and telemetry; loading a changed setup is being retested | Version 0.7, November 2026 |
+| **Assetto Corsa Competizione** | Sim rig and online races: setups, laps, pit stops, telemetry, 3D, race prep | ACC 1.10.4 (Steam), November and December 2026 |
+| **Assetto Corsa** | Sim rig: setups, limits, laps, telemetry, 3D | Steam version, November and December 2026 |
+| **Assetto Corsa EVO** | Sim rig: setups, changed setups loaded in the game, laps, pit lane, fuel, telemetry, 3D | Steam version, December 2026 |
+| **Assetto Corsa Rally** | Sim rig: setups, stages driven and compared, telemetry, 3D on real roads | Version 0.7, December 2026 |
 
 Tested with another version, or found something that differs? Please send a
-[test report](https://github.com/LaurensVR3/SetupMan/issues/new?template=3-test-report.yml): it takes about
-ten minutes of driving and is the fastest way to move a game up this table.
+[test report](https://github.com/LaurensVR3/SetupMan/issues/new?template=3-test-report.yml): about ten minutes of driving is
+enough, and "everything works" is a useful report too. [What to test first](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
 
 ## Features per game
 
@@ -23,10 +25,11 @@ ten minutes of driving and is the fastest way to move a game up this table.
 | Read, compare and keep every version | ✓ | ✓ | ✓ | ✓ |
 | Change values | ✓ | ✓ | Most settings | Numbers, game closed |
 | Values in real units (degrees, mm, N/m) | ✓ | With AC installed | ✓ | ✓ |
+| Limits of the car | Marked; all of six cars, part of most | Refused; with AC installed | Refused (71 cars) | Marked (20 cars) |
 | Choose which setups the game lists | ✓ | ✓ | ✓ | – |
 | Rename, remove duplicates, naming standard | ✓ | ✓ | ✓ | – |
 | Record laps or stages | ✓ | No valid-lap flag | ✓ | ✓ |
-| Recognise the setup driven | ✓ | ✓ | ✓ | Chosen by hand |
+| Recognise the setup driven | ✓ | ✓ | By its values | Chosen by hand |
 | Pit stop advice | ✓ | ✓ | ✓ | No pit stops |
 | Adjust for temperature | ✓ | ✓ | – | – |
 | Race prep and fuel calculator | ✓ | ✓ | ✓ | No fuel use |
@@ -47,7 +50,10 @@ Notes:
 - **AC lap recording**: AC does not report whether a lap was valid, so every lap counts.
 - **AC Rally** has no official documentation of its live data: SetupMan records stages from the fields the community found the
   game fills (stage clock, distance, position, car physics). Its game models no fuel use or tyre wear.
-- **Telemetry** reads the MoTeC files ACC and AC EVO write (only read, never changed). AC writes none, so SetupMan
+- **Limits**: *refused* means a value outside is not accepted, *marked* means it is shown in orange. In AC EVO the limits belong to
+  one build of the game: after an update they are marked until they are checked again. Fuel in AC is only marked.
+- **AC EVO** does not show which setup you opened, so SetupMan goes by the values: setups with equal values can't be told apart.
+- **Telemetry** reads the MoTeC files ACC and AC EVO write (never changed; moved to the Recycle Bin only when you delete them). AC writes none, so SetupMan
   records it itself. The same goes for AC Rally, where a stage counts as a lap.
 - **3D view**: for places that exist in real life. 24 circuits are included; other circuits, street circuits and rally
   stages are looked up on OpenStreetMap data once, from a driven lap or stage.
