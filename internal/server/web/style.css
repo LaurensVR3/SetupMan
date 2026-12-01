@@ -1130,6 +1130,9 @@ th.tt-num { text-align: right; }
 .t3d-canvas { position: absolute; inset: 0; touch-action: none; }
 .t3d-canvas canvas { display: block; cursor: grab; }
 .t3d-canvas canvas:active { cursor: grabbing; }
+.t3d-reset { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); border: 1.5px solid currentColor; }
+.ta-lap-resets { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; }
+.ta-reset { display: inline-flex; align-items: center; gap: 5px; font: 600 12.5px var(--text); color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; cursor: pointer; }
 .t3d-turn { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; font: 600 11px var(--display, inherit); padding: 1px 7px; border-radius: 999px;
   background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-strong); white-space: nowrap; }
 .t3d-msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 10px 16px; border-radius: 10px; background: var(--surface);

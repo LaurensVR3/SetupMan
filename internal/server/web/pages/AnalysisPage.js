@@ -298,7 +298,7 @@ export const AnalysisPage = {
           const needMap = i === 0 && !c.map;
           if (!missing.length && c.base && !needMap) continue;
           const d = await get(`/api/telemetry/files/${l.fileId}/laps/${l.n}?ch=${missing.map(enc).join(",")}${needMap ? "&map=1" : ""}`);
-          if (!c.base) { c.base = markRaw({ dist: d.dist, distHz: d.distHz, distT0: d.distT0, lapMs: d.lapMs }); c.track = markRaw(lapTrack(c.base)); }
+          if (!c.base) { c.base = markRaw({ dist: d.dist, distHz: d.distHz, distT0: d.distT0, lapMs: d.lapMs, resets: d.resets || [] }); c.track = markRaw(lapTrack(c.base)); }
           for (const cd of d.channels) c.ch[cd.name] = markRaw(cd);
           for (const n of missing) if (!(n in c.ch)) c.ch[n] = null; // not in this lap (e.g. no extra log)
           if (d.map) c.map = markRaw(d.map);
@@ -349,6 +349,10 @@ export const AnalysisPage = {
       ver.value;
       return laps.value.map((l) => ({ color: l.color, label: l.label, series: Object.fromEntries(CAR.map((n) => [n, seriesOf(l, n)]).filter(([, s]) => s)) }));
     });
+    // resets to the track (rally stages, D-244) of every lap, on the first lap's distance
+    const resetText = (r) => `Reset to the track at ${clock(r.t)}, ${(r.dist / 1000).toFixed(2)} km.` + (r.moved >= 20 ? ` The car was moved ${Math.round(r.moved)} m.` : "") + ` ${r.lost.toFixed(1)} s until it passed this point.`;
+    const resetsOf = (l) => { ver.value; const al = alignOf(l); return al ? (cache[l.key]?.base?.resets || []).map((r) => ({ ...r, at: al.toRef(r.dist) })) : []; };
+    const marks = computed(() => laps.value.flatMap((l) => resetsOf(l).map((r, i) => ({ key: l.key + "r" + i, x: r.at, dist: r.dist, lap: l.key, color: l.color, text: (laps.value.length > 1 ? l.label + ": " : "") + resetText(r) }))));
     const map = computed(() => { ver.value; const l = laps.value[0]; return l && cache[l.key]?.map; });
     const laps3d = computed(() => {
       ver.value;
@@ -479,7 +483,7 @@ export const AnalysisPage = {
     const kmh = (v) => (v === null ? "–" : v.toFixed(0));
     // data packs (D-201): this lap with its telemetry
 
-    return { req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
+    return { resetText, resetsOf, marks, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
       picker, pickQ, groups, shownChannels, toggleChannel, removeChart, zoomTo, wholeLap, makeFirst, removeLap, finalDelta, backTo,
       facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d };
   },
@@ -511,6 +515,10 @@ export const AnalysisPage = {
             <span v-if="l.label !== l.setup" class="ta-lap-setup">{{ l.setup }}</span>
             <span class="ta-lap-when">{{ l.when }}<template v-if="!l.label.startsWith('Lap ') && !l.label.includes(', lap ')">, lap {{ l.meta.lap }}</template><template v-if="l.kind">, {{ kindLabel(l.kind).toLowerCase() }}</template></span>
             <span v-if="i" class="ta-lap-delta" :class="l.meta.lapMs > laps[0].meta.lapMs ? 'is-loss' : l.meta.lapMs < laps[0].meta.lapMs ? 'is-gain' : ''">{{ finalDelta(i) }}</span>
+            <span v-if="resetsOf(l).length" class="ta-lap-resets">
+              <button v-for="(r, k) in resetsOf(l)" :key="k" type="button" class="ta-reset" :title="resetText(r) + ' Click to zoom in.'" @click="zoomTo(r.at - 150, r.at + 150); view.cursor = r.at">
+                <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 1.5V5H9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset {{ clock(r.t) }}, {{ r.lost.toFixed(0) }} s lost</button>
+            </span>
             <span class="ta-lap-tools">
               <button v-if="i" type="button" class="btn-link" @click="makeFirst(i)" title="Compare the other laps with this one">Compare against this</button>
               <button v-if="l.meta.complete" type="button" class="btn-link ta-ref" :class="{ on: l.meta.reference }" @click="toggleRef(l)" :aria-pressed="!!l.meta.reference"
@@ -551,7 +559,7 @@ export const AnalysisPage = {
         </section>
 
         <section v-if="map3d.mode === '3d'" class="ta-card ta-3d-card">
-          <Tele3D :game="laps[0].file.game" :track="laps[0].file.track" :view="view" :laps="laps3d" :channels="channels3d" :wall="map3d" :corners="mapCorners">
+          <Tele3D :game="laps[0].file.game" :track="laps[0].file.track" :view="view" :laps="laps3d" :channels="channels3d" :wall="map3d" :corners="mapCorners" :marks="marks">
             <template #lead>
               <h2 class="ta-card-title">Track</h2>
               <div class="segmented seg-sm" role="radiogroup" aria-label="Track view">
@@ -573,7 +581,7 @@ export const AnalysisPage = {
                 </div>
                 <button type="button" class="btn btn-sm" @click="wholeLap" :disabled="view.from <= 0.5 && view.to >= view.total - 0.5">Whole lap</button>
               </div>
-              <TeleMap v-if="map" :map="map" :view="view" :gain="deltas[0] ? deltas[0].s : null" :corners="mapCorners" />
+              <TeleMap v-if="map" :map="map" :view="view" :gain="deltas[0] ? deltas[0].s : null" :corners="mapCorners" :marks="marks" />
               <p v-else class="panel-hint">Loading the map…</p>
               <p v-if="deltas.length" class="ta-legend"><i class="lg-gain"></i>{{ laps[1].label }} faster <i class="lg-loss"></i>{{ laps[1].label }} slower</p>
             </section>
@@ -628,8 +636,8 @@ export const AnalysisPage = {
                 </fieldset>
               </div>
             </div>
-            <TeleChart v-if="deltas.length" label="Time difference" :unit="'s, against ' + laps[0].label" :lines="deltas" :view="view" :height="130" is-delta fixed class="tc-delta" />
-            <TeleChart v-for="(c, i) in charts" :key="c.name" :label="c.info.label" :unit="c.info.unit" :lines="c.lines" :view="view"
+            <TeleChart v-if="deltas.length" label="Time difference" :unit="'s, against ' + laps[0].label" :lines="deltas" :marks="marks" :view="view" :height="130" is-delta fixed class="tc-delta" />
+            <TeleChart v-for="(c, i) in charts" :key="c.name" :label="c.info.label" :unit="c.info.unit" :lines="c.lines" :marks="marks" :view="view"
               :step="c.info.step" :height="c.wheel ? 96 : 132" :axis="i === charts.length - 1" @remove="removeChart(c.name)" />
             <p v-if="!charts.length" class="panel-hint">No graphs shown. Select Channels to choose some.</p>
           </section>

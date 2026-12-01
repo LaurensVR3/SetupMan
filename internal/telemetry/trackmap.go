@@ -98,9 +98,10 @@ func MapFromPosition(extra *ExtraLog, xlap ExtraLap, dist func(t float64) float6
 		return nil
 	}
 	m := &TrackMap{Source: "position"}
+	back := GoingBack(extra, xlap)
 	for r := xlap.From; r < xlap.To; r++ {
 		x, z := extra.Data[xi][r], extra.Data[zi][r]
-		if x == 0 && z == 0 {
+		if x == 0 && z == 0 || back[r] {
 			continue
 		}
 		m.X = append(m.X, x)

@@ -47,9 +47,11 @@ type LapData struct {
 	LapMs  int   `json:"lapMs"`
 	// Dist: metres along the lap at DistHz, the first value DistT0 seconds from the lap start (speed
 	// integrated over time; 0 m at the lap start).
-	Dist     Floats        `json:"dist"`
-	DistHz   int           `json:"distHz"`
-	DistT0   float64       `json:"distT0"`
+	Dist   Floats  `json:"dist"`
+	DistHz int     `json:"distHz"`
+	DistT0 float64 `json:"distT0"`
+	// Resets to the track, of a rally stage; Dist is then the position along the stage (D-244).
+	Resets   []StageReset  `json:"resets,omitempty"`
 	Channels []ChannelData `json:"channels"`
 	Map      *TrackMap     `json:"map,omitempty"`
 }
@@ -104,6 +106,7 @@ func ReadLap(lf *motec.File, lap store.TeleLap, names []string, extra *ExtraLog,
 			}
 		}
 	}
+	stageDistance(out, extra, xlap)
 	for _, name := range names {
 		if len(name) > len(extraPrefix) && name[:len(extraPrefix)] == extraPrefix {
 			if cd, ok := extraChannel(extra, xlap, name); ok {

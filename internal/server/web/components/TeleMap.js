@@ -2,6 +2,7 @@
 // (green) or loses (red) time, with the zoomed part and the cursor. Clicking the map moves the
 // cursor; the graphs follow.
 import { ref, watch, onMounted, onBeforeUnmount } from "vue";
+import { drawReset } from "../telemetry.js";
 
 const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
 
@@ -10,6 +11,7 @@ export const TeleMap = {
     map: Object,   // { x, y, dist, source }
     view: Object,  // shared with the graphs
     gain: Object,  // time difference of the compared lap: { x, y } (optional)
+    marks: Array,   // [{ x, color, text }] resets to the track, at a distance
     corners: Array, // [{ n, dist, name }]: turn numbers drawn at the turn; the name shows on mouseover
   },
   setup(props) {
@@ -52,6 +54,7 @@ export const TeleMap = {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
       fit = layout();
+      boxes = [];
       if (!fit) return;
       const m = props.map, col = cssColors(), { from, to } = props.view;
       ctx.lineCap = ctx.lineJoin = "round";
@@ -111,7 +114,6 @@ export const TeleMap = {
         ctx.font = "600 11px Bahnschrift, 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        boxes = [];
         for (const c of props.corners) {
           const i = nearestByDist(c.dist);
           const px = fit.X(m.x[i]), py = fit.Y(m.y[i]);
@@ -129,6 +131,11 @@ export const TeleMap = {
         }
         ctx.textAlign = "start";
         ctx.textBaseline = "alphabetic";
+      }
+      for (const k of props.marks || []) {
+        const i = nearestByDist(k.x), px = fit.X(m.x[i]), py = fit.Y(m.y[i]);
+        drawReset(ctx, px, py, 9, k.color, col.surface);
+        boxes.unshift({ x: px - 10, y: py - 10, w: 20, h: 20, text: k.text });
       }
       drawOver();
     }
@@ -199,7 +206,7 @@ export const TeleMap = {
     onMounted(() => { ro = new ResizeObserver(resize); ro.observe(box.value); });
     onBeforeUnmount(() => { ro && ro.disconnect(); cancelAnimationFrame(raf); });
     const redraw = () => { if (!raf) raf = requestAnimationFrame(drawBase); };
-    watch(() => [props.map, props.gain, props.corners, props.view.from, props.view.to], redraw);
+    watch(() => [props.map, props.gain, props.corners, props.marks, props.view.from, props.view.to], redraw);
     watch(() => props.view.cursor, () => requestAnimationFrame(drawOver));
     const mo = new MutationObserver(redraw);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

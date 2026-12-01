@@ -2,7 +2,7 @@
 // analysis page share one view (zoom range and cursor). The traces are drawn on one canvas only
 // when the data or zoom changes; the cursor lives on a second canvas, so moving it costs little.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
-import { valueAt, fmt, signed } from "../telemetry.js";
+import { valueAt, fmt, signed, drawReset } from "../telemetry.js";
 
 const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
 
@@ -60,6 +60,7 @@ export const TeleChart = {
     height: { type: Number, default: 130 },
     step: Boolean,    // values that jump (gear, levels)
     isDelta: Boolean, // time difference: centred on zero, values as ±s
+    marks: Array,     // [{ x, color, text }] resets to the track
     axis: Boolean,    // distance labels under the graph
     fixed: Boolean,   // no remove button
   },
@@ -183,6 +184,18 @@ export const TeleChart = {
         drawLine(ctx, l.s, from, to, w, ph, yr[0], yr[1], props.step);
       }
       ctx.restore();
+      // resets to the track (rally stages)
+      const surface = getComputedStyle(box.value).getPropertyValue("--surface").trim();
+      for (const m of props.marks || []) {
+        if (m.x < from || m.x > to) continue;
+        const px = Math.round(((m.x - from) / (to - from)) * w) + 0.5;
+        ctx.strokeStyle = m.color;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 4]);
+        ctx.beginPath(); ctx.moveTo(px, PAD_T + 14); ctx.lineTo(px, PAD_T + ph); ctx.stroke();
+        ctx.setLineDash([]);
+        drawReset(ctx, px, PAD_T + 8, 7, m.color, surface);
+      }
       drawOver();
     }
 
@@ -308,7 +321,7 @@ export const TeleChart = {
       over.value.addEventListener("wheel", onWheel, { passive: false });
     });
     onBeforeUnmount(() => { ro && ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(rafOver); });
-    watch(() => [props.lines, props.view.from, props.view.to, props.height], redraw);
+    watch(() => [props.lines, props.marks, props.view.from, props.view.to, props.height], redraw);
     watch(() => [props.view.cursor, props.view.sel], redrawOver);
     // repaint when the theme changes
     const mq = window.matchMedia("(prefers-color-scheme: dark)");

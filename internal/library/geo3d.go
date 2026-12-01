@@ -308,7 +308,7 @@ func (l *Library) lapPositions(fileID int64, n int) *lapPos {
 	if err != nil {
 		return nil
 	}
-	d, err := telemetry.ReadLap(lf, *lap, nil, nil, nil)
+	d, err := telemetry.ReadLap(lf, *lap, nil, extra, &xlap) // of a stage: the distance along the stage (D-244)
 	lf.Close()
 	if err != nil || len(d.Dist) < 2 {
 		return nil
@@ -319,9 +319,10 @@ func (l *Library) lapPositions(fileID int64, n int) *lapPos {
 		return d.Dist[j]
 	}
 	p := &lapPos{}
+	back := telemetry.GoingBack(extra, xlap)
 	for r := xlap.From; r < xlap.To; r++ {
 		x, z := extra.Data[xi][r], extra.Data[zi][r]
-		if x == 0 && z == 0 {
+		if x == 0 && z == 0 || back[r] {
 			continue
 		}
 		d := dist(float64(extra.Data[ti][r]) / 1000)

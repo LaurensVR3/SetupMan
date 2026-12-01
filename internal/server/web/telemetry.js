@@ -90,6 +90,22 @@ export function valueAt(s, x, step = false) {
   return s.y[lo] + (span > 0 ? (s.y[hi] - s.y[lo]) * (x - s.x[lo]) / span : 0);
 }
 
+// drawReset draws the reset sign (an arrow going round) in a disc: graphs and map.
+export function drawReset(ctx, x, y, r, color, surface) {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.fillStyle = surface;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  const a = r * 0.5;
+  ctx.lineWidth = Math.max(1.3, r * 0.2);
+  ctx.beginPath(); ctx.arc(x, y, a, -0.2, Math.PI * 1.5); ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(x - 0.5, y - a - r * 0.32); ctx.lineTo(x + r * 0.42, y - a); ctx.lineTo(x - 0.5, y - a + r * 0.32); ctx.fill();
+  ctx.restore();
+}
+
 // Number formatting for read-outs: enough decimals for the size of the value.
 // step: a value that jumps (gear, levels): a whole number. Minus is the typographic "−".
 export function fmt(v, unit, step = false) {
