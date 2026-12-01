@@ -159,7 +159,7 @@ export function outlinePath(o) {
   if (!o || !o.x || o.x.length < 3) return "";
   let d = "M" + o.x[0] + " " + o.y[0];
   for (let i = 1; i < o.x.length; i++) d += "L" + o.x[i] + " " + o.y[i];
-  return d + "Z";
+  return d + (o.open ? "" : "Z");
 }
 
 // When a session took place, in words a driver uses: "Today 20:00", "Yesterday", "Tue 17 Nov".

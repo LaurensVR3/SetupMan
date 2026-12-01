@@ -14,8 +14,16 @@ import (
 
 // SteamLibraries finds Steam via the registry and returns its library folders.
 func SteamLibraries() []string {
+	if d := SteamDir(); d != "" {
+		return librariesFromSteam(d)
+	}
+	return nil
+}
+
+// SteamDir is the folder Steam is installed in ("" = none found).
+func SteamDir() string {
 	if testmode.On() { // a test run has its own folders (D-207)
-		return librariesFromSteam(testmode.Dir("Steam"))
+		return testmode.Dir("Steam")
 	}
 	for _, k := range []struct {
 		root registry.Key
@@ -33,10 +41,10 @@ func SteamLibraries() []string {
 		v, _, err := key.GetStringValue(k.name)
 		key.Close()
 		if err == nil && v != "" {
-			return librariesFromSteam(v)
+			return v
 		}
 	}
-	return nil
+	return ""
 }
 
 func known(id *windows.KNOWNFOLDERID, name string) string {

@@ -253,3 +253,6 @@ func trackOnly(name string) string {
 	}
 	return name
 }
+
+// SteamApp: the game's id on Steam (logo).
+func (g *Game) SteamApp() string { return SteamAppID }

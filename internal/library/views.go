@@ -7,6 +7,7 @@ import (
 
 	"setupman/internal/compare"
 	"setupman/internal/game"
+	"setupman/internal/games/gamekit"
 	"setupman/internal/setup"
 	"setupman/internal/telemetry"
 )
@@ -398,6 +399,14 @@ func summarizePairs(pairs []compare.Pair) []PairSummary {
 		out[i] = PairSummary{A: p.A, B: p.B, Score: p.Score, Identical: p.Identical, Clicks: p.Clicks, Differ: p.Differ, Summary: p.Summary}
 	}
 	return out
+}
+
+// SteamLogo is a game's official logo in Steam's folder ("" = none).
+func (l *Library) SteamLogo(id string) string {
+	if g, ok := l.game(id).(game.SteamGame); ok {
+		return gamekit.SteamLogo(g.SteamApp())
+	}
+	return ""
 }
 
 // addTrackRecords adds each track's outline and fastest lap to the car page (outside the state

@@ -119,3 +119,6 @@ func carInfo(folder string) game.Car {
 	}
 	return c
 }
+
+// SteamApp: the game's id on Steam (logo).
+func (g *Game) SteamApp() string { return SteamAppID }

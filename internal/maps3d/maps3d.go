@@ -72,7 +72,7 @@ func (m *Maps) get(url string) ([]byte, string, error) {
 	if resp.StatusCode != 200 {
 		return nil, "", fmt.Errorf("%s: %s", url, resp.Status)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20)) // the roads of a city are the largest answer
 	return b, resp.Header.Get("Content-Type"), err
 }
 
@@ -120,12 +120,16 @@ func (m *Maps) Terrain(track string, g telemetry.GeoTrack) (*Terrain, error) {
 		return t, nil
 	}
 	e0, n0, e1, n1 := g.Bounds(Margin)
-	t := &Terrain{E0: e0, N0: n0, Step: terrainStep, Cols: int((e1-e0)/terrainStep) + 1, Rows: int((n1-n0)/terrainStep) + 1}
+	step := terrainStep
+	for (e1-e0)/step*(n1-n0)/step > 300000 { // a stage is long: a coarser grid
+		step *= 2
+	}
+	t := &Terrain{E0: e0, N0: n0, Step: step, Cols: int((e1-e0)/step) + 1, Rows: int((n1-n0)/step) + 1}
 	tiles := map[[2]int]image.Image{}
 	t.H = make(telemetry.Floats, t.Cols*t.Rows)
 	for r := 0; r < t.Rows; r++ {
 		for c := 0; c < t.Cols; c++ {
-			lat, lon := g.LatLon(e0+float64(c)*terrainStep, n0+float64(r)*terrainStep)
+			lat, lon := g.LatLon(e0+float64(c)*step, n0+float64(r)*step)
 			px, py := mercPixel(lat, lon, terrainZoom)
 			h, err := m.terrainAt(tiles, px, py)
 			if err != nil {

@@ -57,3 +57,34 @@ func TestGetDownloadsOnceAndCaches(t *testing.T) {
 		t.Error("brand without a source should give ErrNoLogo")
 	}
 }
+
+// A game without a Commons logo shows Steam's own copy, kept once it was found.
+func TestGameLogoFromSteam(t *testing.T) {
+	s := New(t.TempDir())
+	src := t.TempDir() + "/logo.png"
+	s.Local = func(game string) string {
+		if game == "ace" {
+			return src
+		}
+		return ""
+	}
+	if _, _, err := s.Get("game:ace", true); !errors.Is(err, ErrNoLogo) {
+		t.Error("no file yet:", err)
+	}
+	os.WriteFile(src, []byte("<html>"), 0o644)
+	if _, _, err := s.Get("game:ace", true); !errors.Is(err, ErrNoLogo) {
+		t.Error("not a picture:", err)
+	}
+	os.WriteFile(src, []byte("\x89PNG\r\n\x1a\n..."), 0o644)
+	p, ct, err := s.Get("game:ace", false)
+	if err != nil || ct != "image/png" {
+		t.Fatal(p, ct, err)
+	}
+	os.Remove(src)
+	if _, _, err := s.Get("game:ace", false); err != nil {
+		t.Error("gone with Steam's copy:", err)
+	}
+	if _, _, err := s.Get("game:lmu", true); !errors.Is(err, ErrNoLogo) {
+		t.Error(err)
+	}
+}

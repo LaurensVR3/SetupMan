@@ -52,6 +52,22 @@ func SteamGame(appID string) (installed bool, dir string) {
 	return false, ""
 }
 
+// SteamLogo is the game's official logo as Steam keeps it on this PC ("" = none). Every game in Steam's library
+// has one, so no game needs a logo of its own in SetupMan (D-239).
+func SteamLogo(appID string) string {
+	root := SteamDir()
+	if root == "" || appID == "" {
+		return ""
+	}
+	dir := filepath.Join(root, "appcache", "librarycache", appID)
+	for _, pattern := range []string{"logo.png", filepath.Join("*", "logo.png")} { // older and newer Steam
+		if found, _ := filepath.Glob(filepath.Join(dir, pattern)); len(found) > 0 {
+			return found[0]
+		}
+	}
+	return ""
+}
+
 // IsDir reports whether p is an existing folder.
 func IsDir(p string) bool {
 	st, err := os.Stat(p)

@@ -231,7 +231,9 @@ func (l *Library) teleSync(id string) {
 		parse = namer.ParseTelemetryName
 	}
 	if m, ok := l.game(id).(game.CarMatcher); ok { // the car's name as its setups use it (D-231)
-		cars := l.scannedCars(id)
+		// the car as its sessions have it when it has no setup any more, then as its setups have it (the last match counts)
+		cars, _ := l.db.SessionCars(id)
+		cars = append(cars, l.scannedCars(id)...)
 		inner := parse
 		parse = func(rel string) (string, string, time.Time, bool) {
 			track, car, saved, ok := inner(rel)
@@ -1390,6 +1392,10 @@ func (l *Library) teleOutlines(id string) {
 				o = telemetry.MakeOutline(m, 160)
 				break
 			}
+			if m := l.positionMap(b.FileID, b.N); m != nil { // a stage never closes: its exact line from the extra log
+				o = telemetry.MakeOutline(m, 320)
+				break
+			}
 		}
 		if o == nil {
 			continue
@@ -1406,6 +1412,19 @@ func (l *Library) teleOutlines(id string) {
 		t.cacheMu.Unlock()
 		l.publish(Event{Type: "telemetry", Game: id})
 	}
+}
+
+// positionMap is a lap's line from the recorded car position (nil without one).
+func (l *Library) positionMap(fileID int64, n int) *telemetry.TrackMap {
+	p := l.lapPositions(fileID, n)
+	if p == nil {
+		return nil
+	}
+	m := &telemetry.TrackMap{Source: "position", Dist: p.dist}
+	for i := range p.x {
+		m.X, m.Y = append(m.X, p.x[i]), append(m.Y, -p.z[i])
+	}
+	return m
 }
 
 // outline returns the outline of a track (nil when not drawn yet).

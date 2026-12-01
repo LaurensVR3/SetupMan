@@ -141,6 +141,19 @@ func (m *Maps) Raceways(p Place, radius float64) (telemetry.GeoTrack, error) {
 	return m.waysDirect(p, dl, dk)
 }
 
+// Roads returns the ordinary roads within radius metres of a place, for rally stages and street circuits (D-238).
+// One request; without Overpass there is no other way (an area holds thousands of roads).
+func (m *Maps) Roads(p Place, radius float64) (telemetry.GeoTrack, error) {
+	dl := radius / 111320
+	dk := dl / math.Cos(p.Lat*math.Pi/180)
+	q := fmt.Sprintf(`[out:json][timeout:60];way[highway~"^(raceway|motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|track|living_street|pedestrian|road)(_link)?$"](%.5f,%.5f,%.5f,%.5f);out geom;`, p.Lat-dl, p.Lon-dk, p.Lat+dl, p.Lon+dk)
+	b, err := m.osmGet(overpassURL + "?data=" + url.QueryEscape(q))
+	if err != nil {
+		return telemetry.GeoTrack{}, err
+	}
+	return readWaysMax(p, b, maxRoadPoints)
+}
+
 // waysDirect reads the race track lines without Overpass (D-232): Nominatim lists the race tracks in the area, and
 // OpenStreetMap's own server gives each line. A handful of small requests, one a second.
 func (m *Maps) waysDirect(p Place, dl, dk float64) (telemetry.GeoTrack, error) {
@@ -218,9 +231,14 @@ func readWay(g telemetry.GeoTrack, b []byte) ([]float32, error) {
 	return w, nil
 }
 
-const maxWayPoints = 60000
+const (
+	maxWayPoints  = 60000
+	maxRoadPoints = 400000
+)
 
-func readWays(p Place, b []byte) (telemetry.GeoTrack, error) {
+func readWays(p Place, b []byte) (telemetry.GeoTrack, error) { return readWaysMax(p, b, maxWayPoints) }
+
+func readWaysMax(p Place, b []byte, most int) (telemetry.GeoTrack, error) {
 	g := telemetry.GeoTrack{Lat: p.Lat, Lon: p.Lon}
 	var r struct {
 		Remark   string
@@ -242,7 +260,7 @@ func readWays(p Place, b []byte) (telemetry.GeoTrack, error) {
 				w = append(w, float32(math.Round(e*10)/10), float32(math.Round(nn*10)/10))
 			}
 		}
-		if n += len(w); n > 2*maxWayPoints {
+		if n += len(w); n > 2*most {
 			return g, errors.New("too many lines")
 		}
 		if len(w) >= 4 {

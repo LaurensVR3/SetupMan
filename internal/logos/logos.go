@@ -6,6 +6,7 @@
 package logos
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -25,7 +26,7 @@ const UserAgent = "SetupMan/0.2 (open-source sim racing setup manager)"
 var commonsFiles = map[string]string{
 	// Game logos use "game:<id>". ACC: Kunos Simulazioni, CC BY-SA 4.0 on Wikimedia Commons.
 	"game:acc":     "Assetto Corsa Competizione.png",
-	"game:ac":      "Assetto Corsa Logo.png", // CC BY-SA 4.0. AC EVO and AC Rally have no logo on Commons (initials are shown)
+	"game:ac":      "Assetto Corsa Logo.png", // CC BY-SA 4.0. AC EVO and AC Rally: Steam's copy (D-239)
 	"Hyundai":      "Hyundai Motor Company logo.svg",
 	"Mazda":        "Mazda logo with emblem, new.svg",
 	"Renault":      "Renault 2021 Text.svg",
@@ -56,7 +57,10 @@ var ErrNoLogo = errors.New("no logo")
 
 // Store is the logo cache.
 type Store struct {
-	dir     string
+	dir string
+	// Local finds a game's official logo on this PC (Steam's own copy), "" = none.
+	Local func(game string) string
+
 	baseURL string // Commons "Special:FilePath" URL; replaced in tests
 	client  *http.Client
 
@@ -81,6 +85,9 @@ func Known(brand string) bool { _, ok := commonsFiles[brand]; return ok }
 // Get returns the cached logo file for a brand, downloading it first if allowed.
 func (s *Store) Get(brand string, allowDownload bool) (path, contentType string, err error) {
 	file, ok := commonsFiles[brand]
+	if id, isGame := strings.CutPrefix(brand, "game:"); isGame && !ok {
+		return s.local(id, safeName(brand)+".png")
+	}
 	if !ok {
 		return "", "", ErrNoLogo
 	}
@@ -112,6 +119,32 @@ func (s *Store) Get(brand string, allowDownload bool) (path, contentType string,
 		return "", "", fmt.Errorf("%w: %v", ErrNoLogo, err)
 	}
 	return path, contentType, nil
+}
+
+// local copies a game's logo from Steam once, so it stays when Steam tidies up.
+func (s *Store) local(id, name string) (path, contentType string, err error) {
+	path = filepath.Join(s.dir, name)
+	if isFile(path) {
+		return path, "image/png", nil
+	}
+	src := ""
+	if s.Local != nil {
+		src = s.Local(id)
+	}
+	if src == "" {
+		return "", "", ErrNoLogo
+	}
+	b, err := os.ReadFile(src)
+	if err != nil || len(b) > 4<<20 || !bytes.HasPrefix(b, []byte("\x89PNG")) {
+		return "", "", ErrNoLogo
+	}
+	if err := os.MkdirAll(s.dir, 0o755); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(path+".tmp", b, 0o644); err != nil {
+		return "", "", err
+	}
+	return path, "image/png", os.Rename(path+".tmp", path)
 }
 
 func (s *Store) fetch(file, ext, path string) error {

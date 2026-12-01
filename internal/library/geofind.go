@@ -38,6 +38,8 @@ type keptGeo struct {
 	Shipped string             `json:"shipped,omitempty"` // id of the shipped map
 	Geo     telemetry.GeoTrack `json:"geo"`
 	From    string             `json:"from"` // how it was found, shown in the view
+	// Fit: placed on ordinary roads (D-238). It is kept, because placing again would need every road around.
+	Fit *telemetry.GeoFit `json:"fit,omitempty"`
 }
 
 func geoKV(gameID, track string) string { return "tele-geo/" + gameID + "/" + track }
@@ -45,6 +47,17 @@ func geoKV(gameID, track string) string { return "tele-geo/" + gameID + "/" + tr
 // mapKey names a found track's folder of terrain.
 func mapKey(gameID, track string) string {
 	return fmt.Sprintf("%s_%08x", gameID, crc32.ChecksumIEEE([]byte(track)))
+}
+
+// keptGeoOf is what was found for a track (empty: nothing).
+func (l *Library) keptGeoOf(gameID, track string) keptGeo {
+	var k keptGeo
+	if l.db != nil {
+		if v, _ := l.db.GetKV(geoKV(gameID, strings.ToLower(track))); v != "" {
+			json.Unmarshal([]byte(v), &k)
+		}
+	}
+	return k
 }
 
 // GeoOf returns a track's map (shipped or found earlier) and the name its terrain and photos are kept under.
@@ -87,6 +100,9 @@ func (l *Library) findGeo(gameID, track string) error {
 			return l.keepGeo(gameID, track, keptGeo{Shipped: id, From: "a map SetupMan ships"})
 		}
 	}
+	if done, err := l.shippedArea(gameID, track, lines); done || err != nil {
+		return err
+	}
 	key := gameID + "/" + track
 	c.mu.Lock()
 	msg := c.notFound[key]
@@ -112,8 +128,14 @@ func (l *Library) findGeo(gameID, track string) error {
 		}
 		return true, l.keepGeo(gameID, track, keptGeo{Geo: g, From: from})
 	}
+	if lines[0].open() { // a rally stage: only on ordinary roads
+		return l.findStage(gameID, track, name, lines)
+	}
 	if p, ok := maps3d.ParsePlace(lat, lon); ok {
 		if done, err := try(p, "the track's own coordinates"); done || err != nil {
+			return geoErr(err)
+		}
+		if done, err := l.tryRoads(gameID, track, p, lines, "the track's own coordinates"); done || err != nil {
 			return geoErr(err)
 		}
 	}
@@ -124,6 +146,17 @@ func (l *Library) findGeo(gameID, track string) error {
 		}
 		for _, p := range ps[:min(len(ps), 2)] {
 			if done, err := try(p, "its name: "+q); done || err != nil {
+				return geoErr(err)
+			}
+		}
+	}
+	for _, q := range searchNames(name, country)[:min(1, len(searchNames(name, country)))] { // a street circuit (one place: the answers are large)
+		ps, err := l.Maps.Search(q)
+		if err != nil {
+			return geoErr(err)
+		}
+		if len(ps) > 0 {
+			if done, err := l.tryRoads(gameID, track, ps[0], lines, "its name: "+q); done || err != nil {
 				return geoErr(err)
 			}
 		}
@@ -185,6 +218,9 @@ func (l *Library) PlaceTrack(gameID, track, where string) error {
 		from = "the name you entered: " + where
 	}
 	for _, p := range ps[:min(len(ps), 3)] {
+		if lines[0].open() {
+			break
+		}
 		g, err := l.Maps.Raceways(p, searchRadius(lines))
 		if err != nil {
 			return geoErr(err)
@@ -197,7 +233,15 @@ func (l *Library) PlaceTrack(gameID, track, where string) error {
 			return l.keepGeo(gameID, track, keptGeo{Geo: g, From: from})
 		}
 	}
-	return &NotPlacedError{"Your laps do not lie on a race track at that location, so nothing was changed."}
+	for _, p := range ps[:min(len(ps), 2)] {
+		c.busy.Lock()
+		done, err := l.tryRoads(gameID, track, p, lines, from)
+		c.busy.Unlock()
+		if done || err != nil {
+			return geoErr(err)
+		}
+	}
+	return &NotPlacedError{"Your laps do not lie on a race track or on roads near that location, so nothing was changed."}
 }
 
 var rePair = regexp.MustCompile(`^\s*(-?[0-9]+\.?[0-9]*[^,;]*?)\s*[,;]\s*(-?[0-9].*)$`)

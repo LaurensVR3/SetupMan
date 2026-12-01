@@ -272,6 +272,11 @@ type TrackPlacer interface {
 	TrackPlace(id string) (country, lat, lon string)
 }
 
+// SteamGame is implemented by games sold on Steam: their official logo is taken from Steam on this PC (D-239).
+type SteamGame interface {
+	SteamApp() string // application id
+}
+
 // Namer is implemented by games that know readable car and track names without a setup folder
 // (telemetry may exist for cars and tracks that have no setups).
 type Namer interface {

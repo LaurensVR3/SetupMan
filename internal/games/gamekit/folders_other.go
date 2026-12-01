@@ -7,6 +7,7 @@ import "time"
 // The games only run on Windows; elsewhere nothing is found.
 
 func SteamLibraries() []string               { return nil }
+func SteamDir() string                       { return "" }
 func Documents() string                      { return "" }
 func SavedGames() string                     { return "" }
 func LocalAppData() string                   { return "" }

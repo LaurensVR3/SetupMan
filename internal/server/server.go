@@ -44,6 +44,7 @@ type Server struct {
 // New creates the server.
 func New(lib *library.Library, store *settings.Store, logoStore *logos.Store) *Server {
 	s := &Server{lib: lib, store: store, logos: logoStore, lfm: lfm.New(), mux: http.NewServeMux()}
+	logoStore.Local = lib.SteamLogo
 
 	web, err := fs.Sub(webFiles, "web")
 	if err != nil {

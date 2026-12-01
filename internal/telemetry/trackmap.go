@@ -110,6 +110,12 @@ func MapFromPosition(extra *ExtraLog, xlap ExtraLap, dist func(t float64) float6
 	if len(m.X) < 20 {
 		return nil
 	}
+	if m.Open() { // a stage has no inside: the Assetto games' axes are mirrored against the map
+		for i := range m.Y {
+			m.Y[i] = -m.Y[i]
+		}
+		return m
+	}
 	area := 0.0 // shoelace: positive = anticlockwise
 	for i := range m.X {
 		j := (i + 1) % len(m.X)
@@ -121,6 +127,15 @@ func MapFromPosition(extra *ExtraLog, xlap ExtraLap, dist func(t float64) float6
 		}
 	}
 	return m
+}
+
+// Open: the line doesn't come back to its start (a rally stage).
+func (m *TrackMap) Open() bool {
+	n := len(m.X) - 1
+	if n < 1 {
+		return false
+	}
+	return math.Hypot(float64(m.X[0]-m.X[n]), float64(m.Y[0]-m.Y[n])) > 150
 }
 
 // Clockwise tells from a calculated map which way the track runs.
@@ -140,6 +155,8 @@ type Outline struct {
 	Y []int16 `json:"y"`
 	W int16   `json:"w"` // width and height of the drawing (the longer side is 1000)
 	H int16   `json:"h"`
+	// Open: a stage, not a circuit: the drawing isn't closed.
+	Open bool `json:"open,omitempty"`
 }
 
 // MakeOutline turns a lap's line into an Outline.
@@ -157,11 +174,14 @@ func MakeOutline(m *TrackMap, points int) *Outline {
 		return nil
 	}
 	k := 1000 / span
-	o := &Outline{W: int16((x1 - x0) * k), H: int16((y1 - y0) * k)}
+	o := &Outline{W: int16((x1 - x0) * k), H: int16((y1 - y0) * k), Open: m.Source == "position" && m.Open()}
 	step := max(1, len(m.X)/points)
 	for i := 0; i < len(m.X); i += step {
 		o.X = append(o.X, int16((m.X[i]-x0)*k))
 		o.Y = append(o.Y, int16((y1-m.Y[i])*k)) // screen y runs down
+	}
+	if n := len(m.X) - 1; o.Open && n%step != 0 { // the finish
+		o.X, o.Y = append(o.X, int16((m.X[n]-x0)*k)), append(o.Y, int16((y1-m.Y[n])*k))
 	}
 	return o
 }

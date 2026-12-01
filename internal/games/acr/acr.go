@@ -42,6 +42,9 @@ func New() *Game {
 	return g
 }
 
+// SteamAppID is AC Rally's Steam application id.
+const SteamAppID = "3917090"
+
 func (g *Game) ID() string       { return "acr" }
 func (g *Game) Name() string     { return "Assetto Corsa Rally" }
 func (g *Game) Short() string    { return "AC Rally" }
@@ -322,3 +325,6 @@ func words(s string) string {
 	}
 	return strings.Join(out, " ")
 }
+
+// SteamApp: the game's id on Steam (logo).
+func (g *Game) SteamApp() string { return SteamAppID }

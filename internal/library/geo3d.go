@@ -194,12 +194,12 @@ func (l *Library) fitTrack(gameID, track string, g telemetry.GeoTrack, onlyPosit
 	}
 	for _, r := range rows[:min(len(rows), 40)] {
 		if p := l.lapPositions(r.FileID, r.N); p != nil {
-			if k, ok := fitFromPositions(track, g, p, r.FileID, r.N); ok {
+			if k, ok := fitFromPositions(track, g, p, r.FileID, r.N, l.roadFit(gameID, track)); ok {
 				return k, true
 			}
 		}
 	}
-	if onlyPosition {
+	if onlyPosition || l.roadFit(gameID, track) != nil {
 		return kept3D{}, false
 	}
 	// the calculated line: the size is right (speed integrated), so only turned and shifted; a lap
@@ -244,14 +244,21 @@ func (l *Library) fitTrack(gameID, track string, g telemetry.GeoTrack, onlyPosit
 }
 
 // fitFromPositions places the track from one lap's car positions.
-func fitFromPositions(track string, g telemetry.GeoTrack, p *lapPos, fileID int64, n int) (kept3D, bool) {
+// fit: the track's placement on ordinary roads, kept when it was found (D-238); nil = fit this lap.
+func fitFromPositions(track string, g telemetry.GeoTrack, p *lapPos, fileID int64, n int, fit *telemetry.GeoFit) (kept3D, bool) {
 	xs, zs := make([]float64, len(p.x)), make([]float64, len(p.x))
 	for i := range p.x {
 		xs[i], zs[i] = float64(p.x[i]), float64(p.z[i])
 	}
-	f, ok := telemetry.FitToGeo(g, xs, zs, false)
+	var f telemetry.GeoFit
+	ok := false
+	if fit != nil {
+		f, ok = *fit, g.Coverage(*fit, xs, zs, geoLimit) >= roadCoverage
+	} else {
+		f, ok = telemetry.FitToGeo(g, xs, zs, false)
+	}
 	log.Printf("3D: %s placed from the car position of a lap (file %d lap %d): %.1f m, ok %v", track, fileID, n, f.RMS, ok)
-	if _, own := telemetry.Geo(track); !ok || (!own && !liesOn(g, f, geoLine{xs, zs, true})) {
+	if _, own := telemetry.Geo(track); !ok || (fit == nil && !own && !liesOn(g, f, geoLine{xs, zs, true})) {
 		return kept3D{}, false
 	}
 	k := kept3D{V: scene3DVersion, Source: "position", Fit: f, FileID: fileID, Lap: n, Y: p.y, Dist: p.dist}
@@ -373,7 +380,7 @@ func (l *Library) TelemetryLap3D(fileID int64, n int) (*LapPath3D, error) {
 		// place the track from it now, so this lap and the next are exact. A lap that can't place it
 		// is remembered, so the fit (a few seconds) isn't redone each time the lap is opened.
 		if g, _, _, ok := l.GeoOf(f.Game, f.Track); ok {
-			k, ok := fitFromPositions(strings.ToLower(f.Track), g, p, fileID, n)
+			k, ok := fitFromPositions(strings.ToLower(f.Track), g, p, fileID, n, l.roadFit(f.Game, f.Track))
 			if !ok {
 				l.scene3D.mu.Lock()
 				l.scene3D.failed[tried] = true

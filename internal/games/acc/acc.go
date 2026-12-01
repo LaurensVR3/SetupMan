@@ -236,3 +236,6 @@ func matchScore(t game.Telemetry, content []byte, rule float64) (score int, cold
 	}
 	return score, cold, hasCold
 }
+
+// SteamApp: the game's id on Steam (logo).
+func (g *Game) SteamApp() string { return SteamAppID }
