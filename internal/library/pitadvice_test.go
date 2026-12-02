@@ -181,3 +181,17 @@ func TestStintPlans(t *testing.T) {
 		t.Errorf("enough fuel: %+v", f)
 	}
 }
+
+// A game whose tyres leave the garage warm has no default target: no pressure advice until one is set,
+// then only the change (no cold pressures known), D-269.
+func TestTyreAdviceWithoutTarget(t *testing.T) {
+	laps := []histstore.Lap{{LapMs: 100000, HasPressures: true, Pressures: [4]float64{24.6, 24.0, 24.3, 23.8}}}
+	tl := game.Telemetry{PressuresKnown: true, Pressures: [4]float64{24.5, 24.0, 24.2, 23.7}}
+	if a := tyreAdvice(laps, tl, 0, 0, coldTyres{}, 0.1); a.Reason == "" {
+		t.Errorf("advice without a target: %+v", a)
+	}
+	a := tyreAdvice(laps, tl, 25.0, 0, coldTyres{}, 0.1)
+	if a.Reason != "" || a.BaseKnown || a.Change != [4]float64{0.4, 1.0, 0.7, 1.2} {
+		t.Errorf("advice with a target: %+v", a)
+	}
+}

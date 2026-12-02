@@ -43,6 +43,10 @@ func New() *Game {
 	return g
 }
 
+// WarmTyres: LMU's tyres leave the garage warm (24.9 psi in the garage, 24–25 psi on track, with the
+// setup at 136 kPa cold), and no hot target for LMU is known (D-269).
+func (g *Game) WarmTyres() bool { return true }
+
 // StartedAt returns when LMU's program started (D-147): only setups opened since then can be the one
 // being driven.
 func (g *Game) StartedAt() (time.Time, bool) { return gamekit.StartedAt(exe) }

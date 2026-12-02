@@ -54,6 +54,9 @@ func TestRigBlockChannels(t *testing.T) {
 			t.Errorf("%s = %v, want %v", name, got[name], want)
 		}
 	}
+	if b := got["BRAKE_TEMP_LF"]; b < 0 || b > 60 { // about 21 °C after the reset: LMU gives Kelvin (D-268)
+		t.Errorf("brake temperature %.1f °C", b)
+	}
 	if got["SPEED"] > 1 || got["POS_X"] == 0 || got["POS_Z"] == 0 || got["TIME"] < 0 {
 		t.Errorf("speed %v, position %v %v, lap clock %v", got["SPEED"], got["POS_X"], got["POS_Z"], got["TIME"])
 	}

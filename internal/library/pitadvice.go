@@ -129,11 +129,15 @@ func (l *Library) PitAdvice() PitAdvice {
 	a.CarName, a.TrackName = l.readableNames(id, car, track)
 	cfg := l.Settings().GameOrDefault(id)
 	dry, wet := cfg.TyreTargetDry, cfg.TyreTargetWet
-	if dry == 0 {
-		dry = defaultDryTarget
-	}
-	if wet == 0 {
-		wet = defaultWetTarget
+	if w, ok := g.(game.WarmTyres); ok && w.WarmTyres() {
+		cold = coldTyres{} // the garage reading is warm: only the change can be advised (D-269)
+	} else { // ACC's targets (D-124); a game with warm tyres has no default
+		if dry == 0 {
+			dry = defaultDryTarget
+		}
+		if wet == 0 {
+			wet = defaultWetTarget
+		}
 	}
 	plan := stintPlan{maxStintMs: maxStint}
 	if setupID != 0 {
@@ -277,6 +281,10 @@ func tyreAdvice(laps []store.Lap, t game.Telemetry, dryTarget, wetTarget float64
 	a.Target = dryTarget
 	if a.Wet {
 		a.Target = wetTarget
+	}
+	if a.Target == 0 {
+		a.Reason = "No target pressure is set for this game: SetupMan doesn't know a good one. Set the hot pressure you aim for in Settings → Games."
+		return a
 	}
 	var used []store.Lap
 	for i := len(laps) - 1; i >= 0 && len(used) < pressureLaps; i-- {

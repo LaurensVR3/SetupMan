@@ -113,6 +113,13 @@ type SetupCacher interface {
 	CachesSetups() bool
 }
 
+// WarmTyres is implemented by games whose tyres leave the garage already warm (LMU's tyre warmers,
+// rig 2026-12-02, D-269): the first pressure reading of a session is not a cold pressure, and ACC's
+// default hot target doesn't apply, so pressure advice waits until the user set a target.
+type WarmTyres interface {
+	WarmTyres() bool
+}
+
 // StartTimer tells when the game's program started (D-147): setups it loaded were opened after
 // that moment. False when the game doesn't run or the time can't be read.
 type StartTimer interface {

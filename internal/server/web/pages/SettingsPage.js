@@ -465,6 +465,8 @@ export const SettingsPage = {
       save((n) => { gameCfg(n, id).pitStillSeconds = sec; });
     };
     // Pit stop advice targets (D-124); empty or invalid = the default.
+    // The target shown: the one set, else the default; a game with warm tyres has none (D-269).
+    const target = (g, key, def) => { const v = Number(s.value.games[g.id]?.[key] || 0); return v ? v.toFixed(1) : g.warmTyres ? "" : def.toFixed(1); };
     const setTarget = (id, key, v) => save((n) => { const x = Math.round(Number(v) * 10) / 10; if (x >= 15 && x <= 40) gameCfg(n, id)[key] = x; else delete gameCfg(n, id)[key]; });
     let thrTimer;
     function setThreshold(v) {
@@ -547,7 +549,7 @@ export const SettingsPage = {
     return { issueUrl, PLATFORMS, platformIds, savePlatform, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
       hist, preview, applyHistory, countNodes, setEndurance, autostart, setAutostart,
       manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, allBackups, backUpNow, downloadFull, plural, bfGame, setBfTele, teleBack, teleBackDlg, askTeleBack, doTeleBack, binGames, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
-      teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, markThisPC, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
+      teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, markThisPC, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, target, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
   },
   template: `
     <main class="page page-narrow">
@@ -701,11 +703,12 @@ export const SettingsPage = {
               <div class="setting-text">
                 <h3>Pit stop advice: target tyre pressures</h3>
                 <p v-if="g.id === 'acc'">The hot pressure the Pit stop page aims for, averaged over a lap. Usual values: 27.0 psi on dry tyres, 30.0 psi on wets.</p>
+                <p v-else-if="g.warmTyres">The hot pressure the Pit stop page aims for, averaged over a lap. SetupMan knows no good value for {{ g.short }}, so there is no pressure advice until you set one. {{ g.short }}'s tyres leave the garage warm, so the advice is a change, not pressures to set.</p>
                 <p v-else>The hot pressure the Pit stop page aims for, averaged over a lap. The right value differs per car in {{ g.short }}; set it for the car you race.</p>
               </div>
               <div class="pressure-targets">
-                <label>Dry <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="Number(s.games[g.id]?.tyreTargetDry || 27).toFixed(1)" @change="setTarget(g.id, 'tyreTargetDry', $event.target.value)" aria-label="Dry tyre target pressure"> psi</span></label>
-                <label>Wet <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="Number(s.games[g.id]?.tyreTargetWet || 30).toFixed(1)" @change="setTarget(g.id, 'tyreTargetWet', $event.target.value)" aria-label="Wet tyre target pressure"> psi</span></label>
+                <label>Dry <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetDry', 27)" :placeholder="g.warmTyres ? 'not set' : ''" @change="setTarget(g.id, 'tyreTargetDry', $event.target.value)" aria-label="Dry tyre target pressure"> psi</span></label>
+                <label>Wet <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetWet', 30)" :placeholder="g.warmTyres ? 'not set' : ''" @change="setTarget(g.id, 'tyreTargetWet', $event.target.value)" aria-label="Wet tyre target pressure"> psi</span></label>
               </div>
             </div>
             <div v-if="g.laps" class="setting">

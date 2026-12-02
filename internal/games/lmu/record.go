@@ -19,6 +19,7 @@ import (
 // frame is one reading: the player's telemetry, the session info and the player's scoring entry.
 type frame struct {
 	tel, info, sc []byte
+	lastMs        float64 // the last lap time (ms) as the recorded laps have it: LMU's own or SetupMan's (D-267)
 }
 
 func (f *frame) t(name string) int      { return telemT.offset[name] }
@@ -61,7 +62,7 @@ var recordChannels = func() []channel {
 	c := []channel{
 		{"TIME", "s", (*frame).lapClock},
 		{"_LAPS", "", func(f *frame) float64 { return float64(le16(f.sc, f.s("mTotalLaps"))) }},
-		{"_LAST_LAP", "ms", func(f *frame) float64 { return f64(f.sc, f.s("mLastLapTime")) * 1000 }},
+		{"_LAST_LAP", "ms", func(f *frame) float64 { return f.lastMs }}, // makes the file's lap times those of the recorded laps
 		{"SPEED", "m/s", func(f *frame) float64 {
 			o := f.t("mLocalVel")
 			return math.Sqrt(f.vec(f.tel, o, 0)*f.vec(f.tel, o, 0) + f.vec(f.tel, o, 1)*f.vec(f.tel, o, 1) + f.vec(f.tel, o, 2)*f.vec(f.tel, o, 2))
@@ -80,7 +81,7 @@ var recordChannels = func() []channel {
 		{"ROTY", "rad/s", func(f *frame) float64 { return f.vec(f.tel, f.t("mLocalRot"), 1) }},
 	}
 	c = wheelChans(c, "SUS_TRAVEL", "mm", motecWheels, func(f *frame, i int) float64 { return f.wheel(i, "mSuspensionDeflection") * 1000 })
-	c = wheelChans(c, "BRAKE_TEMP", "C", motecWheels, func(f *frame, i int) float64 { return f.wheel(i, "mBrakeTemp") })
+	c = wheelChans(c, "BRAKE_TEMP", "C", motecWheels, func(f *frame, i int) float64 { return f.wheel(i, "mBrakeTemp") - 273.15 }) // Kelvin, though the header says Celsius (D-268)
 	c = wheelChans(c, "TYRE_PRESS", "psi", motecWheels, func(f *frame, i int) float64 { return f.wheel(i, "mPressure") * 0.1450377 })
 	c = wheelChans(c, "TYRE_TAIR", "C", motecWheels, func(f *frame, i int) float64 { return f.wheel(i, "mTireCarcassTemperature") - 273.15 })
 	return c
@@ -94,7 +95,7 @@ var extraChannels = func() []channel {
 	c := []channel{
 		{"LAP", "", func(f *frame) float64 { return float64(le16(f.sc, f.s("mTotalLaps"))) }},
 		{"LAP_TIME", "ms", func(f *frame) float64 { return f.lapClock() * 1000 }},
-		{"LAST_LAP", "ms", func(f *frame) float64 { return f64(f.sc, f.s("mLastLapTime")) * 1000 }},
+		{"LAST_LAP", "ms", func(f *frame) float64 { return f.lastMs }},
 		{"LAP_POS", "", func(f *frame) float64 {
 			if total := f64(f.info, f.i("mLapDist")); total > 100 {
 				return f64(f.sc, f.s("mLapDist")) / total
@@ -171,6 +172,7 @@ type reader struct {
 	et      float64
 	movedAt time.Time // the game clock last moved (a pause stops it)
 	checked time.Time
+	clock   liveClock // lap times, as in live.go
 }
 
 func open(chans []channel) (game.ExtraReader, error) {
@@ -229,6 +231,7 @@ func (r *reader) Read(dst []float32) (live, ok bool) {
 	}
 	if !r.load() {
 		clear(dst)
+		r.clock = liveClock{}
 		return false, true
 	}
 	// driving: the session runs (not the monitor or garage screen) and the game clock moves (not paused)
@@ -236,6 +239,13 @@ func (r *reader) Read(dst []float32) (live, ok bool) {
 		r.et, r.movedAt = et, now
 	}
 	live = r.f.info[r.f.i("mInRealtime")] == 1 && now.Sub(r.movedAt) < 500*time.Millisecond
+	// the last lap's time worked out as the live data does it (live.go), so a lap SetupMan times itself
+	// gets the same exact time in the file as in the recorded laps, and the two are linked (rig 2026-12-02)
+	r.f.lastMs = float64(r.clock.lapTime(le16(r.f.sc, r.f.s("mTotalLaps")), f64(r.f.sc, r.f.s("mLapStartET")),
+		f64(r.f.sc, r.f.s("mLastLapTime")), r.f.sc[r.f.s("mInGarageStall")] == 1))
+	if r.f.lastMs == 0 {
+		r.f.lastMs = -1 // no time
+	}
 	for i, c := range r.chans {
 		v := c.get(&r.f)
 		if math.IsNaN(v) || math.IsInf(v, 0) {
