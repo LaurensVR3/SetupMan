@@ -35,6 +35,8 @@ type Library struct {
 	store *settings.Store
 	db    *store.Store // version history (spec D-41); may be nil
 
+	namesOnce sync.Once // learnCarNames runs once
+
 	// Debounce: rescan this long after the last change in a folder.
 	Debounce time.Duration
 	// LiveEvery: how often to check whether the player is driving.
@@ -139,6 +141,7 @@ func (l *Library) Settings() settings.Settings {
 // Apply re-reads the settings and detection results. Games whose folder or
 // visibility changed are rescanned; watchers are (re)started as needed.
 func (l *Library) Apply() {
+	l.namesOnce.Do(func() { go l.learnCarNames() })
 	st := l.store.Load()
 	var rescan []string
 	var stops []func() // called after unlocking: a watcher's callback takes l.mu, and stopping waits for it
@@ -466,6 +469,35 @@ func (l *Library) publish(e Event) {
 		select {
 		case ch <- e:
 		default: // a slow listener misses an event; it refreshes on the next one
+		}
+	}
+}
+
+// learnCarNames shows a game that reads its cars' names from the setups (LMU) one stored setup of every car,
+// so a car keeps its readable name when none of its setups is in the game's folder: hidden by folder
+// management, or imported from a data pack (D-270). Once at start, in the background.
+func (l *Library) learnCarNames() {
+	defer guard("learning car names")
+	if l.db == nil {
+		return
+	}
+	for _, g := range l.games {
+		if _, ok := g.(game.SetupCarReader); !ok {
+			continue
+		}
+		setups, err := l.db.SetupsForGame(g.ID())
+		if err != nil {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, s := range setups {
+			if seen[s.Car] {
+				continue
+			}
+			seen[s.Car] = true
+			if v, err := l.db.LatestVersion(s.ID); err == nil && v != nil {
+				g.ParseSetup(v.Content)
+			}
 		}
 	}
 }

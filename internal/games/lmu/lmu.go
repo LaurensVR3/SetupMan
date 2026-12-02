@@ -76,7 +76,15 @@ func (g *Game) Detect() game.Detection {
 }
 
 // ParseSetup turns stored file content back into comparable fields.
-func (g *Game) ParseSetup(content []byte) ([]setup.Field, error) { return Parse(content) }
+// It also learns the car's readable name, so a setup that isn't in the game's folder (a data pack from
+// someone else) names its car too (D-270).
+func (g *Game) ParseSetup(content []byte) ([]setup.Field, error) {
+	fields, err := Parse(content)
+	if err == nil {
+		g.carOf(fields)
+	}
+	return fields, err
+}
 
 // Scan reads an LMU Settings folder (read-only).
 func (g *Game) Scan(folder string) (*game.Scan, error) {

@@ -38,7 +38,7 @@ const FEATURES = [
   ["Telemetry and lap analysis", "From its MoTeC files", "Recorded by SetupMan", "From its MoTeC files", "Recorded by SetupMan", "Recorded by SetupMan"],
   ["Extra telemetry log (car position, slip, tyres)", true, true, true, true, true],
   ["3D view on a real map", true, true, true, true, true],
-  ["Data packs: share and import setups and laps", true, true, true, false, "Not tested yet"],
+  ["Data packs: share and import setups and laps", true, true, true, false, true],
   ["Backups: setups folder and telemetry files", true, true, true, true, true],
 ];
 
