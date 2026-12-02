@@ -1,6 +1,10 @@
 package game
 
-import "strings"
+import (
+	"strings"
+
+	"setupman/internal/setup"
+)
 
 // Optional properties of a game. Games that don't implement them get the defaults below
 // (the ACC behaviour).
@@ -50,6 +54,25 @@ func SetupDir(g Game, car, trackFolder string) string {
 		return trackFolder
 	}
 	return car + "/" + trackFolder
+}
+
+// SetupCarReader is implemented by games whose setup files name their car other than in ACC's carName
+// field (LMU, D-263). Importing refuses a setup of another car.
+type SetupCarReader interface {
+	SetupCar(fields []setup.Field) string
+}
+
+// SetupCar returns the car a setup file is for, as the game's car ids write it ("" = the file doesn't say).
+func SetupCar(g Game, fields []setup.Field) string {
+	if r, ok := g.(SetupCarReader); ok {
+		return r.SetupCar(fields)
+	}
+	for _, f := range fields {
+		if f.Path == "carName" {
+			return f.Value
+		}
+	}
+	return ""
 }
 
 // CarMatcher is implemented by games whose live data writes a car's name differently than its setups.

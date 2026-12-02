@@ -228,13 +228,7 @@ func (l *Library) Import(gameID, car, track string, files []ImportFile) (ImportR
 			skip("already in your library as " + other)
 			continue
 		}
-		fileCar := ""
-		for _, f := range fields {
-			if f.Path == "carName" {
-				fileCar = f.Value
-			}
-		}
-		if fileCar != "" && !strings.EqualFold(fileCar, car) {
+		if fileCar := game.SetupCar(g, fields); fileCar != "" && !strings.EqualFold(fileCar, car) {
 			skip("it is a setup for another car (" + fileCar + ")")
 			continue
 		}

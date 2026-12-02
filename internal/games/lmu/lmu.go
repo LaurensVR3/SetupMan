@@ -57,7 +57,7 @@ func (g *Game) Scan(folder string) (*game.Scan, error) {
 		Layout: gamekit.Layout{
 			Ext:   ".svm",
 			Parse: Parse,
-			Track: gamekit.Words,
+			Track: trackName,
 			Hint:  `No setups found. Choose the folder that contains the track folders (normally <Steam library>\steamapps\common\Le Mans Ultimate\UserData\player\Settings).`,
 		},
 		CarOf: g.carOf,
@@ -90,6 +90,36 @@ func (g *Game) carOf(fields []setup.Field) game.Car {
 	return c
 }
 
+// SetupCar is the car a setup file is for (importing refuses a setup of another car).
+func (g *Game) SetupCar(fields []setup.Field) string { return carID(fields) }
+
+// IsWet: rain tyres on all four wheels, from the compound's text. The text is in the language of whoever
+// saved the setup, so the word for rain or wet is looked for in the languages LMU offers.
+func (g *Game) IsWet(fields []setup.Field) bool {
+	n := 0
+	for _, f := range fields {
+		if strings.HasSuffix(f.Path, ".CompoundSetting") {
+			if !wetText(f.Shown) {
+				return false
+			}
+			n++
+		}
+	}
+	return n > 0
+}
+
+var wetWords = []string{"wet", "rain", "bagnat", "pioggia", "regen", "nass", "pluie", "mouill", "lluvia", "mojad", "chuva", "molhad"}
+
+func wetText(s string) bool {
+	s = strings.ToLower(s)
+	for _, w := range wetWords {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
 // CarInfo and TrackName give readable names for telemetry of cars and tracks without setups.
 func (g *Game) CarInfo(id string) (name, brand, class string) {
 	if v, ok := g.cars.Load(id); ok {
@@ -101,4 +131,26 @@ func (g *Game) CarInfo(id string) (name, brand, class string) {
 }
 
 // TrackName returns the track's readable name.
-func (g *Game) TrackName(id string) string { return gamekit.Words(id) }
+func (g *Game) TrackName(id string) string { return trackName(id) }
+
+// Readable names of LMU's circuits, by their folder name in letters only ("Lemans" is a folder LMU makes,
+// seen in other drivers' setups); any other folder gets a name made from the folder name.
+var trackNames = map[string]string{
+	"lemans": "Le Mans", "qatar": "Losail (Qatar)", "losail": "Losail (Qatar)", "spa": "Spa-Francorchamps",
+	"portimao": "Portimão", "cota": "Circuit of the Americas", "paulricard": "Paul Ricard",
+	"interlagos": "Interlagos", "bahrain": "Bahrain", "fuji": "Fuji", "monza": "Monza", "imola": "Imola",
+	"sebring": "Sebring", "barcelona": "Barcelona", "catalunya": "Barcelona", "silverstone": "Silverstone",
+}
+
+func trackName(folder string) string {
+	key := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' {
+			return r
+		}
+		return -1
+	}, strings.ToLower(folder))
+	if n, ok := trackNames[key]; ok {
+		return n
+	}
+	return gamekit.Words(folder)
+}
