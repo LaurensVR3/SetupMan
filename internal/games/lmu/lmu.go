@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"setupman/internal/game"
+	"setupman/internal/games/acc"
 	"setupman/internal/games/gamekit"
 	"setupman/internal/setup"
 )
@@ -18,11 +20,24 @@ const SteamAppID = "2399420"
 // Game is the LMU implementation of game.Game.
 type Game struct {
 	cars sync.Map // car id → game.Car, learned from the setups (for telemetry of the same cars)
+	vehs sync.Map // .veh file name (lower case) → car id, from the setups' //VEH lines (live data names the .veh)
+
+	live   *acc.Live
+	liveMu sync.Mutex
+	clock  liveClock
+
+	namesMu sync.Mutex
+	namesAt time.Time
+	tracks  []string
 }
 
-// New creates the LMU game. Live data comes later (D-263 step 2): the program name must first be read in
-// Task Manager while the game runs (R-14).
-func New() *Game { return &Game{} }
+// New creates the LMU game. Its program name is not confirmed yet (R-14): live data is watched through
+// the game's own shared memory alone (live.go).
+func New() *Game {
+	g := &Game{}
+	g.live = acc.NewLive(g.read)
+	return g
+}
 
 func (g *Game) ID() string       { return "lmu" }
 func (g *Game) Name() string     { return "Le Mans Ultimate" }
@@ -87,6 +102,9 @@ func (g *Game) carOf(fields []setup.Field) game.Car {
 	}
 	c.Brand = strings.Fields(c.Name + " ?")[0]
 	g.cars.Store(c.ID, c)
+	if veh := strings.ReplaceAll(headerValue(fields, "VEH"), `\`, "/"); veh != "" {
+		g.vehs.Store(strings.ToLower(veh[strings.LastIndex(veh, "/")+1:]), c.ID)
+	}
 	return c
 }
 
@@ -134,12 +152,15 @@ func (g *Game) CarInfo(id string) (name, brand, class string) {
 func (g *Game) TrackName(id string) string { return trackName(id) }
 
 // Readable names of LMU's circuits, by their folder name in letters only ("Lemans" is a folder LMU makes,
-// seen in other drivers' setups); any other folder gets a name made from the folder name.
+// seen in other drivers' setups), and by words of their full names (the live data may give "Circuit de la
+// Sarthe"); any other folder gets a name made from the folder name.
 var trackNames = map[string]string{
-	"lemans": "Le Mans", "qatar": "Losail (Qatar)", "losail": "Losail (Qatar)", "spa": "Spa-Francorchamps",
-	"portimao": "Portimão", "cota": "Circuit of the Americas", "paulricard": "Paul Ricard",
-	"interlagos": "Interlagos", "bahrain": "Bahrain", "fuji": "Fuji", "monza": "Monza", "imola": "Imola",
-	"sebring": "Sebring", "barcelona": "Barcelona", "catalunya": "Barcelona", "silverstone": "Silverstone",
+	"lemans": "Le Mans", "sarthe": "Le Mans", "qatar": "Losail (Qatar)", "losail": "Losail (Qatar)", "lusail": "Losail (Qatar)",
+	"spa": "Spa-Francorchamps", "francorchamps": "Spa-Francorchamps", "portimao": "Portimão", "algarve": "Portimão",
+	"cota": "Circuit of the Americas", "circuitoftheamericas": "Circuit of the Americas", "paulricard": "Paul Ricard",
+	"interlagos": "Interlagos", "josecarlospace": "Interlagos", "bahrain": "Bahrain", "fuji": "Fuji", "monza": "Monza",
+	"imola": "Imola", "enzoedinoferrari": "Imola", "sebring": "Sebring", "barcelona": "Barcelona", "catalunya": "Barcelona",
+	"silverstone": "Silverstone",
 }
 
 func trackName(folder string) string {
@@ -151,6 +172,15 @@ func trackName(folder string) string {
 	}, strings.ToLower(folder))
 	if n, ok := trackNames[key]; ok {
 		return n
+	}
+	best := "" // the longest known word in the name, at least 4 letters
+	for k := range trackNames {
+		if len(k) >= 4 && len(k) > len(best) && strings.Contains(key, k) {
+			best = k
+		}
+	}
+	if best != "" {
+		return trackNames[best]
 	}
 	return gamekit.Words(folder)
 }

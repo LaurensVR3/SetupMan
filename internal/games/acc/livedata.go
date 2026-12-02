@@ -5,6 +5,7 @@ import (
 	"log"
 	"math"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -78,6 +79,7 @@ const (
 // sample is one reading of the live data.
 type sample struct {
 	ok     bool // shared memory could be read
+	absent bool // the game's own shared memory doesn't exist: the game doesn't run (games without a known program name)
 	status int32
 	inPit  bool
 	speed  float32
@@ -359,7 +361,12 @@ const accProcess = "AC2-Win64-Shipping.exe"
 
 // processRunning: whether the game's program runs. The process list is shared by all games and
 // refreshed at most every few seconds; if it can't be read, the shared memory decides.
+// A game whose program name isn't confirmed yet (no exes, R-14) counts as running; its read then says
+// whether its shared memory exists.
 func processRunning(exes ...string) bool {
+	if len(exes) == 0 {
+		return true
+	}
 	running, known := gamekit.Check(exes...)
 	return running || !known
 }
@@ -379,7 +386,7 @@ func (r *liveReader) step(d *driveState) (wait time.Duration) {
 	wait = gameCheckEvery
 	defer func() {
 		if p := recover(); p != nil {
-			log.Printf("reading %s live data: unexpected error: %v\n%s", r.exes[0], p, debug.Stack())
+			log.Printf("reading %s live data: unexpected error: %v\n%s", strings.Join(r.exes, "/"), p, debug.Stack())
 			r.state.Store(game.LiveUnknown)
 			r.tele.Store((*game.Telemetry)(nil))
 			*d = driveState{}
@@ -397,6 +404,12 @@ func (r *liveReader) step(d *driveState) (wait time.Duration) {
 		s = r.read()
 	} else {
 		s = readSample(r.lay)
+	}
+	if s.absent {
+		r.state.Store(game.LiveUnknown)
+		r.tele.Store((*game.Telemetry)(nil))
+		*d = driveState{}
+		return gameCheckEvery
 	}
 	if !s.ok && r.read != nil {
 		r.state.Store(game.LiveNotDriving)
@@ -435,6 +448,7 @@ func readSample(lay layout) sample {
 type Sample struct {
 	OK     bool  // the data could be read
 	Status int32 // 0 off, 1 replay, 2 live, 3 pause
+	Absent bool // the game's shared memory doesn't exist: the game doesn't run (for games watched without a program name)
 	InPit  bool
 	Speed  float32 // km/h
 	T      game.Telemetry
@@ -446,12 +460,13 @@ func ReadShared(name string, size int) ([]byte, error) { return readShared(name,
 // Live watches a game that reads its own live data, with ACC's rhythm and driving detection.
 type Live struct{ r *liveReader }
 
-// NewLive watches the game whose program file is one of exes; read takes one sample.
+// NewLive watches the game whose program file is one of exes; read takes one sample. Without exes the
+// game counts as running while read doesn't report it Absent.
 func NewLive(read func() Sample, exes ...string) *Live {
 	r := newLiveReaderFor(layout{}, exes...)
 	r.read = func() sample {
 		s := read()
-		return sample{ok: s.OK, status: s.Status, inPit: s.InPit, speed: s.Speed, t: s.T}
+		return sample{ok: s.OK, absent: s.Absent, status: s.Status, inPit: s.InPit, speed: s.Speed, t: s.T}
 	}
 	return &Live{r}
 }
