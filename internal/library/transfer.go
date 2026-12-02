@@ -69,7 +69,7 @@ func (l *Library) Export(setupIDs []int64, w io.Writer) (int, error) {
 		if err != nil || v == nil {
 			continue
 		}
-		dir := s.Car + "/" + s.Track
+		dir := game.SetupDir(l.game(s.Game), s.Car, s.Track)
 		if s.RelPath != "" {
 			dir = path.Dir(s.RelPath) // keeps the folder's exact spelling
 		}

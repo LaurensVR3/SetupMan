@@ -34,3 +34,6 @@ Full Backups/
 # local scripts and data for the limits (D-253)
 ace-limits*.json
 make-limits*.mjs
+
+# Claude Code settings of this PC
+.claude/settings.local.json

@@ -1,0 +1,41 @@
+VehicleClassSetting="Porsche_963 Hypercar"
+UpgradeSetting=(0,0,0,0)
+//VEH=C:\Games\Le Mans Ultimate\Installed\Vehicles\Porsche_963\1.0\963_2023.VEH
+//UpgradeClass=
+//Note: settings commented out if using the default
+
+[GENERAL]
+Notes="quali // low fuel"
+Symmetric=1
+//CGHeightSetting=0//(non-adjustable)
+FuelSetting=40//41L (10.2laps)
+NumPitstopsSetting=0//0
+
+[FRONTWING]
+FWSetting=0//N/A
+
+[REARWING]
+RWSetting=4//P5
+
+[BODYAERO]
+WaterRadiatorSetting=1//25%
+BrakeDuctSetting=2//2
+
+[SUSPENSION]
+FrontAntiSwaySetting=10//13
+RearAntiSwaySetting=6//7
+RearBrakeSetting=60//53.6:46.4
+
+[FRONTLEFT]
+CamberSetting=33//-2.4 deg
+PressureSetting=4//135 kPa
+RideHeightSetting=0//5.0 cm
+
+[FRONTRIGHT]
+CamberSetting=33//-2.4 deg
+PressureSetting=4//135 kPa
+RideHeightSetting=0//5.0 cm
+
+[BASIC]
+Downforce=0.500000
+Custom=1

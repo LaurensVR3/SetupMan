@@ -39,6 +39,19 @@ func SafeName(g Game, name string) string {
 	return name
 }
 
+// TrackFolders is implemented by games that keep setups in <track>/<file> with the car named inside the
+// file (Le Mans Ultimate, D-263), instead of the usual <car>/<track>/<file>.
+type TrackFolders interface{ TrackFoldersOnly() bool }
+
+// SetupDir returns the folder, inside the setups folder and written with "/", where a setup of this car
+// and track belongs. g may be nil (a game that is no longer supported): <car>/<track>.
+func SetupDir(g Game, car, trackFolder string) string {
+	if t, ok := g.(TrackFolders); ok && t.TrackFoldersOnly() {
+		return trackFolder
+	}
+	return car + "/" + trackFolder
+}
+
 // CarMatcher is implemented by games whose live data writes a car's name differently than its setups.
 type CarMatcher interface{ SameCar(a, b string) bool }
 

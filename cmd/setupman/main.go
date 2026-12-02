@@ -32,6 +32,7 @@ import (
 	"setupman/internal/games/acc"
 	"setupman/internal/games/ace"
 	"setupman/internal/games/acr"
+	"setupman/internal/games/lmu"
 	"setupman/internal/library"
 	"setupman/internal/logos"
 	"setupman/internal/maps3d"
@@ -144,7 +145,7 @@ func main() {
 	}
 
 	// Supported games. Adding a game = adding it here (see internal/game).
-	games := []game.Game{acc.New(), ac.New(), ace.New(), acr.New()}
+	games := []game.Game{acc.New(), ac.New(), ace.New(), acr.New(), lmu.New()}
 	lib := library.New(games, store, db)
 	lib.Backups = &folderbackup.Store{Dir: filepath.Join(dataDir, "backups")} // ACC setups folder backups (D-82)
 	lib.TelemetryDir = filepath.Join(dataDir, fullbackup.TelemetryDir)        // extra telemetry logs (D-162)

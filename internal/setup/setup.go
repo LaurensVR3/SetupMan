@@ -49,6 +49,9 @@ type Field struct {
 	Group  string `json:"group,omitempty"`
 	Row    string `json:"row,omitempty"`
 	Col    string `json:"col,omitempty"`
+	// Shown: the value as the game shows it, written in the file next to the stored number (LMU:
+	// "FuelSetting=87//88L", D-263). Empty = not given.
+	Shown string `json:"shown,omitempty"`
 	// Note: shown once under the field's section on the setup page, e.g. why a real value can
 	// differ from the game (ACC ride heights, D-158).
 	Note string `json:"note,omitempty"`

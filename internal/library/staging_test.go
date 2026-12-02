@@ -227,12 +227,12 @@ func TestStagingEndToEnd(t *testing.T) {
 func TestFreeName(t *testing.T) {
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, "car", "Spa"), 0o755)
-	if got := freeName(root, "car", "Spa", "quali", ".json"); got != "car/Spa/quali.json" {
+	if got := freeName(root, "car/Spa", "quali", ".json"); got != "car/Spa/quali.json" {
 		t.Errorf("got %q", got)
 	}
 	os.WriteFile(filepath.Join(root, "car", "Spa", "quali.json"), []byte("{}"), 0o644)
 	os.WriteFile(filepath.Join(root, "car", "Spa", "quali (2).json"), []byte("{}"), 0o644)
-	if got := freeName(root, "car", "Spa", "quali", ".json"); got != "car/Spa/quali (3).json" {
+	if got := freeName(root, "car/Spa", "quali", ".json"); got != "car/Spa/quali (3).json" {
 		t.Errorf("got %q", got)
 	}
 	if isInside(root, filepath.Join(root, "..", "evil.json")) || !isInside(root, filepath.Join(root, "car", "x.json")) {

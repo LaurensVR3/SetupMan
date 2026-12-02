@@ -454,7 +454,7 @@ func (l *Library) stageLocked(gameID string, setupID, versionID int64) error {
 	}
 	rel := s.RelPath
 	if rel == "" { // not in the folder yet: pick a free name (D-77)
-		rel = freeName(root, s.Car, trackFolder, cleanName(game.SafeName(l.game(gameID), s.Name), "Setup"), game.Ext(l.game(gameID)))
+		rel = freeName(root, game.SetupDir(l.game(gameID), s.Car, trackFolder), cleanName(game.SafeName(l.game(gameID), s.Name), "Setup"), game.Ext(l.game(gameID)))
 	}
 	target := filepath.Join(root, filepath.FromSlash(rel))
 	if !isInside(root, target) {
@@ -738,14 +738,15 @@ func (l *Library) RestoreBackup(gameID, id string) (folderbackup.Result, error) 
 
 // ---------- helpers ----------
 
-// freeName returns "<car>/<track>/<name><ext>", or "<name> (2)<ext>" etc. when taken (D-77).
-func freeName(root, car, trackFolder, name, ext string) string {
+// freeName returns "<dir>/<name><ext>", or "<name> (2)<ext>" etc. when taken (D-77). dir is the setup's
+// folder inside the setups folder, with "/" (game.SetupDir).
+func freeName(root, dir, name, ext string) string {
 	for i := 1; ; i++ {
 		n := name
 		if i > 1 {
 			n = fmt.Sprintf("%s (%d)", name, i)
 		}
-		rel := car + "/" + trackFolder + "/" + n + ext
+		rel := dir + "/" + n + ext
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); errors.Is(err, os.ErrNotExist) {
 			return rel
 		}
@@ -792,7 +793,7 @@ func (l *Library) renameFile(s *store.Setup, newName string) error {
 		// Only upper/lower case changes: Windows sees the same file, so it is not "taken" (D-138).
 		rel = path.Join(path.Dir(s.RelPath), newName+ext)
 	} else {
-		rel = freeName(root, path.Dir(path.Dir(s.RelPath)), path.Base(path.Dir(s.RelPath)), newName, ext)
+		rel = freeName(root, path.Dir(s.RelPath), newName, ext)
 	}
 	to := filepath.Join(root, filepath.FromSlash(rel))
 	if !isInside(root, from) || !isInside(root, to) {
