@@ -446,7 +446,10 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 		r.startLap(inPits(t))
 		r.restartAt, r.lastLapAt = time.Time{}, time.Now()
 	} else if t.CompletedLaps > r.lastLaps {
-		r.lastLaps = t.CompletedLaps
+		// a lap counted without a time (not recorded): the next lap still starts here, without the
+		// pit or invalid mark of this one (LMU's out-lap marked the lap after it, D-267)
+		r.lastLaps, r.lapStartFuel = t.CompletedLaps, t.Fuel
+		r.startLap(inPits(t))
 		r.restartAt, r.lastLapAt = time.Time{}, time.Now()
 	} else if !r.restartAt.IsZero() && time.Since(r.restartAt) >= lapRestartWait {
 		// the lap clock went back and the game counted no lap: what came before belongs to no

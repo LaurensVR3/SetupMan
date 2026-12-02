@@ -356,3 +356,30 @@ func TestRecorderUncountedOutLap(t *testing.T) {
 		t.Errorf("second lap: pit %v fuel %.2f, want 2.7 L", laps[1].Pit, laps[1].FuelUsed)
 	}
 }
+
+// A lap the game counts without a time is not recorded, but the next lap starts there: it doesn't take over
+// the pit and invalid marks of the out-lap (LMU, rig test R-82, D-267).
+func TestRecorderUntimedLapStartsNext(t *testing.T) {
+	folder := setupFolder(t)
+	g := &fakeGame{installed: true, folder: folder, live: game.LiveUnknown}
+	l, _ := newLib(t, g)
+	l.Apply()
+	snap := func(laps, lastMs, clock int, fuel float64, inPit, valid bool) game.Telemetry {
+		return game.Telemetry{Live: true, Session: "practice", Car: "ferrari_296_gt3", Track: "Spa", CompletedLaps: laps,
+			LastLapMs: lastMs, CurrentLapMs: clock, CurrentKnown: true, InPit: inPit, PitLaneKnown: true, InPitLane: inPit,
+			ValidLap: valid, ValidKnown: true, Fuel: fuel, TC: 4, ABS: 3, Map: 1}
+	}
+	feed := func(tl game.Telemetry) { l.feedTelemetry(g, tl, true) }
+	feed(snap(0, 0, 0, 30, true, false))           // garage
+	feed(snap(0, 0, 60000, 29, false, false))      // out-lap, not a timed lap
+	feed(snap(1, 0, 1000, 27.5, false, true))      // line: counted without a time
+	feed(snap(1, 0, 70000, 26, false, true))       // flying lap
+	feed(snap(2, 142246, 1000, 24.8, false, true)) // timed
+	laps, err := l.db.LapsForSession(1)
+	if err != nil || len(laps) != 1 {
+		t.Fatalf("laps: %+v %v", laps, err)
+	}
+	if laps[0].Pit || !laps[0].Valid || laps[0].FuelUsed < 2.69 || laps[0].FuelUsed > 2.71 {
+		t.Errorf("lap: pit %v valid %v fuel %.2f, want a valid flying lap with 2.7 L", laps[0].Pit, laps[0].Valid, laps[0].FuelUsed)
+	}
+}

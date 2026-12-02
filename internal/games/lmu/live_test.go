@@ -55,7 +55,7 @@ func makeBlock(et float64) block {
 	b.str(to("mRearTireCompoundName"), "Medium")
 	for i := 0; i < 4; i++ {
 		w := to("mWheels") + i*wheelT.size
-		b.f64(w+wheelT.offset["mPressure"], 186)                 // kPa ≈ 27 psi
+		b.f64(w+wheelT.offset["mPressure"], 186)                  // kPa ≈ 27 psi
 		b.f64(w+wheelT.offset["mTireCarcassTemperature"], 358.15) // 85 °C
 	}
 	return b
@@ -130,3 +130,29 @@ func TestLiveCar(t *testing.T) {
 }
 
 func raw2(veh, model string) raw { return raw{vehFile: veh, model: model} }
+
+// The laps of the rig test R-82 (lap start times from LMU's results file): LMU timed only lap 2; the
+// out-lap, the lap into the pit lane and the cut lap are timed from the lap start times, the lap cut short
+// by the return to the garage is not (D-267).
+func TestOwnLapTimes(t *testing.T) {
+	var c liveClock
+	for i, s := range []struct {
+		laps     int
+		start    float64
+		game     float64
+		inGarage bool
+		want     int
+	}{
+		{0, 20, -1, false, 0},                // out of the garage
+		{1, 168.47, -1, false, 148470},       // the out-lap
+		{1, 168.47, -1, false, 148470},       // the same lap, a second later
+		{2, 310.717, 142.246, false, 142246}, // LMU's own time
+		{3, 463.45, 142.246, false, 152733},  // into the pit lane: LMU's time is still the one of lap 2
+		{4, 611.836, -1, false, 148386},      // a cut lap
+		{5, 694.178, -1, true, 0},            // reset to the garage
+	} {
+		if got := c.lapTime(s.laps, s.start, s.game, s.inGarage); got != s.want {
+			t.Errorf("sample %d: lap time %d, want %d", i, got, s.want)
+		}
+	}
+}

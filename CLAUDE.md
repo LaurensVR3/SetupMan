@@ -50,7 +50,10 @@ The owner is not a programmer: explain changes in plain language and keep code s
 - `internal/games/gamekit` – shared by the newer games: folders (Documents, Saved Games, Local AppData, Steam), program check,
   `<car>/<track>/<file>` scanner, `ProcessLive`
 - `internal/games/ac` (INI), `internal/games/ace` (protobuf, setting names in `labels.go`, `edit.go`, MoTeC files in `telemetry.go`, D-213),
-  `internal/games/acr` (one save file; read-only via `game.ReadOnly` except `game.SaveWriter`, D-214)
+  `internal/games/acr` (one save file; read-only via `game.ReadOnly` except `game.SaveWriter`, D-214),
+  `internal/games/lmu` (text `.svm` setups per track folder; live data from the shared memory `LMU_Data`, layout in `layout.go`,
+  read only while `Le Mans Ultimate.exe` runs because SimHub keeps the block open, D-266; own lap times D-267; telemetry
+  recorded by SetupMan in `record.go`, D-268; rig files in `Telemetry/lmu-rig`)
 - `internal/games/acc` – ACC: parse/flatten setups, scoring exclusions (`labels.go`), car/track names
   (`names.go`), folder layout scan, install detection, shared-memory driving detection, `broadcast.go` = ACC's broadcasting connection (race leader, timed race end, D-198; only during a timed race)
 - `internal/setup` – game-neutral `Field` / `Setup` (with `Raw` file bytes for the library)

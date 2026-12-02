@@ -53,9 +53,34 @@ func text(b []byte, o, n int) string {
 	return strings.TrimSpace(string(s))
 }
 
-// liveClock remembers the game clock between samples: a clock that stands still is a pause.
+// liveClock remembers the game clock between samples: a clock that stands still is a pause. It also
+// remembers when the lap started, to time the laps LMU gives no time for (D-267).
 type liveClock struct {
-	et float64
+	et       float64
+	laps     int     // laps completed at the previous sample
+	lapStart float64 // the game clock when that lap began
+	ownMs    int     // the last lap timed by SetupMan (0 = none)
+}
+
+// lapTime gives the time of the lap just completed (ms): LMU's own when it gives one, else the time between
+// the game's lap start times (exact), which LMU leaves out for an out-lap, a lap ending in the pit lane or an
+// invalid lap (D-267). A lap that ends with a return to the garage (a reset) was cut short: no time.
+func (c *liveClock) lapTime(laps int, start, gameLast float64, inGarage bool) int {
+	switch {
+	case laps == c.laps+1 && c.lapStart > 0 && start-c.lapStart > 10 && !inGarage:
+		c.ownMs = int(math.Round((start - c.lapStart) * 1000))
+	case laps != c.laps:
+		c.ownMs = 0
+	}
+	c.laps, c.lapStart = laps, start
+	game := 0
+	if gameLast > 0 && gameLast < 3600 {
+		game = int(gameLast * 1000)
+	}
+	if c.ownMs > 0 && (game == 0 || math.Abs(float64(game-c.ownMs)) > 1000) {
+		return c.ownMs // no time from the game, or still the one of an earlier lap
+	}
+	return game
 }
 
 // raw is what one block gives, before car and track are turned into SetupMan's names.
@@ -74,7 +99,7 @@ func parseLive(b []byte, clock *liveClock) (acc.Sample, raw) {
 	idx := int(b[offPlayerIdx])
 	if b[offHasVehicle] != 1 || idx >= maxVehicles || n <= 0 || n > maxVehicles {
 		// the main menu or a loading screen: running, no session
-		clock.et = 0
+		*clock = liveClock{}
 		return acc.Sample{OK: true, Status: 0, T: game.Telemetry{Off: true, TC: -1, ABS: -1, Map: -1}}, r
 	}
 	tel := offTelem + idx*telemT.size
@@ -111,9 +136,7 @@ func parseLive(b []byte, clock *liveClock) (acc.Sample, raw) {
 	if sc >= 0 {
 		if laps := le16(b, so("mTotalLaps")); laps >= 0 && laps < 5000 {
 			t.CompletedLaps = laps
-		}
-		if s := f64(b, so("mLastLapTime")); s > 0 && s < 3600 {
-			t.LastLapMs = int(s * 1000)
+			t.LastLapMs = clock.lapTime(laps, f64(b, so("mLapStartET")), f64(b, so("mLastLapTime")), b[so("mInGarageStall")] == 1)
 		}
 		if s := f64(b, so("mTimeIntoLap")); s >= 0 && s < 3600 {
 			t.CurrentLapMs, t.CurrentKnown = int(s*1000), true

@@ -1,6 +1,7 @@
 package lmu
 
 import (
+	"math"
 	"os"
 	"testing"
 )
@@ -25,5 +26,35 @@ func TestRigBlock(t *testing.T) {
 	}
 	if s.T.Session != "practice" || s.T.CompletedLaps != 5 || s.T.Fuel != 84 || s.T.TankSize != 120 || int(s.T.BrakeBias*100) != 5225 {
 		t.Errorf("values %+v", s.T)
+	}
+}
+
+// The recorded channels from the rig's block: the car stood in the garage at Spa with 84 L, just reset there
+// (tyre temperatures and pressures are 0 then).
+func TestRigBlockChannels(t *testing.T) {
+	b, err := os.ReadFile("../../../Telemetry/lmu-rig/LMU_Data.bin")
+	if err != nil {
+		t.Skip("no rig copy of the block")
+	}
+	f := frame{tel: b[offTelem+int(b[offPlayerIdx])*telemT.size:], info: b[offInfo:]}
+	for i := 0; i < 18; i++ {
+		if sc := b[offVehScoring+i*vehScoringT.size:]; sc[vehScoringT.offset["mIsPlayer"]] == 1 {
+			f.sc = sc
+		}
+	}
+	if f.sc == nil {
+		t.Fatal("no player in the scoring")
+	}
+	got := map[string]float64{}
+	for _, c := range append(recordChannels, extraChannels...) {
+		got[c.name] = c.get(&f)
+	}
+	for name, want := range map[string]float64{"FUEL": 84, "LAP": 5, "_LAPS": 5, "BRAKE_BIAS": 52.25, "PIT_LANE": 1} {
+		if math.Abs(got[name]-want) > 0.01 {
+			t.Errorf("%s = %v, want %v", name, got[name], want)
+		}
+	}
+	if got["SPEED"] > 1 || got["POS_X"] == 0 || got["POS_Z"] == 0 || got["TIME"] < 0 {
+		t.Errorf("speed %v, position %v %v, lap clock %v", got["SPEED"], got["POS_X"], got["POS_Z"], got["TIME"])
 	}
 }
