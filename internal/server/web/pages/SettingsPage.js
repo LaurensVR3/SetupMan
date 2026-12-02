@@ -22,24 +22,24 @@ const PLATFORMS = [
 ];
 
 // About → Features per game: true = yes, false = no, text = yes with a remark.
-const FEATURE_GAMES = ["ACC", "AC", "AC EVO", "AC Rally"];
+const FEATURE_GAMES = ["ACC", "AC", "AC EVO", "AC Rally", "LMU"];
 const FEATURES = [
-  ["Read, compare and keep every version", true, true, true, true],
-  ["Change values", true, true, "Most settings", "Numbers, game closed"],
-  ["Values in real units (degrees, mm, N/m)", true, "With AC installed", true, true],
-  ["Limits of the car", "Marked; all of 6 cars, part of most", "Refused; with AC installed", "Refused (71 cars)", "Marked (20 cars)"],
-  ["Choose which setups the game lists", true, true, true, false],
-  ["Rename, remove duplicates, naming standard", true, true, true, false],
-  ["Record laps or stages", true, "No valid-lap flag", true, true],
-  ["Recognise the setup driven", true, true, "By its values", "Chosen by hand"],
-  ["Pit stop advice", true, true, true, "No pit stops"],
-  ["Adjust for temperature", true, true, false, false],
-  ["Race prep and fuel calculator", true, true, true, "No fuel use"],
-  ["Telemetry and lap analysis", "From its MoTeC files", "Recorded by SetupMan", "From its MoTeC files", "Recorded by SetupMan"],
-  ["Extra telemetry log (car position, slip, tyres)", true, true, true, true],
-  ["3D view on a real map", true, true, true, true],
-  ["Data packs: share and import setups and laps", true, true, true, false],
-  ["Backups: setups folder and telemetry files", true, true, true, true],
+  ["Read, compare and keep every version", true, true, true, true, true],
+  ["Change values", true, true, "Most settings", "Numbers, game closed", false],
+  ["Values in real units (degrees, mm, N/m)", true, "With AC installed", true, true, "As the game shows them"],
+  ["Limits of the car", "Marked; all of 6 cars, part of most", "Refused; with AC installed", "Refused (71 cars)", "Marked (20 cars)", false],
+  ["Choose which setups the game lists", true, true, true, false, true],
+  ["Rename, remove duplicates, naming standard", true, true, true, false, true],
+  ["Record laps or stages", true, "No valid-lap flag", true, true, true],
+  ["Recognise the setup driven", true, true, "By its values", "Chosen by hand", "The file LMU opened last"],
+  ["Pit stop advice", true, true, true, "No pit stops", "Fuel; pressures with your own target"],
+  ["Adjust for temperature", true, true, false, false, false],
+  ["Race prep and fuel calculator", true, true, true, "No fuel use", true],
+  ["Telemetry and lap analysis", "From its MoTeC files", "Recorded by SetupMan", "From its MoTeC files", "Recorded by SetupMan", "Recorded by SetupMan"],
+  ["Extra telemetry log (car position, slip, tyres)", true, true, true, true, true],
+  ["3D view on a real map", true, true, true, true, true],
+  ["Data packs: share and import setups and laps", true, true, true, false, "Not tested yet"],
+  ["Backups: setups folder and telemetry files", true, true, true, true, true],
 ];
 
 export const SettingsPage = {
@@ -707,8 +707,8 @@ export const SettingsPage = {
                 <p v-else>The hot pressure the Pit stop page aims for, averaged over a lap. The right value differs per car in {{ g.short }}; set it for the car you race.</p>
               </div>
               <div class="pressure-targets">
-                <label>Dry <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetDry', 27)" :placeholder="g.warmTyres ? 'not set' : ''" @change="setTarget(g.id, 'tyreTargetDry', $event.target.value)" aria-label="Dry tyre target pressure"> psi</span></label>
-                <label>Wet <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetWet', 30)" :placeholder="g.warmTyres ? 'not set' : ''" @change="setTarget(g.id, 'tyreTargetWet', $event.target.value)" aria-label="Wet tyre target pressure"> psi</span></label>
+                <label>Dry <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetDry', 27)" :placeholder="g.warmTyres ? '–' : ''" @change="setTarget(g.id, 'tyreTargetDry', $event.target.value)" aria-label="Dry tyre target pressure"> psi</span></label>
+                <label>Wet <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetWet', 30)" :placeholder="g.warmTyres ? '–' : ''" @change="setTarget(g.id, 'tyreTargetWet', $event.target.value)" aria-label="Wet tyre target pressure"> psi</span></label>
               </div>
             </div>
             <div v-if="g.laps" class="setting">

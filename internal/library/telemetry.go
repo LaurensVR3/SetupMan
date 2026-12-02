@@ -436,6 +436,19 @@ func (l *Library) linkTelemetry(id string) int {
 		}
 		defer l.SetSaved(relinkKey, "done")
 	}
+	// SetupMan's own recordings: a lap the game gave no exact time for can be one sample (20 ms) off in the
+	// file (D-269); once, files linked before that get their missing laps linked too.
+	tol := 3
+	if _, rec := l.game(id).(game.TelemetryRecorder); rec {
+		tol = 25
+		key := "telemetry/" + id + "/laps-one-sample-off"
+		if v, _ := l.GetSaved(key); v == "" {
+			if linked, err := l.db.TelemetryLinked(id); err == nil {
+				files = append(files, linked...)
+			}
+			defer l.SetSaved(key, "done")
+		}
+	}
 	n := 0
 	for _, f := range files {
 		end := f.StartedAt.Add(time.Duration(f.DurationMs)*time.Millisecond + 2*time.Minute)
@@ -455,7 +468,7 @@ func (l *Library) linkTelemetry(id string) int {
 		for _, s := range sessions {
 			recorded[s.ID], _ = l.db.LapsForSession(s.ID)
 		}
-		sid, links := telemetry.Match(f, laps, sessions, recorded)
+		sid, links := telemetry.Match(f, laps, sessions, recorded, tol)
 		if sid == 0 {
 			continue
 		}

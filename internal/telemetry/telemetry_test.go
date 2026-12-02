@@ -41,17 +41,17 @@ func TestMatch(t *testing.T) {
 		1: {{ID: 10, LapMs: 91002, At: start.Add(-50 * time.Minute)}}, // same time, but far too early
 		2: {{ID: 20, LapMs: 91003, At: at(233782)}, {ID: 21, LapMs: 91087, At: at(324869)}},
 	}
-	sid, links := Match(f, laps, sessions, recorded)
+	sid, links := Match(f, laps, sessions, recorded, 3)
 	if sid != 2 || links[1] != 20 || links[2] != 21 || len(links) != 2 {
 		t.Fatalf("got session %d links %v", sid, links)
 	}
 	// a file without complete laps links to a session that started within two minutes
-	sid, _ = Match(f, laps[:1], sessions, recorded)
+	sid, _ = Match(f, laps[:1], sessions, recorded, 3)
 	if sid != 2 {
 		t.Fatalf("no laps: got %d", sid)
 	}
 	// complete laps but none recorded: not linked
-	if sid, _ := Match(f, laps, sessions, map[int64][]store.Lap{}); sid != 0 {
+	if sid, _ := Match(f, laps, sessions, map[int64][]store.Lap{}, 3); sid != 0 {
 		t.Fatalf("expected no link, got %d", sid)
 	}
 }
@@ -72,7 +72,7 @@ func TestMatchWeekendFile(t *testing.T) {
 		1: {{ID: 10, LapMs: 101000, At: at(101000)}},
 		2: {{ID: 20, LapMs: 102000, At: at(1902000)}, {ID: 21, LapMs: 102500, At: at(2004500)}},
 	}
-	sid, links := Match(f, laps, sessions, recorded)
+	sid, links := Match(f, laps, sessions, recorded, 3)
 	if sid != 2 || links[1] != 10 || links[2] != 20 || links[3] != 21 {
 		t.Fatalf("got session %d links %v", sid, links)
 	}
@@ -325,5 +325,22 @@ func TestExtraLapsUncountedOutLap(t *testing.T) {
 	l, ok := x.FindLap(101268)
 	if !ok || l.From != start || l.To != end {
 		t.Fatalf("lap: %+v %v, want rows %d-%d", l, ok, start, end)
+	}
+}
+
+// SetupMan's own recordings link a lap one sample off (rig 2026-12-02: LMU's cut lap was 1:40.844 in the
+// session and 1:40.834 in the file), and the closest time wins (D-269).
+func TestMatchOneSampleOff(t *testing.T) {
+	start := time.Date(2026, 12, 2, 21, 13, 48, 0, time.Local)
+	f := store.TeleFile{StartedAt: start}
+	laps := []store.TeleLap{{N: 6, StartMs: 600000, LapMs: 100834, Complete: true, Timed: true}}
+	at := start.Add(700834 * time.Millisecond)
+	sessions := []store.Session{{ID: 70, StartedAt: start}}
+	recorded := map[int64][]store.Lap{70: {{ID: 322, LapMs: 100850, At: at}, {ID: 323, LapMs: 100844, At: at}}}
+	if _, links := Match(f, laps, sessions, recorded, 3); len(links) != 0 {
+		t.Errorf("3 ms: linked %v", links)
+	}
+	if _, links := Match(f, laps, sessions, recorded, 25); links[6] != 323 {
+		t.Errorf("25 ms: linked %v, want lap 323", links)
 	}
 }

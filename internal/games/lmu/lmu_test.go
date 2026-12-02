@@ -144,3 +144,16 @@ func TestSampleSetups(t *testing.T) {
 		}
 	}
 }
+
+// The car's name as LMU writes it, not split at its capitals (rig 2026-12-02: "Mc Laren 720 S LMGT3 Evo").
+func TestCarNameKeepsCapitals(t *testing.T) {
+	svm := "VehicleClassSetting=\"GT3 McLaren_720S_LMGT3_Evo WEC2026\"\r\n" +
+		`//VEH=D:\Steam\Le Mans Ultimate\Installed\Vehicles\McLaren_720sGT3Evo_2023\1.29\10_26_GARA16926271.VEH` + "\r\n"
+	fields, err := Parse([]byte(svm))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := New().carOf(fields); c.ID != "McLaren_720sGT3Evo_2023" || c.Name != "McLaren 720S LMGT3 Evo" || c.Brand != "McLaren" || c.Class != "GT3" {
+		t.Errorf("car %+v", c)
+	}
+}

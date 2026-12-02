@@ -90,10 +90,23 @@ func Changed(k store.TeleKnown, size int64, mod time.Time) bool {
 
 // Match picks the recorded session a file belongs to and links its laps to recorded laps.
 // A session fits when it started between 15 minutes before the file and the file's end; among
-// those, the one with the most laps of the same time (within 3 ms, and completed within 90 s of
-// when the file says) wins. A session without matching laps is only taken when it started within
+// those, the one with the most laps of the same time (within tolMs, and completed within 90 s of
+// when the file says) wins; the closest time is taken. tolMs is 3 ms for the games' own files; SetupMan's
+// recordings allow one sample (D-269). A session without matching laps is only taken when it started within
 // two minutes of the file and the file has no complete laps.
-func Match(f store.TeleFile, laps []store.TeleLap, sessions []store.Session, recorded map[int64][]store.Lap) (int64, map[int]int64) {
+func Match(f store.TeleFile, laps []store.TeleLap, sessions []store.Session, recorded map[int64][]store.Lap, tolMs int) (int64, map[int]int64) {
+	// pick is the closest unused recorded lap of the same time as file lap tl (0 = none).
+	pick := func(tl store.TeleLap, recs []store.Lap, used map[int64]bool) int64 {
+		end := f.StartedAt.Add(time.Duration(tl.StartMs+int64(tl.LapMs)) * time.Millisecond)
+		var id int64
+		best := tolMs + 1
+		for _, rl := range recs {
+			if d := abs(rl.LapMs - tl.LapMs); !used[rl.ID] && d < best && math.Abs(rl.At.Sub(end).Seconds()) <= 90 {
+				id, best = rl.ID, d
+			}
+		}
+		return id
+	}
 	var bestID int64
 	var bestLinks map[int]int64
 	best := 0
@@ -104,13 +117,8 @@ func Match(f store.TeleFile, laps []store.TeleLap, sessions []store.Session, rec
 			if !tl.Timed { // every timed lap: pit laps and laps without data need their recorded lap too
 				continue
 			}
-			end := f.StartedAt.Add(time.Duration(tl.StartMs+int64(tl.LapMs)) * time.Millisecond)
-			for _, rl := range recorded[s.ID] {
-				if used[rl.ID] || abs(rl.LapMs-tl.LapMs) > 3 || math.Abs(rl.At.Sub(end).Seconds()) > 90 {
-					continue
-				}
-				links[tl.N], used[rl.ID] = rl.ID, true
-				break
+			if id := pick(tl, recorded[s.ID], used); id != 0 {
+				links[tl.N], used[id] = id, true
 			}
 		}
 		if len(links) > best {
@@ -133,13 +141,8 @@ func Match(f store.TeleFile, laps []store.TeleLap, sessions []store.Session, rec
 				if !tl.Timed || bestLinks[tl.N] != 0 {
 					continue
 				}
-				end := f.StartedAt.Add(time.Duration(tl.StartMs+int64(tl.LapMs)) * time.Millisecond)
-				for _, rl := range recorded[s.ID] {
-					if used[rl.ID] || abs(rl.LapMs-tl.LapMs) > 3 || math.Abs(rl.At.Sub(end).Seconds()) > 90 {
-						continue
-					}
-					bestLinks[tl.N], used[rl.ID] = rl.ID, true
-					break
+				if id := pick(tl, recorded[s.ID], used); id != 0 {
+					bestLinks[tl.N], used[id] = id, true
 				}
 			}
 		}

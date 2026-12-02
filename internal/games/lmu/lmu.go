@@ -108,7 +108,8 @@ func (g *Game) carOf(fields []setup.Field) game.Car {
 			car = car[:i]
 		}
 	}
-	c.Name, c.Class = gamekit.Words(car), class
+	// only the underscores are spaces: splitting at capitals made "Mc Laren 720 S" (rig 2026-12-02)
+	c.Name, c.Class = strings.Join(strings.Fields(strings.ReplaceAll(car, "_", " ")), " "), class
 	if c.Class == "" {
 		c.Class = "Cars"
 	}
