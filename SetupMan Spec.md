@@ -518,6 +518,14 @@ telemetry metrics stay in Phase 4.
 ## 6. Open questions and pending checks
 
 ### Open questions (need the user's answer)
+- Q-NG2 (2026-12-02). New games, one at a time (owner installs each one, has no setups or telemetry of them yet). Research
+  from public documentation, easiest first: 1. LMU (text .svm setups, the game's own shared memory LMU_Data since v1.2),
+  2. RaceRoom (official shared memory r3e-api; setups probably text .svm in UserData\CarSetups\<track>, check on install),
+  3. iRacing (best telemetry: irsdk shared memory and .ibt files, whose session text holds the setup values; .sto setups are a
+  closed format: kept and versioned, values read from telemetry, no editing), 4. AMS2 (documented shared memory; setups are
+  encrypted .vts files nobody has decoded), 5. Project Motor Racing (UDP only, packet layout not published, setup storage
+  unknown). LMU's own DuckDB telemetry files can't be read in pure Go: SetupMan records its own laps from shared memory, as for AC.
+  Question: start with LMU?
 - Q-G1. AC EVO setting names: please check against the game's setup screen – which are "Differential coast / power", "Bump stop gap / rate", "Fast bump / Fast rebound", "Alignment value 4.4" (front only), "Electronics value 5.4 / 5.5", "Aero value 6.4", "Spring value 2.4 / 2.5" (GT4 and GT2 only)? Wheel order is assumed FL, FR, RL, RR. (The user will answer when possible; no reminders, 2026-11-19.)
 - Q-G3 answered (D-231). Q-LN1 answered: set aside until later. Q-RL1 answered: when this week's features are tested (ask again before pushing).
 - Earlier: Q-LN1. Launch items (social preview, short video, welcome post, announcement, testers, in-depth video): ticked on the To-Do page on 2026-11-25 and 2026-11-28, while the owner wrote they wait until feature parity. Done, or set aside? (Pit Wall.)
