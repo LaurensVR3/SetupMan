@@ -9,7 +9,7 @@ import (
 	"setupman/internal/setup"
 )
 
-// testdata/made-up.svm follows the rFactor 2 .svm layout; it is not a file saved by LMU (D-263 step 1).
+// testdata/gt3.svm is cut down from setups saved by LMU (2026-12-02, in Italian): the same header and lines.
 
 func field(t *testing.T, fields []setup.Field, path string) setup.Field {
 	t.Helper()
@@ -23,7 +23,7 @@ func field(t *testing.T, fields []setup.Field, path string) setup.Field {
 }
 
 func TestParse(t *testing.T) {
-	raw, err := os.ReadFile("testdata/made-up.svm")
+	raw, err := os.ReadFile("testdata/gt3.svm")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,25 +31,30 @@ func TestParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := carClass(fields); got != "Porsche_963 Hypercar" {
-		t.Errorf("car %q", got)
+	if got := carID(fields); got != "911GT3R_2024" {
+		t.Errorf("car id %q", got)
 	}
-	fuel := field(t, fields, "GENERAL.FuelSetting")
-	if fuel.Num != 40 || fuel.Shown != "41L (10.2laps)" || fuel.Label != "Fuel" || fuel.Excluded {
-		t.Errorf("fuel %+v", fuel)
+	ratio := field(t, fields, "GENERAL.FuelSetting")
+	if ratio.Num != 83 || ratio.Shown != "0.84" || ratio.Label != "Fuel ratio" || ratio.Excluded {
+		t.Errorf("fuel ratio %+v", ratio)
+	}
+	if f := field(t, fields, "GENERAL.FuelCapacitySetting"); f.Shown != "84.0l (33.1 laps)" || !f.Excluded || f.Hidden {
+		t.Errorf("fuel: shown, not compared (always step 0): %+v", f)
 	}
 	cam := field(t, fields, "FRONTRIGHT.CamberSetting")
-	if cam.Label != "Camber FR" || cam.Col != "Right front" || cam.Shown != "-2.4 deg" || cam.Section != "Alignment" {
+	if cam.Label != "Camber FR" || cam.Col != "Right front" || cam.Shown != "-1.8 °" || cam.Section != "Alignment" || cam.Num != 26 {
 		t.Errorf("camber %+v", cam)
 	}
-	if f := field(t, fields, "GENERAL.CGHeightSetting"); !f.Hidden || !f.NoEdit {
-		t.Errorf("a setting the car can't change must be hidden: %+v", f)
+	for _, p := range []string{"GENERAL.CGHeightSetting", "GENERAL.WedgeSetting", "GENERAL.Pitstop1Setting", "SUSPENSION.Front3rdPackerSetting", "DRIVELINE.Gear1Setting"} {
+		if f := field(t, fields, p); !f.Hidden || !f.NoEdit || !f.Excluded {
+			t.Errorf("a setting the car can't change must be hidden: %+v", f)
+		}
 	}
-	if f := field(t, fields, "FRONTWING.FWSetting"); !f.Hidden {
-		t.Errorf("N/A must be hidden: %+v", f)
+	if f := field(t, fields, "SUSPENSION.RearAntiSwaySetting"); f.Hidden || f.Shown != "Separata" {
+		t.Errorf("a disconnected anti-roll bar is a setting: %+v", f)
 	}
-	if f := field(t, fields, "GENERAL.Notes"); f.Value != `"quali // low fuel"` || !f.Excluded {
-		t.Errorf("notes %+v", f)
+	if f := field(t, fields, "CONTROLS.BrakeMigrationSetting"); f.Shown != "0.0" {
+		t.Errorf("brake migration %+v", f)
 	}
 	if f := field(t, fields, "BASIC.Downforce"); !f.Excluded {
 		t.Errorf("simple setup sliders are not part of the values: %+v", f)
@@ -59,8 +64,24 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestClasses(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"ELMS2026 GT3 Porsche_911_GT3_R_LMGT3": {"GT3", "Porsche_911_GT3_R_LMGT3"},
+		"GT3 Porsche_911_GT3_R_LMGT3 WEC2025":  {"GT3", "Porsche_911_GT3_R_LMGT3"},
+	} {
+		if c, car := classes(in); c != want[0] || car != want[1] {
+			t.Errorf("%s: %q %q", in, c, car)
+		}
+	}
+	g := New()
+	c := g.carOf([]setup.Field{{Path: "HEADER.VehicleClassSetting", Value: `"GT3 Porsche_911_GT3_R_LMGT3 WEC2025"`}})
+	if c.ID != "Porsche_911_GT3_R_LMGT3" || c.Name != "Porsche 911 GT3 R" || c.Class != "GT3" || c.Brand != "Porsche" {
+		t.Errorf("car without a VEH line: %+v", c)
+	}
+}
+
 func TestWords(t *testing.T) {
-	for in, want := range map[string]string{"Pitstop1Setting": "Pitstop 1", "FWSetting": "FW", "GearAutoUpShiftSetting": "Gear auto up shift"} {
+	for in, want := range map[string]string{"Pitstop1Setting": "Pitstop 1", "FWSetting": "FW", "GearAutoUpShiftSetting": "Gear auto up shift", "Front3rdPackerSetting": "Front 3rd packer"} {
 		if got := words(in); got != want {
 			t.Errorf("%s: %q, want %q", in, got, want)
 		}
@@ -69,15 +90,16 @@ func TestWords(t *testing.T) {
 
 func TestScanTrackFolders(t *testing.T) {
 	root := t.TempDir()
-	raw, _ := os.ReadFile("testdata/made-up.svm")
+	raw, _ := os.ReadFile("testdata/gt3.svm")
 	os.MkdirAll(filepath.Join(root, "Sebring"), 0o755)
 	os.WriteFile(filepath.Join(root, "Sebring", "quali.svm"), raw, 0o644)
 	os.WriteFile(filepath.Join(root, "Sebring", "notes.txt"), []byte("x"), 0o644)
-	s, err := New().Scan(root)
+	g := New()
+	s, err := g.Scan(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Cars) != 1 || s.Cars[0].ID != "Porsche_963 Hypercar" || s.Cars[0].Class != "Hypercar" {
+	if len(s.Cars) != 1 || s.Cars[0].ID != "911GT3R_2024" || s.Cars[0].Name != "Porsche 911 GT3 R" || s.Cars[0].Class != "GT3" {
 		t.Fatalf("cars %+v", s.Cars)
 	}
 	tr := s.Cars[0].Tracks
@@ -87,7 +109,38 @@ func TestScanTrackFolders(t *testing.T) {
 	if len(s.Ignored) != 1 {
 		t.Errorf("ignored %+v", s.Ignored)
 	}
-	if got := game.SetupDir(New(), "Porsche_963 Hypercar", "Sebring"); got != "Sebring" {
+	if name, _, _ := g.CarInfo("911GT3R_2024"); name != "Porsche 911 GT3 R" {
+		t.Errorf("car name for telemetry: %q", name)
+	}
+	if got := game.SetupDir(g, "911GT3R_2024", "Sebring"); got != "Sebring" {
 		t.Errorf("a new setup goes in the track folder, got %q", got)
+	}
+}
+
+// The owner's sample setups (git-ignored), when present: every one reads, all for the same car.
+func TestSampleSetups(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("..", "..", "..", "SampleSetups", "Le Mans Ultimate", "*.svm"))
+	if len(files) == 0 {
+		t.Skip("no LMU sample setups")
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields, err := Parse(raw)
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(f), err)
+			continue
+		}
+		shown := 0
+		for _, fl := range fields {
+			if !fl.Hidden {
+				shown++
+			}
+		}
+		if id := carID(fields); id != "911GT3R_2024" || shown < 40 {
+			t.Errorf("%s: car %q, %d settings shown", filepath.Base(f), id, shown)
+		}
 	}
 }

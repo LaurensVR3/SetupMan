@@ -1,10 +1,11 @@
-// Package lmu supports Le Mans Ultimate (D-263): setups are rFactor 2 style .svm text files in
+// Package lmu supports Le Mans Ultimate (D-263): setups are .svm text files in
 // <install>\UserData\player\Settings\<track>\<name>.svm, with the car named inside the file.
 package lmu
 
 import (
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"setupman/internal/game"
 	"setupman/internal/games/gamekit"
@@ -15,7 +16,9 @@ import (
 const SteamAppID = "2399420"
 
 // Game is the LMU implementation of game.Game.
-type Game struct{}
+type Game struct {
+	cars sync.Map // car id → game.Car, learned from the setups (for telemetry of the same cars)
+}
 
 // New creates the LMU game. Live data comes later (D-263 step 2): the program name must first be read in
 // Task Manager while the game runs (R-14).
@@ -54,34 +57,47 @@ func (g *Game) Scan(folder string) (*game.Scan, error) {
 		Layout: gamekit.Layout{
 			Ext:   ".svm",
 			Parse: Parse,
-			Car:   g.car,
 			Track: gamekit.Words,
 			Hint:  `No setups found. Choose the folder that contains the track folders (normally <Steam library>\steamapps\common\Le Mans Ultimate\UserData\player\Settings).`,
 		},
-		CarOf: carClass,
+		CarOf: g.carOf,
 	}
 	return lay.Scan(folder)
 }
 
-// car gives the readable name from the file's VehicleClassSetting, e.g. "Porsche_963 Hypercar":
-// the car is the first part, the class the last.
-func (g *Game) car(id string) game.Car {
-	parts := strings.Fields(id)
-	c := game.Car{Name: id, Class: "Cars"}
-	if len(parts) > 0 {
-		c.Name = gamekit.Words(parts[0])
+// carOf reads the car from a setup's header: the id from the //VEH line, the name and class from
+// VehicleClassSetting ("ELMS2026 GT3 Porsche_911_GT3_R_LMGT3" → "Porsche 911 GT3 R", GT3).
+func (g *Game) carOf(fields []setup.Field) game.Car {
+	c := game.Car{ID: carID(fields)}
+	if c.ID == "" {
+		return c
 	}
-	if len(parts) > 1 {
-		c.Class = parts[len(parts)-1]
+	class, car := classes(headerValue(fields, "VehicleClassSetting"))
+	if car == "" {
+		car = c.ID
+	}
+	if i := strings.LastIndex(car, "_"); i > 0 { // "…_LMGT3": the class again
+		if _, ok := knownClasses[strings.ToLower(car[i+1:])]; ok {
+			car = car[:i]
+		}
+	}
+	c.Name, c.Class = gamekit.Words(car), class
+	if c.Class == "" {
+		c.Class = "Cars"
 	}
 	c.Brand = strings.Fields(c.Name + " ?")[0]
+	g.cars.Store(c.ID, c)
 	return c
 }
 
 // CarInfo and TrackName give readable names for telemetry of cars and tracks without setups.
 func (g *Game) CarInfo(id string) (name, brand, class string) {
-	c := g.car(id)
-	return c.Name, c.Brand, c.Class
+	if v, ok := g.cars.Load(id); ok {
+		c := v.(game.Car)
+		return c.Name, c.Brand, c.Class
+	}
+	n := gamekit.Words(id)
+	return n, strings.Fields(n + " ?")[0], "Cars"
 }
 
 // TrackName returns the track's readable name.

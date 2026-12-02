@@ -46,6 +46,8 @@ export function realNum(f) {
 }
 export function shown(f) {
   if (!f) return "";
+  // The game's own text, written in the file next to the step (LMU "-1.8 °", D-263).
+  if (f.shown) return f.shown;
   // Named values (D-120), e.g. tyre compound "Dry" / "Wet".
   if (f.choices && f.choices.length && f.kind === "int" && f.choices[Number(f.value)] !== undefined) return f.choices[Number(f.value)];
   if (isReal(f)) return (direct(f) ? trim(realNum(f)) : realNum(f).toFixed(decimalsOf(f))) + suffix(f.unit);
@@ -53,7 +55,7 @@ export function shown(f) {
 }
 // shownBare is shown without the unit, for tables that name the unit once in the row label.
 export function shownBare(f) {
-  if (!f || !isReal(f) || (f.choices && f.choices.length)) return shown(f);
+  if (!f || f.shown || !isReal(f) || (f.choices && f.choices.length)) return shown(f);
   return direct(f) ? trim(realNum(f)) : realNum(f).toFixed(decimalsOf(f));
 }
 // The change from setting a to setting b (same setting, two setups), in real values where known.

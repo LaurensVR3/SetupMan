@@ -16,8 +16,8 @@ import (
 // TrackLayout describes a setups folder laid out as <root>/<track>/<setup file>, with the car named inside
 // each file (Le Mans Ultimate, D-263).
 type TrackLayout struct {
-	Layout                                   // Ext, Parse, Car (by the car's id), Track, Skip, SkipNames, Hint
-	CarOf  func(fields []setup.Field) string // the car's id as the file names it ("" = not a usable setup)
+	Layout                                     // Ext, Parse, Track, Skip, SkipNames, Hint (Car is not used)
+	CarOf  func(fields []setup.Field) game.Car // the car as the file names it: ID, Name, Brand, Class (ID "" = not a usable setup)
 }
 
 // Scan reads the folder (read-only, spec D-07), groups the setups per car and track and compares every
@@ -76,7 +76,8 @@ func (lay TrackLayout) Scan(root string) (*game.Scan, error) {
 				ignore(rel, err.Error())
 				continue
 			}
-			carID := lay.CarOf(s.Fields)
+			car := lay.CarOf(s.Fields)
+			carID := car.ID
 			if carID == "" {
 				ignore(rel, "the file doesn't say which car it is for")
 				continue
@@ -85,9 +86,7 @@ func (lay TrackLayout) Scan(root string) (*game.Scan, error) {
 			nextID++
 			s.RelPath = rel
 			if cars[carID] == nil {
-				c := lay.Car(carID)
-				c.ID = carID
-				cars[carID] = &c
+				cars[carID] = &car
 				tracks[carID] = map[string]*game.Track{}
 			}
 			tid := strings.ToLower(trackDir.Name())

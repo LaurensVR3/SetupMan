@@ -1,0 +1,49 @@
+VehicleClassSetting="ELMS2026 GT3 Porsche_911_GT3_R_LMGT3"
+UpgradeSetting=(1346641,0,0,0)
+//VEH=C:\Games\Le Mans Ultimate\Installed\Vehicles\911GT3R_2024\1.21\75_26_EXAMPLE.VEH
+//UpgradeClass=
+//BOP=17
+//AI Tweaks=17
+//Gear ratios=0
+//Note: settings commented out if using the default
+
+[GENERAL]
+Notes=""
+Symmetric=1
+CGHeightSetting=0//Non-adjustable
+WedgeSetting=0//N/A
+FuelSetting=83//0.84
+FuelCapacitySetting=0//84.0l (33.1 laps)
+VirtualEnergySetting=100//100% (32.6 laps)
+Pitstop1Setting=50//N/D
+
+[REARWING]
+RWSetting=6//12.3 °
+
+[SUSPENSION]
+FrontAntiSwaySetting=7//P7 (dura)
+RearAntiSwaySetting=0//Separata
+Front3rdPackerSetting=0//N/D
+
+[CONTROLS]
+RearBrakeSetting=46//45.5:54.5
+BrakeMigrationSetting=0// 0.0
+AntilockBrakeSystemMapSetting=9//9 (Understeer)
+
+[DRIVELINE]
+Gear1Setting=0//Fixed
+DiffPreloadSetting=60//110 Nm
+
+[FRONTLEFT]
+CamberSetting=26//-1.8 °
+PressureSetting=0//136 kPa
+CompoundSetting=1//Bagnato
+
+[FRONTRIGHT]
+CamberSetting=26//-1.8 °
+PressureSetting=0//136 kPa
+CompoundSetting=1//Bagnato
+
+[BASIC]
+Downforce=0.500000
+Custom=1

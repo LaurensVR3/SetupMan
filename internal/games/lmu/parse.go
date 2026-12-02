@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -11,23 +12,28 @@ import (
 	"setupman/internal/setup"
 )
 
-// An LMU setup is an rFactor 2 style .svm text file (D-263): a few header lines, then one [SECTION] per
-// part of the car with Key=<number>//<value as the game shows it>, e.g.
+// An LMU setup is a .svm text file (D-263), checked on files saved by LMU 2026: a header, then one
+// [SECTION] per part of the car with Key=<step>//<value as the game shows it>:
 //
-//	VehicleClassSetting="Porsche_963 Hypercar"
-//	UpgradeSetting=(0,0,0,0)
-//	//VEH=…\963_2023.VEH
+//	VehicleClassSetting="ELMS2026 GT3 Porsche_911_GT3_R_LMGT3"
+//	UpgradeSetting=(1346641,0,0,0)
+//	//VEH=C:\…\Le Mans Ultimate\Installed\Vehicles\911GT3R_2024\1.21\75_26_PROT92649671.VEH
+//	//BOP=17
 //	//Note: settings commented out if using the default
 //
 //	[GENERAL]
-//	FuelSetting=87//88L (22.8laps)
+//	FuelSetting=83//0.84
+//	FuelCapacitySetting=0//84.0l (33.1 laps)
+//	VirtualEnergySetting=100//100% (32.6 laps)
 //	[FRONTLEFT]
-//	CamberSetting=33//-2.4 deg
+//	CamberSetting=24//-2.0 °
 //
-// The number is a step (click) of the setting. A line that starts with "//" is a setting the car can't
-// change, or that uses the default: it is shown with the hidden settings, never changed.
-//
-// To be checked against real files of the owner's install (D-263 step 1).
+// The number before "//" is the step (click) of the setting, counted from 0; the text after it is what the
+// game showed, in the language of whoever saved the file ("18 (morbida)", "Media"). The real value of a step
+// can't be worked out from the file (it is in the car's own files), so SetupMan shows the game's text and
+// compares the steps. VehicleClassSetting names the championship, class and car in any order
+// ("GT3 Porsche_911_GT3_R_LMGT3 WEC2025" in another file). Fuel: litres = FuelSetting's ratio × the virtual
+// energy %, as FuelCapacitySetting's text shows.
 
 // header is the section name SetupMan gives the lines before the first [SECTION].
 const header = "HEADER"
@@ -57,7 +63,7 @@ func Parse(raw []byte) ([]setup.Field, error) {
 		key = strings.TrimSpace(key)
 		if !ok || key == "" || strings.ContainsAny(key, " :") {
 			if off {
-				continue // a remark such as "//Note: settings commented out if using the default"
+				continue // a remark: "//Note: settings commented out if using the default", "//AI Tweaks=17"
 			}
 			return nil, errors.New("not an LMU setup file")
 		}
@@ -82,14 +88,51 @@ func Parse(raw []byte) ([]setup.Field, error) {
 	return fields, nil
 }
 
-// carClass returns the VehicleClassSetting text: the car's id ("" if none).
-func carClass(fields []setup.Field) string {
+func headerValue(fields []setup.Field, key string) string {
 	for _, f := range fields {
-		if f.Path == header+".VehicleClassSetting" {
+		if f.Path == header+"."+key {
 			return strings.Trim(f.Value, `"`)
 		}
 	}
 	return ""
+}
+
+// carID is the car's folder in the //VEH line (e.g. "911GT3R_2024"): the same for every championship the
+// car races in. Without that line: the car's part of VehicleClassSetting.
+func carID(fields []setup.Field) string {
+	if veh := strings.ReplaceAll(headerValue(fields, "VEH"), `\`, "/"); veh != "" {
+		parts := strings.Split(veh, "/")
+		for i, p := range parts {
+			if strings.EqualFold(p, "Vehicles") && i+1 < len(parts)-1 {
+				return parts[i+1]
+			}
+		}
+	}
+	_, car := classes(headerValue(fields, "VehicleClassSetting"))
+	return car
+}
+
+// The classes LMU races; a part of VehicleClassSetting like "WEC2025" is the championship.
+var (
+	knownClasses = map[string]string{"hypercar": "Hypercar", "lmp2": "LMP2", "lmp2_elms": "LMP2", "lmp3": "LMP3",
+		"gte": "GTE", "lmgte": "GTE", "gt3": "GT3", "lmgt3": "GT3"}
+	championship = regexp.MustCompile(`^[A-Za-z]+[0-9]{4}$`)
+)
+
+// classes splits VehicleClassSetting into the class ("GT3", "" if none) and the car ("Porsche_911_GT3_R_LMGT3").
+func classes(vcs string) (class, car string) {
+	for _, p := range strings.Fields(vcs) {
+		switch c, ok := knownClasses[strings.ToLower(p)]; {
+		case ok:
+			if class == "" {
+				class = c
+			}
+		case championship.MatchString(p):
+		case len(p) > len(car):
+			car = p
+		}
+	}
+	return class, car
 }
 
 var wheels = map[string]struct{ short, col string }{
@@ -98,6 +141,10 @@ var wheels = map[string]struct{ short, col string }{
 	"REARLEFT":   {"RL", "Left rear"},
 	"REARRIGHT":  {"RR", "Right rear"},
 }
+
+// notAdjustable is the game's text for a setting the car doesn't have or can't change. The text is in the
+// language of whoever saved the file: "N/D" is Italian; "Non-adjustable" and "Fixed" stay English.
+var notAdjustable = map[string]bool{"n/a": true, "n/d": true, "non-adjustable": true, "fixed": true}
 
 func makeField(sec, key, val, shown string, off bool) setup.Field {
 	f := setup.Field{Path: sec + "." + key, Value: val, Shown: shown}
@@ -115,20 +162,24 @@ func makeField(sec, key, val, shown string, off bool) setup.Field {
 		f.Row, f.Col = f.Label, w.col
 		f.Label += " " + w.short
 	}
-	fixed := off || strings.EqualFold(shown, "N/A") || strings.Contains(strings.ToLower(shown), "non-adjustable")
 	switch {
 	case sec == header || sec == "BASIC" || key == "Notes" || key == "Symmetric":
 		// car, upgrades, the game's simple setup sliders, the notes and the symmetric switch: not part of the setup's values
 		f.Excluded, f.Hidden, f.NoEdit = true, true, true
-	case fixed:
+	case off || notAdjustable[strings.ToLower(shown)]:
 		f.Excluded, f.Hidden, f.NoEdit = true, true, true
+	case key == "FuelCapacitySetting":
+		// always step 0; its text is the fuel in litres (ratio × virtual energy), which those two settings already hold
+		f.Excluded = true
 	}
 	return f
 }
 
 // Readable names for the usual settings; anything else gets a name made from its key.
 var names = map[string]struct{ label, section string }{
-	"FuelSetting":                   {"Fuel", "Strategy"},
+	"FuelSetting":                   {"Fuel ratio", "Strategy"},
+	"FuelCapacitySetting":           {"Fuel", "Strategy"},
+	"VirtualEnergySetting":          {"Virtual energy", "Strategy"},
 	"NumPitstopsSetting":            {"Pit stops", "Strategy"},
 	"FWSetting":                     {"Front wing", "Aero balance"},
 	"RWSetting":                     {"Rear wing", "Aero balance"},
@@ -140,16 +191,28 @@ var names = map[string]struct{ label, section string }{
 	"RearAntiSwaySetting":           {"Anti-roll bar rear", "Mechanical balance"},
 	"FrontToeInSetting":             {"Toe front", "Alignment"},
 	"RearToeInSetting":              {"Toe rear", "Alignment"},
-	"FrontCasterSetting":            {"Caster", "Alignment"},
+	"FrontToeOffsetSetting":         {"Toe offset front", "Alignment"},
+	"RearToeOffsetSetting":          {"Toe offset rear", "Alignment"},
+	"LeftCasterSetting":             {"Caster left", "Alignment"},
+	"RightCasterSetting":            {"Caster right", "Alignment"},
 	"SteerLockSetting":              {"Steering lock", "Electronics"},
 	"RearBrakeSetting":              {"Brake bias", "Mechanical balance"},
+	"BrakeMigrationSetting":         {"Brake migration", "Mechanical balance"},
 	"BrakePressureSetting":          {"Brake pressure", "Mechanical balance"},
+	"TCSetting":                     {"Traction control", "Electronics"},
+	"ABSSetting":                    {"ABS system", "Electronics"},
 	"TractionControlMapSetting":     {"TC", "Electronics"},
+	"TCPowerCutMapSetting":          {"TC power cut", "Electronics"},
+	"TCSlipAngleMapSetting":         {"TC slip angle", "Electronics"},
 	"AntilockBrakeSystemMapSetting": {"ABS", "Electronics"},
 	"RevLimitSetting":               {"Rev limit", "Electronics"},
+	"EngineBoostSetting":            {"Engine boost", "Electronics"},
+	"RegenerationMapSetting":        {"Regeneration", "Electronics"},
+	"ElectricMotorMapSetting":       {"Electric motor map", "Electronics"},
 	"EngineMixtureSetting":          {"Engine mixture", "Electronics"},
 	"EngineBrakingMapSetting":       {"Engine braking", "Electronics"},
 	"FinalDriveSetting":             {"Final drive", "Drivetrain"},
+	"RatioSetSetting":               {"Gear ratios", "Drivetrain"},
 	"DiffPowerSetting":              {"Differential power", "Drivetrain"},
 	"DiffCoastSetting":              {"Differential coast", "Drivetrain"},
 	"DiffPreloadSetting":            {"Differential preload", "Drivetrain"},
@@ -158,6 +221,8 @@ var names = map[string]struct{ label, section string }{
 	"CompoundSetting":               {"Tyre compound", "Tyres"},
 	"PackerSetting":                 {"Packers", "Mechanical balance"},
 	"SpringSetting":                 {"Spring rate", "Mechanical balance"},
+	"TenderSpringSetting":           {"Tender spring", "Mechanical balance"},
+	"TenderTravelSetting":           {"Tender travel", "Mechanical balance"},
 	"RideHeightSetting":             {"Ride height", "Mechanical balance"},
 	"SlowBumpSetting":               {"Slow bump", "Dampers"},
 	"FastBumpSetting":               {"Fast bump", "Dampers"},
