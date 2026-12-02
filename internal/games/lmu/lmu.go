@@ -31,13 +31,21 @@ type Game struct {
 	tracks  []string
 }
 
-// New creates the LMU game. Its program name is not confirmed yet (R-14): live data is watched through
-// the game's own shared memory alone (live.go).
+// exe is LMU's game program (found on the rig 2026-12-02, R-14). Its shared memory alone is not proof that
+// LMU runs: SimHub keeps the block open after the game has closed (R-82, D-266).
+const exe = "Le Mans Ultimate.exe"
+
+// New creates the LMU game: live data is read from the game's own shared memory (live.go) while its
+// program runs.
 func New() *Game {
 	g := &Game{}
-	g.live = acc.NewLive(g.read)
+	g.live = acc.NewLive(g.read, exe)
 	return g
 }
+
+// StartedAt returns when LMU's program started (D-147): only setups opened since then can be the one
+// being driven.
+func (g *Game) StartedAt() (time.Time, bool) { return gamekit.StartedAt(exe) }
 
 func (g *Game) ID() string       { return "lmu" }
 func (g *Game) Name() string     { return "Le Mans Ultimate" }

@@ -7,7 +7,9 @@ import "fmt"
 // Support\SharedMemoryInterface folder (SharedMemoryInterface.hpp, InternalsPlugin.hpp), packed to 4 bytes.
 // The fields below were written from TinyPedal's pyLMUSharedMemory (MIT), which copies that header; the
 // offsets are worked out here from the field list, so a change in the header is a change in this list.
-// To be checked against the header on the rig.
+// Checked on the rig 2026-12-02 (D-266): the same fields as the official header (game version 14200), and
+// a real block reads correctly (TestRigBlock). SharedMemoryInterface.hpp itself is not packed to 4: its
+// size_t scoringStreamSize sits on 8 bytes, which the 12 bytes after ScoringInfo (548 bytes) cover.
 
 // member is one field of a C struct: its name and type. Types: "d" double, "f" float, "i" int, "h" short,
 // "b" byte, "q" 64-bit, "cN" N bytes (text or padding), "dN"/"fN" N doubles/floats, "vN" N vectors of 3

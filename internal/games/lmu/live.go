@@ -12,10 +12,9 @@ import (
 	"setupman/internal/games/acc"
 )
 
-// LMU's live data (D-263): the game's own shared memory block (layout.go). It exists only while LMU runs
-// with plugins enabled. The game's program name is not confirmed yet (R-14), so the block itself says
-// whether LMU runs: no block, not running. A tool that keeps the block open after the game has closed
-// (an overlay) leaves it frozen: the clock no longer moves, so SetupMan sees "not driving".
+// LMU's live data (D-263): the game's own shared memory block (layout.go), made by LMU with plugins
+// enabled. It is read only while LMU's program runs (lmu.go): SimHub keeps the block open after the
+// game has closed, frozen (D-266).
 const mapName = "LMU_Data"
 
 // rF2/LMU session numbers: 0 test day, 1–4 practice, 5–8 qualifying, 9 warm-up, 10–13 race.
@@ -54,8 +53,7 @@ func text(b []byte, o, n int) string {
 	return strings.TrimSpace(string(s))
 }
 
-// liveClock remembers the game clock between samples: a clock that stands still is a pause (or a game
-// that has closed while another tool keeps its block open).
+// liveClock remembers the game clock between samples: a clock that stands still is a pause.
 type liveClock struct {
 	et float64
 }
