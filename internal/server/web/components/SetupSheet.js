@@ -55,6 +55,9 @@ export const SetupSheet = {
 
     const canEdit = (f) => editing.value && !f.excluded && !f.noEdit && (f.kind === "int" || (f.kind === "float" && f.editStep > 0));
     const real = computed(() => (props.fields || []).some((f) => f.editStep > 0)); // real values, not clicks
+    const texts = computed(() => !real.value && (props.fields || []).some((f) => f.shown)); // steps with the game's own texts (LMU)
+    // the game's text for the step being set (LMU, D-271): known from this car's other setups, or not known
+    const textAt = (f) => (String(current(f)) === String(f.value) ? f.shown : (f.stepTexts && f.stepTexts[current(f)]) || "game value not known");
     const sections = computed(() => {
       const out = [];
       const byName = new Map();
@@ -125,13 +128,13 @@ export const SetupSheet = {
       if (asNew && !askName.value) { askName.value = true; return; }
       emit("save", { edits: { ...edits }, newName: asNew ? newName.value.trim() : "" });
     }
-    return { real, showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, limitText, outside, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
+    return { real, texts, textAt, showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, limitText, outside, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
   },
   template: `
     <div class="sheet">
       <div class="compare-tools">
         <button v-if="editable && !editing" type="button" class="btn btn-primary" @click="editing = true">Change values</button>
-        <span v-if="editing" class="sheet-editing">Use − and + or type a number. {{ real ? 'Numbers are the values the game shows. Where SetupMan knows the limits of the car (point at the number), it keeps to them. A value outside them is marked in orange.' : 'Numbers are the values stored in the setup file: clicks for most settings, not degrees. Point at a number to see what the car allows; a value outside it is marked in orange.' }}</span>
+        <span v-if="editing" class="sheet-editing">Use − and + or type a number. {{ texts ? 'Numbers are the steps stored in the setup file. Next to a changed step is the value the game will show, where SetupMan knows it from other setups of this car; the game fills in a missing value when it saves the setup.' : real ?'Numbers are the values the game shows. Where SetupMan knows the limits of the car (point at the number), it keeps to them. A value outside them is marked in orange.' : 'Numbers are the values stored in the setup file: clicks for most settings, not degrees. Point at a number to see what the car allows; a value outside it is marked in orange.' }}</span>
         <label class="switch" title="Settings the game doesn't show on its setup screens, such as the car name and values it works out itself"><input type="checkbox" v-model="showAll"><span></span>Also show hidden settings</label>
         <span v-if="!editing" class="compare-count">Values are shown as in the game where SetupMan knows the car; other numbers are the game's own steps (clicks). Settings in grey are ignored when comparing setups.</span>
       </div>
@@ -160,6 +163,7 @@ export const SetupSheet = {
                       <button type="button" :aria-label="'Raise ' + f.label" @click="step(f, 1)" :disabled="f.range && !f.rangeSoft ? Number(current(f)) >= f.range[1] : !!(f.choices && f.choices.length) && Number(current(f)) >= f.choices.length - 1">+</button>
                     </span>
                     <span v-if="hasReal(f) || (f.choices && f.choices.length)" class="was">{{ shown({ ...f, value: current(f) }) }}</span>
+                    <span v-else-if="f.shown && changed(f)" class="was">{{ textAt(f) }}</span>
                     <span v-if="changed(f)" class="was">was {{ shown(f) }}</span>
                   </template>
                   <template v-else>{{ shown(f) }}</template>

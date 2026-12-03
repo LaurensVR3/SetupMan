@@ -8,6 +8,7 @@ export const store = reactive({
   live: "unknown",
   app: {}, // the running build: number, commit, built
   liveGame: "", // short name of the running game, e.g. "ACC"
+  liveHint: "", // why a running game shares no live data (LMU with plugins off, D-272)
   version: 0,
   lapVersion: 0, // goes up when a lap is recorded (only pages that show laps reload, D-138)
   offline: false, // true while SetupMan.exe is not reachable
@@ -58,7 +59,7 @@ export async function listen() {
   };
   es.onmessage = (msg) => {
     const e = JSON.parse(msg.data);
-    if (e.type === "live") { store.live = e.live; store.liveGame = e.liveGame || ""; }
+    if (e.type === "live") { store.live = e.live; store.liveGame = e.liveGame || ""; store.liveHint = e.liveHint || ""; }
     else if (e.type === "recording") store.lapVersion++;
     else store.version++;
   };

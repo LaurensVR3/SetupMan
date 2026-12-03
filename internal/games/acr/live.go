@@ -100,50 +100,77 @@ func (g *Game) setupName(s string, car bool) string {
 	if s == "" {
 		return ""
 	}
-	d := g.Detect()
-	if d.Folder == "" {
-		return s
+	cars, tracks := g.names()
+	if c, ok := cars[plain(s)]; ok && car {
+		return c.ID
 	}
-	st, err := os.Stat(d.Folder + string(os.PathSeparator) + SaveFile)
-	if err != nil {
-		return s
+	if t, ok := tracks[plain(s)]; ok && !car {
+		return t.ID
 	}
+	return s
+}
+
+// names reads the cars and stages of the save file again when it changed: plain name → car or stage.
+func (g *Game) names() (cars map[string]game.Car, tracks map[string]game.Track) {
 	g.namesMu.Lock()
 	defer g.namesMu.Unlock()
-	if !st.ModTime().Equal(g.namesAt) {
-		g.namesAt, g.cars, g.tracks = st.ModTime(), nil, nil
-		if scan, err := g.Scan(d.Folder); err == nil {
-			for _, c := range scan.Cars {
-				g.cars = append(g.cars, c.ID)
-				for _, t := range c.Tracks {
-					g.tracks = append(g.tracks, t.ID)
-				}
+	d := g.Detect()
+	if d.Folder == "" {
+		return g.cars, g.tracks
+	}
+	st, err := os.Stat(d.Folder + string(os.PathSeparator) + SaveFile)
+	if err != nil || st.ModTime().Equal(g.namesAt) {
+		return g.cars, g.tracks
+	}
+	g.namesAt, g.cars, g.tracks = st.ModTime(), map[string]game.Car{}, map[string]game.Track{}
+	if scan, err := g.Scan(d.Folder); err == nil {
+		for _, c := range scan.Cars {
+			g.cars[plain(c.ID)] = game.Car{ID: c.ID, Name: c.Name, Brand: c.Brand, Class: c.Class}
+			for _, t := range c.Tracks {
+				g.tracks[plain(t.ID)] = game.Track{ID: t.ID, Name: t.Name}
 			}
 		}
 	}
-	names := g.tracks
-	if car {
-		names = g.cars
+	return g.cars, g.tracks
+}
+
+// CarInfo and TrackName give readable names for cars and stages that have no setup of their own, such as
+// telemetry of a stage driven with another car's setups (the stage ids are stored in lower case).
+func (g *Game) CarInfo(id string) (name, brand, cls string) {
+	cars, _ := g.names()
+	if c, ok := cars[plain(id)]; ok {
+		return c.Name, c.Brand, c.Class
 	}
-	for _, n := range names {
-		if plain(n) == plain(s) {
-			return n
-		}
+	n := gamekit.Words(id)
+	return n, strings.Fields(n + " ?")[0], class(id)
+}
+
+// TrackName returns a stage's readable name.
+func (g *Game) TrackName(id string) string {
+	_, tracks := g.names()
+	if t, ok := tracks[plain(id)]; ok {
+		return t.Name
 	}
-	return s
+	return gamekit.Words(id)
 }
 
 // SameCar: the live data writes "VW Polo GTI R5", the save file "VWPoloGTIR5".
 func (g *Game) SameCar(a, b string) bool { return plain(a) == plain(b) }
 
+// plain reduces a name to lower-case letters and digits, accents dropped: the live data writes
+// "Sweden Ransbysätter East", a save file may not use the accent.
 func plain(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
 			return r
 		}
 		return -1
-	}, strings.ToLower(s))
+	}, accents.Replace(strings.ToLower(s)))
 }
+
+var accents = strings.NewReplacer("ä", "a", "á", "a", "à", "a", "â", "a", "å", "a", "ö", "o", "ó", "o", "ò", "o", "ô", "o", "ø", "o",
+	"ü", "u", "ú", "u", "ù", "u", "û", "u", "é", "e", "è", "e", "ê", "e", "ë", "e", "í", "i", "ì", "i", "î", "i", "ï", "i",
+	"ñ", "n", "ç", "c", "ß", "ss")
 
 // Telemetry returns the latest live-data snapshot (D-228). A stage counts as a lap.
 func (g *Game) Telemetry() (game.Telemetry, bool) { return g.live.Telemetry() }

@@ -4,7 +4,9 @@ import (
 	"encoding/binary"
 	"math"
 	"os"
+	"strings"
 	"testing"
+	"time"
 )
 
 // block builds a made-up LMU_Data block: the player is car 2 in the telemetry and car 1 in the scoring.
@@ -154,5 +156,26 @@ func TestOwnLapTimes(t *testing.T) {
 		if got := c.lapTime(s.laps, s.start, s.game, s.inGarage); got != s.want {
 			t.Errorf("sample %d: lap time %d, want %d", i, got, s.want)
 		}
+	}
+}
+
+// LMU running without its shared memory for half a minute: plugins are off (D-272).
+func TestLiveHint(t *testing.T) {
+	g := New()
+	now := time.Now()
+	if g.LiveHint() != "" {
+		t.Error("no hint before LMU was seen")
+	}
+	g.lastRead, g.noBlock = now, now.Add(-10*time.Second)
+	if g.LiveHint() != "" {
+		t.Error("no hint in the first half minute (LMU may still be loading)")
+	}
+	g.noBlock = now.Add(-40 * time.Second)
+	if h := g.LiveHint(); !strings.Contains(h, "Enable Plugins") {
+		t.Errorf("hint %q", h)
+	}
+	g.lastRead = now.Add(-time.Minute)
+	if g.LiveHint() != "" {
+		t.Error("no hint once LMU has closed")
 	}
 }

@@ -52,6 +52,9 @@ type Field struct {
 	// Shown: the value as the game shows it, written in the file next to the stored number (LMU:
 	// "FuelSetting=87//88L", D-263). Empty = not given.
 	Shown string `json:"shown,omitempty"`
+	// StepTexts: the game's text for other steps of this setting, where SetupMan knows it (LMU, from the
+	// car's other setups, D-271), so a changed value can be shown as the game will show it.
+	StepTexts map[int]string `json:"stepTexts,omitempty"`
 	// Note: shown once under the field's section on the setup page, e.g. why a real value can
 	// differ from the game (ACC ride heights, D-158).
 	Note string `json:"note,omitempty"`

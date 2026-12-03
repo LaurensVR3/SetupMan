@@ -27,6 +27,8 @@ type Event struct {
 	Live game.LiveState `json:"live,omitempty"` // for "live"
 	// LiveGame is the short name of the game that runs (e.g. "ACC"), for "live".
 	LiveGame string `json:"liveGame,omitempty"`
+	// LiveHint: why a running game shares no live data and what to do (LMU with plugins off, D-272), for "live".
+	LiveHint string `json:"liveHint,omitempty"`
 }
 
 // Library is the in-memory state of all games.
@@ -54,6 +56,7 @@ type Library struct {
 	states   map[string]*state
 	live     game.LiveState
 	liveGame string                    // short name of the running game, "" when none
+	liveHint string                    // why a running game shares no live data (D-272), "" when none
 	gameLive map[string]game.LiveState // per game, for the rig-test log (D-140)
 
 	subsMu sync.Mutex
@@ -368,7 +371,7 @@ func guard(what string) {
 }
 
 func (l *Library) checkLive() game.LiveState {
-	state, name := game.LiveUnknown, ""
+	state, name, hint := game.LiveUnknown, "", ""
 	if l.NoLive {
 		return state
 	}
@@ -385,6 +388,9 @@ func (l *Library) checkLive() game.LiveState {
 		if seen && prev != st || !seen && st != game.LiveUnknown {
 			logLiveChange(g, prev, st)
 		}
+		if h, ok := g.(game.LiveHinter); ok && st == game.LiveUnknown && hint == "" {
+			hint = h.LiveHint()
+		}
 		switch st {
 		case game.LiveDriving:
 			state, name = game.LiveDriving, game.Short(g)
@@ -395,11 +401,11 @@ func (l *Library) checkLive() game.LiveState {
 		}
 	}
 	l.mu.Lock()
-	changed := state != l.live || name != l.liveGame
-	l.live, l.liveGame = state, name
+	changed := state != l.live || name != l.liveGame || hint != l.liveHint
+	l.live, l.liveGame, l.liveHint = state, name, hint
 	l.mu.Unlock()
 	if changed {
-		l.publish(Event{Type: "live", Live: state, LiveGame: name})
+		l.publish(Event{Type: "live", Live: state, LiveGame: name, LiveHint: hint})
 	}
 	return state
 }
@@ -437,7 +443,7 @@ func (l *Library) game(id string) game.Game {
 func (l *Library) LiveEvent() Event {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	return Event{Type: "live", Live: l.live, LiveGame: l.liveGame}
+	return Event{Type: "live", Live: l.live, LiveGame: l.liveGame, LiveHint: l.liveHint}
 }
 
 func (l *Library) Live() game.LiveState {
@@ -473,9 +479,10 @@ func (l *Library) publish(e Event) {
 	}
 }
 
-// learnCarNames shows a game that reads its cars' names from the setups (LMU) one stored setup of every car,
-// so a car keeps its readable name when none of its setups is in the game's folder: hidden by folder
-// management, or imported from a data pack (D-270). Once at start, in the background.
+// learnCarNames shows a game that reads its cars' names from the setups (LMU) every stored setup, so a car
+// keeps its readable name when none of its setups is in the game's folder: hidden by folder management, or
+// imported from a data pack (D-270); LMU also learns the texts of each setting's steps (D-271). Once at
+// start, in the background.
 func (l *Library) learnCarNames() {
 	defer guard("learning car names")
 	if l.db == nil {
@@ -489,12 +496,7 @@ func (l *Library) learnCarNames() {
 		if err != nil {
 			continue
 		}
-		seen := map[string]bool{}
 		for _, s := range setups {
-			if seen[s.Car] {
-				continue
-			}
-			seen[s.Car] = true
 			if v, err := l.db.LatestVersion(s.ID); err == nil && v != nil {
 				g.ParseSetup(v.Content)
 			}

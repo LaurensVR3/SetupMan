@@ -21,7 +21,8 @@ export const TopBar = {
     // Setups: the games, cars, tracks and setups, so every page that is not one of the others
     const route = useRoute();
     const onSetups = computed(() => !["prep", "fuel", "pit", "telemetry", "manual", "settings", "datapack"].includes(route.path.split("/")[1]));
-    return { store, live, rec, teleWarn, hideTeleWarn, onSetups };
+    const hiddenHint = ref(""); // a live data hint dismissed until it changes (D-272)
+    return { store, live, rec, teleWarn, hideTeleWarn, hiddenHint, onSetups };
   },
   template: `
     <header class="topbar">
@@ -84,6 +85,12 @@ export const TopBar = {
         <div class="topbar-inner">
           <p><b>No telemetry is being saved.</b> Telemetry laps is 0 in {{ rec.setupName || 'the setups that fit this car' }}. Set it to 99 in the pits (Electronics tab).</p>
           <button type="button" class="btn btn-sm" @click="hideTeleWarn">Dismiss</button>
+        </div>
+      </div>
+      <div v-if="store.liveHint && hiddenHint !== store.liveHint" class="tele-warn" role="alert">
+        <div class="topbar-inner">
+          <p><b>No live data.</b> {{ store.liveHint }}</p>
+          <button type="button" class="btn btn-sm" @click="hiddenHint = store.liveHint">Dismiss</button>
         </div>
       </div>
       <div v-if="store.offline" class="offline" role="alert">SetupMan isn't running. Start SetupMan.exe again; this page reloads by itself.</div>

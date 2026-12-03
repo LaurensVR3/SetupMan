@@ -216,10 +216,17 @@ func parseLive(b []byte, clock *liveClock) (acc.Sample, raw) {
 // read takes one sample of the live data.
 func (g *Game) read() acc.Sample {
 	b, err := acc.ReadShared(mapName, mapSize)
+	g.liveMu.Lock()
+	now := time.Now()
+	g.lastRead = now // read is called only while LMU's program runs
 	if err != nil {
+		if g.noBlock.IsZero() {
+			g.noBlock = now
+		}
+		g.liveMu.Unlock()
 		return acc.Sample{Absent: true}
 	}
-	g.liveMu.Lock()
+	g.noBlock = time.Time{}
 	s, r := parseLive(b, &g.clock)
 	g.liveMu.Unlock()
 	if s.OK && !s.T.Off {
@@ -230,6 +237,20 @@ func (g *Game) read() acc.Sample {
 
 // Live reports whether the player is driving.
 func (g *Game) Live() game.LiveState { return g.live.Live() }
+
+// LiveHint: LMU has run for a while without its shared memory, which it makes only with plugins enabled
+// (D-272). Laps and telemetry can't be recorded then. The block is looked for every few seconds while LMU
+// runs; a read longer ago than that means LMU has closed.
+func (g *Game) LiveHint() string {
+	g.liveMu.Lock()
+	defer g.liveMu.Unlock()
+	now := time.Now()
+	if g.noBlock.IsZero() || now.Sub(g.lastRead) > 15*time.Second || now.Sub(g.noBlock) < 30*time.Second {
+		return ""
+	}
+	return "LMU is running but shares no live data, so SetupMan records no laps or telemetry. In LMU, enable " +
+		"Settings → Gameplay → Enable Plugins, then restart LMU."
+}
 
 // Telemetry returns the latest live data snapshot, for recording laps (false when LMU isn't running).
 func (g *Game) Telemetry() (game.Telemetry, bool) { return g.live.Telemetry() }

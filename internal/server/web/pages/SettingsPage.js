@@ -25,7 +25,7 @@ const PLATFORMS = [
 const FEATURE_GAMES = ["ACC", "AC", "AC EVO", "AC Rally", "LMU"];
 const FEATURES = [
   ["Read, compare and keep every version", true, true, true, true, true],
-  ["Change values", true, true, "Most settings", "Numbers, game closed", false],
+  ["Change values", true, true, "Most settings", "Numbers, game closed", "In steps"],
   ["Values in real units (degrees, mm, N/m)", true, "With AC installed", true, true, "As the game shows them"],
   ["Limits of the car", "Marked; all of 6 cars, part of most", "Refused; with AC installed", "Refused (71 cars)", "Marked (20 cars)", false],
   ["Choose which setups the game lists", true, true, true, false, true],

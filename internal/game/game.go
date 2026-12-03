@@ -32,6 +32,12 @@ type LiveReader interface {
 	Live() LiveState
 }
 
+// LiveHinter is implemented by games that can tell why they run but share no live data, and what to do about
+// it (LMU with its plugins switched off, D-272). "" = nothing to say.
+type LiveHinter interface {
+	LiveHint() string
+}
+
 // Telemetry is one snapshot of live data, used to record laps per setup (spec D-44, D-48).
 // Fields a game can't provide (or that look implausible) are marked unknown.
 type Telemetry struct {

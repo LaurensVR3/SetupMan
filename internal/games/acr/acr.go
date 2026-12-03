@@ -30,9 +30,10 @@ type Game struct {
 	named string // car and stage last written to the log
 	old   leftover
 
-	namesMu      sync.Mutex // names used in the save file, for setupName
-	namesAt      time.Time
-	cars, tracks []string
+	namesMu sync.Mutex // names used in the save file, for setupName
+	namesAt time.Time
+	cars    map[string]game.Car   // plain name → car
+	tracks  map[string]game.Track // plain name → stage
 }
 
 // New creates the AC Rally game.

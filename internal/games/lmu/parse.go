@@ -171,6 +171,11 @@ func makeField(sec, key, val, shown string, off bool) setup.Field {
 	case key == "FuelCapacitySetting":
 		// always step 0; its text is the fuel in litres (ratio × virtual energy), which those two settings already hold
 		f.Excluded = true
+		f.Hidden = shown == "" // no text: SetupMan changed the fuel and couldn't work the litres out (D-271)
+	case shown == "":
+		// LMU writes a text after every step; SetupMan leaves it out when it changed a step it knows no text for
+		f.Note = "A value without the game's text was changed in SetupMan; it shows as the step number until " +
+			"LMU saves the setup again."
 	}
 	return f
 }

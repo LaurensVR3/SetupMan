@@ -19,12 +19,15 @@ const SteamAppID = "2399420"
 
 // Game is the LMU implementation of game.Game.
 type Game struct {
-	cars sync.Map // car id → game.Car, learned from the setups (for telemetry of the same cars)
-	vehs sync.Map // .veh file name (lower case) → car id, from the setups' //VEH lines (live data names the .veh)
+	cars  sync.Map  // car id → game.Car, learned from the setups (for telemetry of the same cars)
+	vehs  sync.Map  // .veh file name (lower case) → car id, from the setups' //VEH lines (live data names the .veh)
+	texts stepTexts // the game's texts of each setting's steps, learned from the setups (D-271)
 
-	live   *acc.Live
-	liveMu sync.Mutex
-	clock  liveClock
+	live     *acc.Live
+	liveMu   sync.Mutex
+	clock    liveClock
+	lastRead time.Time // the last look for the shared memory (only while LMU's program runs)
+	noBlock  time.Time // since when LMU runs without its shared memory (plugins off, D-272); zero = it has one
 
 	namesMu sync.Mutex
 	namesAt time.Time
@@ -77,13 +80,20 @@ func (g *Game) Detect() game.Detection {
 
 // ParseSetup turns stored file content back into comparable fields.
 // It also learns the car's readable name, so a setup that isn't in the game's folder (a data pack from
-// someone else) names its car too (D-270).
+// someone else) names its car too (D-270), and the texts of its steps; each setting it can change gets the
+// texts known for its other steps (D-271).
 func (g *Game) ParseSetup(content []byte) ([]setup.Field, error) {
 	fields, err := Parse(content)
-	if err == nil {
-		g.carOf(fields)
+	if err != nil {
+		return fields, err
 	}
-	return fields, err
+	car := g.carOf(fields).ID
+	for i, f := range fields {
+		if changeable(f) {
+			fields[i].StepTexts = g.texts.all(car, f)
+		}
+	}
+	return fields, nil
 }
 
 // Scan reads an LMU Settings folder (read-only).
@@ -123,6 +133,7 @@ func (g *Game) carOf(fields []setup.Field) game.Car {
 	}
 	c.Brand = strings.Fields(c.Name + " ?")[0]
 	g.cars.Store(c.ID, c)
+	g.texts.learn(c.ID, fields)
 	if veh := strings.ReplaceAll(headerValue(fields, "VEH"), `\`, "/"); veh != "" {
 		g.vehs.Store(strings.ToLower(veh[strings.LastIndex(veh, "/")+1:]), c.ID)
 	}

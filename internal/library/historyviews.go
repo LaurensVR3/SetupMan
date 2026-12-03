@@ -227,6 +227,22 @@ func (l *Library) HistoryPreview(gameID string, cfg history.Config, apply bool) 
 
 // readableNames looks up car and track names in the latest scan (falls back to the ids).
 func (l *Library) readableNames(gameID, car, track string) (string, string) {
+	carName, trackName := l.scanNames(gameID, car, track)
+	// not in the game's folder (another car's stage, hidden setups): the game's own names, never the bare id
+	// (AC Rally stages showed in lower case)
+	if n, ok := l.game(gameID).(game.Namer); ok && (carName == car && car != "" || trackName == track && track != "") {
+		if carName == car && car != "" {
+			carName, _, _ = n.CarInfo(car)
+		}
+		if trackName == track && track != "" {
+			trackName = n.TrackName(track)
+		}
+	}
+	return carName, trackName
+}
+
+// scanNames: the car's and track's names in the game's latest scan (the ids when not found).
+func (l *Library) scanNames(gameID, car, track string) (string, string) {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	carName, trackName := car, track
