@@ -59,7 +59,7 @@ type StintReport struct {
 // LapRow is one lap of the session.
 type LapRow struct {
 	N    int    `json:"n"`
-	Kind string `json:"kind"` // "out" (out-lap), "in" (in-lap), "stop" (in and out in one lap) or ""
+	Kind string `json:"kind"` // "out" (out-lap), "in" (in-lap), "outin" (both), "stop" (in and out in one lap) or ""
 	Best bool   `json:"best"` // the best valid lap of the session
 	Seq  int    `json:"seq"`  // setup version driven, 0 = unknown
 	store.Lap
@@ -224,11 +224,21 @@ func lapRows(laps []store.Lap, seq map[int64]int) []LapRow {
 		}
 		i = j
 	}
+	// Laps recorded since 1.0.9 say where they began and ended (D-276): that beats the guess, which takes an
+	// out-lap followed by an in-lap (a trip out of the garage) for a pit stop.
+	for i := range rows {
+		switch rows[i].Pits {
+		case "out", "in", "outin", "stop":
+			rows[i].Kind = rows[i].Pits
+		case "none":
+			rows[i].Kind = ""
+		}
+	}
 	return rows
 }
 
 // stints splits the laps at the pit stops: an in-lap ends a stint, an out-lap starts one, and a
-// stop lap ends the stint it belongs to.
+// stop lap ends the stint it belongs to. A lap out of the pits and straight back in is a stint of its own.
 func stints(rows []LapRow) []StintReport {
 	var out []StintReport
 	var cur []LapRow
@@ -264,11 +274,11 @@ func stints(rows []LapRow) []StintReport {
 		cur = nil
 	}
 	for _, r := range rows {
-		if r.Kind == "out" && len(cur) > 0 && cur[len(cur)-1].Kind != "out" {
+		if (r.Kind == "out" || r.Kind == "outin") && len(cur) > 0 && cur[len(cur)-1].Kind != "out" {
 			flush()
 		}
 		cur = append(cur, r)
-		if r.Kind == "in" || r.Kind == "stop" {
+		if r.Kind == "in" || r.Kind == "stop" || r.Kind == "outin" {
 			flush()
 		}
 	}

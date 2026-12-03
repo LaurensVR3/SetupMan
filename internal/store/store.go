@@ -142,6 +142,9 @@ func migrate(db *sql.DB) error {
 	if err := ensureLapFuelEnd(db); err != nil { // Q-LT2
 		return err
 	}
+	if err := ensureLapPits(db); err != nil { // D-276
+		return err
+	}
 	added, err := ensureTelemetry(db) // at every start (see there)
 	if err != nil {
 		return err
@@ -194,6 +197,16 @@ func ensureLapFuelEnd(db *sql.DB) error {
 		return err
 	}
 	_, err := db.Exec(`ALTER TABLE laps ADD COLUMN fuel_end REAL NOT NULL DEFAULT 0`)
+	return err
+}
+
+// ensureLapPits adds where a lap began and ended (D-276) when it is missing.
+func ensureLapPits(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('laps') WHERE name = 'pits'`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	_, err := db.Exec(`ALTER TABLE laps ADD COLUMN pits TEXT NOT NULL DEFAULT ''`)
 	return err
 }
 
@@ -841,6 +854,10 @@ type Lap struct {
 	// filled in from the game's telemetry files; only with HasTyreTemps.
 	TyreTemps    [4]float64 `json:"tyreTemps"`
 	HasTyreTemps bool       `json:"hasTyreTemps"`
+	// Pits: where the lap began and ended, as the recorder saw it (Q-LM2, D-276): "out" began in the pits or
+	// garage, "in" ended in the pit lane, "outin" both, "stop" went through the pit lane in between, "none"
+	// none of these. "" = not recorded (laps before 1.0.9 and imported laps): the session page guesses.
+	Pits string `json:"pits"`
 }
 
 // InsertSession stores a new session and sets its ID.
@@ -949,8 +966,8 @@ func (q Q) InsertLap(l *Lap) error {
 			tt[i] = v
 		}
 	}
-	res, err := q.ex.Exec(`INSERT INTO laps (session_id, setup_id, version_id, at, lap_ms, valid, pit, fuel_used, air, road, p_fl, p_fr, p_rl, p_rr, wet, t_fl, t_fr, t_rl, t_rr, fuel_end) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		l.SessionID, nullID(l.SetupID), nullID(l.VersionID), ms(l.At), l.LapMs, l.Valid, l.Pit, l.FuelUsed, air, road, pr[0], pr[1], pr[2], pr[3], l.Wet, tt[0], tt[1], tt[2], tt[3], l.FuelEnd)
+	res, err := q.ex.Exec(`INSERT INTO laps (session_id, setup_id, version_id, at, lap_ms, valid, pit, fuel_used, air, road, p_fl, p_fr, p_rl, p_rr, wet, t_fl, t_fr, t_rl, t_rr, fuel_end, pits) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		l.SessionID, nullID(l.SetupID), nullID(l.VersionID), ms(l.At), l.LapMs, l.Valid, l.Pit, l.FuelUsed, air, road, pr[0], pr[1], pr[2], pr[3], l.Wet, tt[0], tt[1], tt[2], tt[3], l.FuelEnd, l.Pits)
 	if err != nil {
 		return err
 	}
@@ -960,7 +977,7 @@ func (q Q) InsertLap(l *Lap) error {
 
 func (q Q) laps(where string, args ...any) ([]Lap, error) {
 	rows, err := q.ex.Query(`SELECT l.id, l.session_id, COALESCE(l.setup_id,0), COALESCE(l.version_id,0), l.at, l.lap_ms, l.valid, l.pit, l.fuel_used,
-		l.air, l.road, l.p_fl, l.p_fr, l.p_rl, l.p_rr, l.wet, l.t_fl, l.t_fr, l.t_rl, l.t_rr, l.fuel_end FROM laps l JOIN sessions s ON s.id = l.session_id `+where+` ORDER BY l.at`, args...)
+		l.air, l.road, l.p_fl, l.p_fr, l.p_rl, l.p_rr, l.wet, l.t_fl, l.t_fr, l.t_rl, l.t_rr, l.fuel_end, l.pits FROM laps l JOIN sessions s ON s.id = l.session_id `+where+` ORDER BY l.at`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -972,7 +989,7 @@ func (q Q) laps(where string, args ...any) ([]Lap, error) {
 		var air, road sql.NullFloat64
 		var pr, tt [4]sql.NullFloat64
 		if err := rows.Scan(&l.ID, &l.SessionID, &l.SetupID, &l.VersionID, &at, &l.LapMs, &l.Valid, &l.Pit, &l.FuelUsed, &air, &road,
-			&pr[0], &pr[1], &pr[2], &pr[3], &l.Wet, &tt[0], &tt[1], &tt[2], &tt[3], &l.FuelEnd); err != nil {
+			&pr[0], &pr[1], &pr[2], &pr[3], &l.Wet, &tt[0], &tt[1], &tt[2], &tt[3], &l.FuelEnd, &l.Pits); err != nil {
 			return nil, err
 		}
 		if tt[0].Valid && tt[1].Valid && tt[2].Valid && tt[3].Valid {

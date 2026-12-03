@@ -33,6 +33,7 @@ type recorder struct {
 	setupName       string
 	lapStartFuel    float64
 	lapPit          bool // the lap touched the pit lane / pit box (out-lap, in-lap, stop)
+	lapFromPits     bool // the lap began in the pits or the garage (an out-lap, D-276)
 	lapInvalid      bool
 	airSum, roadSum float64
 	tempN           int
@@ -227,7 +228,7 @@ func (l *Library) resumeSession(g game.Game, t game.Telemetry) *recorder {
 	}
 	laps, _ := l.db.LapsForSession(s.ID)
 	r := &recorder{sessionID: s.ID, car: s.Car, track: strings.ToLower(s.Track), kind: s.Kind, lastLaps: t.CompletedLaps,
-		lapStartFuel: t.Fuel, lapPit: !t.Stage, wasInPits: inPits(t), matchPending: true, startLaps: t.CompletedLaps,
+		lapStartFuel: t.Fuel, lapPit: !t.Stage, lapFromPits: !t.Stage, wasInPits: inPits(t), matchPending: true, startLaps: t.CompletedLaps,
 		stintStart: time.Now(), laps: len(laps), setupID: s.SetupID, versionID: s.VersionID, manual: s.Match == "manual",
 		// the car's values now count as the ones of the kept setup, so a setup picked by hand still
 		// gives way once another setup is loaded (D-177); unknown yet ("") is filled in later
@@ -321,7 +322,7 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 			return
 		}
 		r = &recorder{sessionID: s.ID, car: t.Car, track: strings.ToLower(t.Track), kind: t.Session, lastLaps: t.CompletedLaps,
-			lapStartFuel: t.Fuel, lapPit: !t.Stage, wasInPits: inPits(t)}
+			lapStartFuel: t.Fuel, lapPit: !t.Stage, lapFromPits: !t.Stage, wasInPits: inPits(t)}
 		r.matchPending = true
 		r.startLaps = t.CompletedLaps
 		r.stintStart = time.Now()
@@ -414,7 +415,8 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 
 	if t.CompletedLaps > r.lastLaps && t.LastLapMs > 0 {
 		lap := &store.Lap{SessionID: r.sessionID, SetupID: r.setupID, VersionID: r.versionID, LapMs: t.LastLapMs,
-			Valid: !r.lapInvalid, Pit: r.lapPit || t.CompletedLaps-r.lastLaps > 1, FuelEnd: max(0, t.Fuel)}
+			Valid: !r.lapInvalid, Pit: r.lapPit || t.CompletedLaps-r.lastLaps > 1, FuelEnd: max(0, t.Fuel),
+			Pits: lapPits(r.lapFromPits, inPits(t), r.lapPit)}
 		if used := r.lapStartFuel - t.Fuel; used > 0 && used < 30 {
 			lap.FuelUsed = used // a refuelled lap (negative) or a jump is left unknown
 		}
@@ -470,10 +472,27 @@ var lapRestartWait = 5 * time.Second
 
 // startLap clears what is gathered per lap; pit: the lap starts in the pit lane or box.
 func (r *recorder) startLap(pit bool) {
-	r.lapInvalid, r.lapPit = false, pit
+	r.lapInvalid, r.lapPit, r.lapFromPits = false, pit, pit
 	r.airSum, r.roadSum, r.tempN = 0, 0, 0
 	r.pSum, r.pN = [4]float64{}, 0
 	r.ttSum, r.ttN = [4]float64{}, 0
+}
+
+// lapPits names where a lap began and ended (D-276): in the pits or garage at the start (an out-lap), in the
+// pit lane at the line (an in-lap), both, or through the pit lane in between (a stop where the line lies
+// outside the pit lane). The session page splits the stints with it.
+func lapPits(fromPits, endsInPits, touched bool) string {
+	switch {
+	case fromPits && endsInPits:
+		return "outin"
+	case fromPits:
+		return "out"
+	case endsInPits:
+		return "in"
+	case touched:
+		return "stop"
+	}
+	return "none"
 }
 
 // matchSetup works out the setup being driven among the setups in the game folder for this car
