@@ -63,17 +63,29 @@ type liveClock struct {
 	laps     int     // laps completed at the previous sample
 	lapStart float64 // the game clock when that lap began
 	ownMs    int     // the last lap timed by SetupMan (0 = none)
+	garage   bool    // the car was in the garage stall at the previous sample
+	exitET   float64 // the game clock when the car last left the garage stall during this lap (0 = it didn't)
 }
 
 // lapTime gives the time of the lap just completed (ms): LMU's own when it gives one, else the time between
 // the game's lap start times (exact), which LMU leaves out for an out-lap, a lap ending in the pit lane or an
-// invalid lap (D-267). A lap that ends with a return to the garage (a reset) was cut short: no time.
-func (c *liveClock) lapTime(laps int, start, gameLast float64, inGarage bool) int {
+// invalid lap (D-267). A lap that ends with a return to the garage (a reset) was cut short: no time. A lap
+// that began in the garage is timed from leaving it: LMU starts the first lap of a session at clock 0, long
+// before the car drives out (rig 2026-12-03: the out-lap was never recorded, D-275). now is the game clock.
+func (c *liveClock) lapTime(laps int, start, gameLast float64, inGarage bool, now float64) int {
+	if c.garage && !inGarage {
+		c.exitET = now
+	}
+	c.garage = inGarage
+	from := max(c.lapStart, c.exitET)
 	switch {
-	case laps == c.laps+1 && c.lapStart > 0 && start-c.lapStart > 10 && !inGarage:
-		c.ownMs = int(math.Round((start - c.lapStart) * 1000))
+	case laps == c.laps+1 && from > 0 && start-from > 10 && !inGarage:
+		c.ownMs = int(math.Round((start - from) * 1000))
 	case laps != c.laps:
 		c.ownMs = 0
+	}
+	if laps != c.laps {
+		c.exitET = 0
 	}
 	c.laps, c.lapStart = laps, start
 	game := 0
@@ -139,7 +151,7 @@ func parseLive(b []byte, clock *liveClock) (acc.Sample, raw) {
 	if sc >= 0 {
 		if laps := le16(b, so("mTotalLaps")); laps >= 0 && laps < 5000 {
 			t.CompletedLaps = laps
-			t.LastLapMs = clock.lapTime(laps, f64(b, so("mLapStartET")), f64(b, so("mLastLapTime")), b[so("mInGarageStall")] == 1)
+			t.LastLapMs = clock.lapTime(laps, f64(b, so("mLapStartET")), f64(b, so("mLastLapTime")), b[so("mInGarageStall")] == 1, et)
 		}
 		if s := f64(b, so("mTimeIntoLap")); s >= 0 && s < 3600 {
 			t.CurrentLapMs, t.CurrentKnown = int(s*1000), true

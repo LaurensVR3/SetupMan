@@ -153,7 +153,34 @@ func TestOwnLapTimes(t *testing.T) {
 		{4, 611.836, -1, false, 148386},      // a cut lap
 		{5, 694.178, -1, true, 0},            // reset to the garage
 	} {
-		if got := c.lapTime(s.laps, s.start, s.game, s.inGarage); got != s.want {
+		if got := c.lapTime(s.laps, s.start, s.game, s.inGarage, s.start); got != s.want {
+			t.Errorf("sample %d: lap time %d, want %d", i, got, s.want)
+		}
+	}
+}
+
+// The first lap of a session (rig 2026-12-03, Monza): LMU starts lap 0 at clock 0, the car leaves the garage at
+// 93.2 s and crosses the line at 214.6 s. The out-lap is timed from leaving the garage (D-275). A later visit
+// to the garage times the next out-lap from leaving it again, not from the lap start before the visit.
+func TestOutLapFromGarage(t *testing.T) {
+	var c liveClock
+	for i, s := range []struct {
+		laps     int
+		start    float64
+		inGarage bool
+		now      float64
+		want     int
+	}{
+		{0, 0, true, 90, 0},              // in the garage
+		{0, 0, false, 93.2, 0},           // out of the garage
+		{0, 0, false, 150, 0},            // the out-lap
+		{1, 214.6, false, 214.7, 121400}, // the line: timed from leaving the garage
+		{2, 315.4, false, 315.5, 100800}, // a flying lap
+		{3, 380, true, 380, 0},           // reset to the garage
+		{3, 380, false, 500, 0},          // out again after two minutes
+		{4, 620, false, 620.1, 120000},   // timed from leaving the garage
+	} {
+		if got := c.lapTime(s.laps, s.start, -1, s.inGarage, s.now); got != s.want {
 			t.Errorf("sample %d: lap time %d, want %d", i, got, s.want)
 		}
 	}

@@ -242,7 +242,7 @@ func (r *reader) Read(dst []float32) (live, ok bool) {
 	// the last lap's time worked out as the live data does it (live.go), so a lap SetupMan times itself
 	// gets the same exact time in the file as in the recorded laps, and the two are linked (rig 2026-12-02)
 	r.f.lastMs = float64(r.clock.lapTime(le16(r.f.sc, r.f.s("mTotalLaps")), f64(r.f.sc, r.f.s("mLapStartET")),
-		f64(r.f.sc, r.f.s("mLastLapTime")), r.f.sc[r.f.s("mInGarageStall")] == 1))
+		f64(r.f.sc, r.f.s("mLastLapTime")), r.f.sc[r.f.s("mInGarageStall")] == 1, r.f.td("mElapsedTime")))
 	if r.f.lastMs == 0 {
 		r.f.lastMs = -1 // no time
 	}
