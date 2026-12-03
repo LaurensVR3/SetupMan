@@ -28,6 +28,8 @@ type Game struct {
 	clock    liveClock
 	lastRead time.Time // the last look for the shared memory (only while LMU's program runs)
 	noBlock  time.Time // since when LMU runs without its shared memory (plugins off, D-272); zero = it has one
+	blockET  float64   // the block's session clock at the last read (a clock that moves = a live block)
+	stale    bool      // the last block found was left over from an earlier LMU (logged once)
 
 	namesMu sync.Mutex
 	namesAt time.Time

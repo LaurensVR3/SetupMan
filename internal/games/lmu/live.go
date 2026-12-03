@@ -2,6 +2,8 @@ package lmu
 
 import (
 	"encoding/binary"
+	"errors"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 
 	"setupman/internal/game"
 	"setupman/internal/games/acc"
+	"setupman/internal/games/gamekit"
 )
 
 // LMU's live data (D-263): the game's own shared memory block (layout.go), made by LMU with plugins
@@ -219,6 +222,15 @@ func (g *Game) read() acc.Sample {
 	g.liveMu.Lock()
 	now := time.Now()
 	g.lastRead = now // read is called only while LMU's program runs
+	if err == nil && !g.fresh(b) {
+		if !g.stale {
+			log.Printf("game LMU: live data is left over from an earlier LMU (kept open by another program): not used")
+		}
+		g.stale = true
+		err = errStale
+	} else if err == nil {
+		g.stale = false
+	}
 	if err != nil {
 		if g.noBlock.IsZero() {
 			g.noBlock = now
@@ -233,6 +245,29 @@ func (g *Game) read() acc.Sample {
 		s.T.Car, s.T.Track = g.carFor(r), g.trackFor(r.track)
 	}
 	return s
+}
+
+var errStale = errors.New("LMU_Data left over from an earlier LMU")
+
+// fresh reports whether the block was made by the LMU that runs now (D-272). SimHub keeps the block open
+// after LMU closes (D-266), so a block exists even when the LMU now running has plugins off. LMU writes its
+// window into the block: a left-over block names a window that is gone. A session clock that moves counts
+// as fresh too, in case LMU ever replaces its window. A block without a window or game version was made
+// by another program and holds nothing.
+func (g *Game) fresh(b []byte) bool {
+	if len(b) < mapSize {
+		return false
+	}
+	et := f64(b, offInfo+scoringInfoT.offset["mCurrentET"])
+	moved := g.blockET != 0 && et != g.blockET
+	g.blockET = et
+	if moved {
+		return true
+	}
+	if hwnd := binary.LittleEndian.Uint64(b[offAppWindow:]); hwnd != 0 {
+		return gamekit.WindowOf(uintptr(hwnd), exe)
+	}
+	return le32(b, offVersion) != 0
 }
 
 // Live reports whether the player is driving.

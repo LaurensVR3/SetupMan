@@ -14,3 +14,5 @@ func LocalAppData() string                   { return "" }
 func processNames() (map[string]bool, error) { return map[string]bool{}, nil }
 
 func StartedAt(exes ...string) (time.Time, bool) { return time.Time{}, false }
+
+func WindowOf(hwnd uintptr, exes ...string) bool { return false }

@@ -197,6 +197,7 @@ var (
 var (
 	mapSize       = objectT.size
 	offAppLoc     = objectT.at("generic.appInfo.mOptionsLocation")
+	offAppWindow  = objectT.at("generic.appInfo.mAppWindow")
 	offVersion    = objectT.at("generic.gameVersion")
 	offUserData   = objectT.at("paths.userData")
 	offInfo       = objectT.at("scoring.scoringInfo")

@@ -1,6 +1,7 @@
 package lmu
 
 import (
+	"encoding/binary"
 	"math"
 	"os"
 	"testing"
@@ -26,6 +27,27 @@ func TestRigBlock(t *testing.T) {
 	}
 	if s.T.Session != "practice" || s.T.CompletedLaps != 5 || s.T.Fuel != 84 || s.T.TankSize != 120 || int(s.T.BrakeBias*100) != 5225 {
 		t.Errorf("values %+v", s.T)
+	}
+}
+
+// The rig's block was kept open by SimHub after LMU closed: it names a window that is gone, so it is not
+// the live data of an LMU that runs now (D-272), until its clock moves. An empty block holds nothing.
+func TestRigBlockStale(t *testing.T) {
+	b, err := os.ReadFile("../../../Telemetry/lmu-rig/LMU_Data.bin")
+	if err != nil {
+		t.Skip("no rig copy of the block")
+	}
+	g := New()
+	if g.fresh(b) || g.fresh(b) {
+		t.Fatal("left-over block taken as live")
+	}
+	o := offInfo + scoringInfoT.offset["mCurrentET"]
+	binary.LittleEndian.PutUint64(b[o:], math.Float64bits(f64(b, o)+0.2))
+	if !g.fresh(b) {
+		t.Error("a block whose clock moves is live")
+	}
+	if New().fresh(make([]byte, mapSize)) {
+		t.Error("empty block taken as live")
 	}
 }
 
