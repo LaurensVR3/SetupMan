@@ -1174,7 +1174,7 @@ export const SettingsPage = {
         <!-- Feedback (D-156): each button opens the matching GitHub form with this version filled in -->
         <section v-if="tab === 'about'" class="settings-section about">
           <h2>Feedback</h2>
-          <p>Version 1.0 is tested on one sim rig, with all four games. Your PC, cars, tracks and mods are different, so every report helps, also a short one that everything works. Each button opens a form on GitHub (a free GitHub account is needed) with your version already filled in.</p>
+          <p>Version 1.0 is tested on one sim rig, with all five games. Your PC, cars, tracks and mods are different, so every report helps, also a short one that everything works. Each button opens a form on GitHub (a free GitHub account is needed) with your version already filled in.</p>
           <div class="feedback-actions">
             <a class="btn btn-primary" :href="issueUrl('1-problem.yml')" target="_blank" rel="noopener">Report a problem</a>
             <a class="btn" :href="issueUrl('2-values.yml')" target="_blank" rel="noopener">A value differs from the game</a>

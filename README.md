@@ -4,7 +4,7 @@
 
 <p align="center"><b>Every version of every setup, the laps you drove with it,<br>and the fuel and tyre pressures for your next stint.</b></p>
 
-<p align="center">Free setup manager and telemetry tool for Assetto Corsa Competizione, Assetto Corsa, AC EVO and AC Rally.</p>
+<p align="center">Free setup manager and telemetry tool for Assetto Corsa Competizione, Assetto Corsa, AC EVO, AC Rally and Le Mans Ultimate.</p>
 
 <p align="center">
   <a href="https://github.com/LaurensVR3/SetupMan/releases/latest/download/SetupMan.exe"><img alt="Download SetupMan for Windows" src="docs/images/download.svg" width="300" height="60"></a>
@@ -48,8 +48,8 @@ lap time, with the pressure change for today's temperature and a complete fuel a
 <tr>
 <td width="50%" valign="top">
 <img src="docs/images/telemetry-sessions.jpg" alt="Telemetry sessions with stints and setups per lap"><br>
-<b>Telemetry linked to your setups.</b> From the MoTeC files of ACC and AC EVO, and recorded by SetupMan for AC
-and AC Rally. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road.
+<b>Telemetry linked to your setups.</b> From the MoTeC files of ACC and AC EVO, and recorded by SetupMan for AC,
+AC Rally and Le Mans Ultimate. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road.
 </td>
 <td width="50%" valign="top">
 <img src="docs/images/pit-stop.jpg" alt="The Pit stop page: fuel to add and tyre pressures to set"><br>
@@ -74,8 +74,9 @@ Upgrading, uninstalling and using a tablet: [installation guide](docs/INSTALL.md
 **Reference laps for ACC.** The [Shareables](Shareables) folder has data packs to import with **Settings → Data packs → Import data pack**, such as the [fastest laps of 22 tracks](https://github.com/LaurensVR3/SetupMan/raw/main/Shareables/LVR%2022%20tracks%20SetupMan%20pack%202026-11-25.zip) (26 laps, mostly Ferrari 296 GT3). Compare your own laps with them in Lap analysis, or make one your reference lap.
 The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.com/LaurensVR3/SetupMan/wiki) explain every feature.
 
-> **Version 1.0: all four games driven, now it needs your PC.** ACC is tested on a sim rig and in online races; AC, AC EVO
-> and AC Rally are driven on the same rig. Other cars, tracks, mods and PCs have not been: [ten minutes of
+> **New in 1.0.10: Le Mans Ultimate.** Setups, changing values, laps and telemetry, driven on the developer's sim rig; LMU
+> needs **Settings → Gameplay → Enable Plugins** switched on. ACC is tested on a sim rig and in online races; AC, AC EVO and
+> AC Rally are driven on the same rig. Other cars, tracks, mods and PCs have not been: [ten minutes of
 > testing](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan) and a short [report](#feedback) help most, also when everything works.
 > What works per game: [supported games](docs/COMPATIBILITY.md).
 
@@ -95,7 +96,7 @@ The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.co
 
 **Driving and racing**
 - **Records your laps and rally stages** while you drive: best and average, fuel per lap, temperatures and tyre pressures
-  per setup version, and a report of every session with its stints. The setup you drive is recognised from what the
+  per setup version, and a report of every session with its stints (each run out of the pits is a stint of its own). The setup you drive is recognised from what the
   car reports; when several fit equally well, **Manual setup select** sets it with one click.
 - **Pit stop advice** on a second screen, tablet or phone: fuel to add and tyre pressures for the next stop, from your
   last laps. In ACC it knows when the race leader gives you an extra lap.
@@ -106,7 +107,7 @@ The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.co
 
 **Telemetry**
 - Every lap linked to its session and setup, per stint when you swap setups. ACC and AC EVO write MoTeC files, which SetupMan
-  reads; AC and AC Rally write none, so SetupMan records them (the files also open in MoTeC i2).
+  reads; AC, AC Rally and Le Mans Ultimate are recorded by SetupMan (the files also open in MoTeC i2).
 - **Lap analysis**: up to four laps along the distance, with the time difference, any channel, the track map with official turn
   numbers, tyres and brakes, and a table of time gained or lost per turn. Rally stages are compared by the position on the
   stage, with every reset to the track marked.
@@ -173,7 +174,7 @@ checksum next to the download.
 
 ## Feedback
 
-SetupMan 1.0 is tested on one sim rig, with all four games. Your PC, cars, tracks and mods are different, so reports from
+SetupMan 1.0 is tested on one sim rig, with all five games. Your PC, cars, tracks and mods are different, so reports from
 players make it better quickly. What helps most right now is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
 The easiest way to report: in SetupMan, **Settings → About → Feedback**. Each button opens a short form with your version filled in:
 
@@ -200,6 +201,7 @@ Questions, or want to share how you use SetupMan? Join the [Discussions](https:/
 - Official turn numbers: worked out from the circuit maps on [Wikimedia Commons](https://commons.wikimedia.org).
 - Real setup values for every ACC car, and ACC's limits: the numbers from the open-source [Race Element](https://github.com/RiddleTime/Race-Element) project (GPL-3; only its data is used, not its code).
 - Limits of AC EVO and AC Rally cars: the numbers in the games' own data (nothing else of the games is included). Limits of AC cars are read from the installed game.
+- Le Mans Ultimate's live data: read as described in the header files that come with the game (`Support\SharedMemoryInterface`).
 - AC Rally's live data: established by the community projects named in `internal/games/acr/stage.go`; AC EVO's was checked against acevo-shared-memory (MIT).
 - [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) (pure Go SQLite), [fyne.io/systray](https://github.com/fyne-io/systray) and [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys).
 - Brand logos are downloaded from [Wikimedia Commons](https://commons.wikimedia.org) when SetupMan runs. They are trademarks of

@@ -56,7 +56,7 @@ These keep SetupMan safe and simple. A pull request that breaks one can't be mer
 |---|---|
 | `cmd/setupman` | Start-up; the list of supported games |
 | `internal/game` | The `Game` interface every sim implements |
-| `internal/games/acc`, `ac`, `ace`, `acr` | One package per game: reading setups, names, live data |
+| `internal/games/acc`, `ac`, `ace`, `acr`, `lmu` | One package per game: reading setups, names, live data |
 | `internal/games/gamekit` | Shared helpers for games (folders, scanning) |
 | `internal/library` | Scanning, folder watching, folder management, laps, renaming |
 | `internal/store` | The SQLite library: setups, versions, changelog |
