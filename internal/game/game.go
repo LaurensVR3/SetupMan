@@ -60,6 +60,10 @@ type Telemetry struct {
 	RoadTemp      float64 // °C
 	TempsKnown    bool    //
 	TC, ABS, Map  int     // electronics as shown in the car (-1 = unknown)
+	// SetupName: the setup file the game says is loaded ("" = the game doesn't say), as its own text gives it
+	// (iRacing: "spa race.sto", D-281); SetupChanged: changed in the garage since it was loaded.
+	SetupName    string
+	SetupChanged bool
 
 	// For pit stop advice (D-124). Each group is only meaningful when its …Known flag is set.
 	Pressures      [4]float64 // hot tyre pressures now, psi, FL FR RL RR

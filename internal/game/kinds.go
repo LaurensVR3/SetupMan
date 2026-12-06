@@ -53,6 +53,9 @@ func SetupDir(g Game, car, trackFolder string) string {
 	if t, ok := g.(TrackFolders); ok && t.TrackFoldersOnly() {
 		return trackFolder
 	}
+	if trackFolder == "" { // setups straight in the car folder (iRacing, D-281)
+		return car
+	}
 	return car + "/" + trackFolder
 }
 

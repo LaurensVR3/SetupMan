@@ -160,8 +160,8 @@ func inPits(t game.Telemetry) bool { return t.InPit || (t.PitLaneKnown && t.InPi
 // driving down the pit lane; rig log 2026-11-21: 14.0 then 13.9 L looked twice), not the tyre
 // pressures (they change as the tyres warm up).
 func pitKey(t game.Telemetry) string {
-	return fmt.Sprintf("%.0f|%d|%d|%d|%v|%.1f %.1f %.1f %.1f|%.0f", t.Fuel, t.TC, t.ABS, t.Map, t.PitMenuKnown,
-		t.PitPressures[0], t.PitPressures[1], t.PitPressures[2], t.PitPressures[3], t.PitFuel)
+	return fmt.Sprintf("%.0f|%d|%d|%d|%v|%.1f %.1f %.1f %.1f|%.0f|%s %v", t.Fuel, t.TC, t.ABS, t.Map, t.PitMenuKnown,
+		t.PitPressures[0], t.PitPressures[1], t.PitPressures[2], t.PitPressures[3], t.PitFuel, t.SetupName, t.SetupChanged)
 }
 
 // noteColdPressures keeps the cold pressures of the tyres on the car, the base of the tyre advice
@@ -518,7 +518,7 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 	}
 	root := l.folderOf(g.ID())
 	var ids, versions []int64
-	var names, paths []string
+	var names, paths, rels []string
 	var contents [][]byte
 	for _, s := range setups {
 		if s.RelPath == "" {
@@ -536,7 +536,7 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 		if root != "" {
 			p = filepath.Join(root, filepath.FromSlash(s.RelPath))
 		}
-		paths = append(paths, p)
+		paths, rels = append(paths, p), append(rels, s.RelPath)
 	}
 
 	// the air temperature each setup was made for, from its name (D-181)
@@ -604,7 +604,14 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 	if c, ok := g.(game.SetupCacher); ok && c.CachesSetups() {
 		byFile = false
 	}
-	if st := lastopened.Check(); byFile && st.Enabled {
+	// A game that names the setup file it loaded (iRacing's session text) decides before anything else (D-281).
+	if k := byGameName(t.SetupName, rels); t.SetupName != "" && k >= 0 {
+		i, how = k, "the setup the game says is loaded"
+		if t.SetupChanged {
+			how += " (changed in the garage after loading)"
+		}
+	}
+	if st := lastopened.Check(); i < 0 && byFile && st.Enabled {
 		start := gameStart(g)
 		opened := l.openedSince(start, paths)
 		logOpened(g, start, names, opened)
@@ -687,6 +694,38 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 	}
 	r.setupID, r.versionID, r.setupName, r.manual, r.setKey = ids[i], versions[i], names[i], false, now
 	_ = l.db.SetSessionSetup(r.sessionID, ids[i], versions[i], "auto", false)
+}
+
+// byGameName finds the setup file the game says is loaded among the setups' paths: the same file name, and when
+// several folders hold one of that name, the one whose folders match the end of the game's name (-1 = none or
+// unsure).
+func byGameName(name string, rels []string) int {
+	name = strings.ToLower(strings.ReplaceAll(name, `\`, "/"))
+	if name == "" {
+		return -1
+	}
+	found, foundLen := -1, 0
+	for k, rel := range rels {
+		rel = strings.ToLower(rel)
+		base := rel[strings.LastIndex(rel, "/")+1:]
+		if base != name[strings.LastIndex(name, "/")+1:] {
+			continue
+		}
+		n := 0 // how much of the game's path matches the end of this one
+		for n < len(rel) && n < len(name) && rel[len(rel)-1-n] == name[len(name)-1-n] {
+			n++
+		}
+		switch {
+		case n > foundLen:
+			found, foundLen = k, n
+		case n == foundLen:
+			found = -2 // as likely as another one
+		}
+	}
+	if found < 0 {
+		return -1
+	}
+	return found
 }
 
 func sameCar(g game.Game, a, b string) bool {
