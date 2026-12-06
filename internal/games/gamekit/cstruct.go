@@ -15,7 +15,7 @@ import (
 // Member is one field of a C struct. Kinds: "d" double, "q" 64-bit int, "f" float, "i" int32, "u" uint32,
 // "h" int16, "b" one byte (char, bool, uint8); a number after the letter makes an array ("f4", "c64"), and
 // "s:<name>" or "s:<name>*N" is a struct defined before (or N of them).
-type Member struct{ Name, Kind string }
+type Member [2]string // name, kind
 
 // Struct is a C struct with its members' offsets.
 type Struct struct {
@@ -85,15 +85,15 @@ func (ss *Structs) Define(name string, members []Member) *Struct {
 	s := &Struct{Name: name, Align: 1, Offset: map[string]int{}, Count: map[string]int{}, Sub: map[string]*Struct{}}
 	off := 0
 	for _, m := range members {
-		size, align, count, sub := ss.kind(m.Kind)
+		size, align, count, sub := ss.kind(m[1])
 		align = min(align, ss.Pack)
 		off = (off + align - 1) / align * align
-		if _, dup := s.Offset[m.Name]; dup {
-			panic("gamekit: member " + m.Name + " twice in " + name)
+		if _, dup := s.Offset[m[0]]; dup {
+			panic("gamekit: member " + m[0] + " twice in " + name)
 		}
-		s.Offset[m.Name], s.Count[m.Name] = off, count
+		s.Offset[m[0]], s.Count[m[0]] = off, count
 		if sub != nil {
-			s.Sub[m.Name] = sub
+			s.Sub[m[0]] = sub
 		}
 		s.Align = max(s.Align, align)
 		off += size
@@ -114,10 +114,12 @@ func (s *Struct) At(name string) int {
 
 // Little-endian readers for a copied block.
 
-func I32(b []byte, o int) int     { return int(int32(binary.LittleEndian.Uint32(b[o:]))) }
-func U32(b []byte, o int) uint32  { return binary.LittleEndian.Uint32(b[o:]) }
-func I16(b []byte, o int) int     { return int(int16(binary.LittleEndian.Uint16(b[o:]))) }
-func F32(b []byte, o int) float64 { return float64(math.Float32frombits(binary.LittleEndian.Uint32(b[o:]))) }
+func I32(b []byte, o int) int    { return int(int32(binary.LittleEndian.Uint32(b[o:]))) }
+func U32(b []byte, o int) uint32 { return binary.LittleEndian.Uint32(b[o:]) }
+func I16(b []byte, o int) int    { return int(int16(binary.LittleEndian.Uint16(b[o:]))) }
+func F32(b []byte, o int) float64 {
+	return float64(math.Float32frombits(binary.LittleEndian.Uint32(b[o:])))
+}
 func F64(b []byte, o int) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(b[o:])) }
 
 // CText reads a zero-terminated text of at most n bytes; ok = false when it holds no readable text (control
