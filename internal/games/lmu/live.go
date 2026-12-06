@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"setupman/internal/game"
@@ -90,7 +91,7 @@ func (c *liveClock) lapTime(laps int, start, gameLast float64, inGarage bool, no
 	c.laps, c.lapStart = laps, start
 	game := 0
 	if gameLast > 0 && gameLast < 3600 {
-		game = int(gameLast * 1000)
+		game = int(math.Round(gameLast * 1000)) // 92.456999… is LMU's 1:32.457
 	}
 	if c.ownMs > 0 && (game == 0 || math.Abs(float64(game-c.ownMs)) > 1000) {
 		return c.ownMs // no time from the game, or still the one of an earlier lap
@@ -232,31 +233,89 @@ func parseLive(b []byte, clock *liveClock) (acc.Sample, raw) {
 func (g *Game) read() acc.Sample {
 	b, err := acc.ReadShared(mapName, mapSize)
 	g.liveMu.Lock()
+	defer g.liveMu.Unlock()
 	now := time.Now()
 	g.lastRead = now // read is called only while LMU's program runs
-	if err == nil && !g.fresh(b) {
+	var small *acc.TooSmallError
+	switch {
+	case errors.As(err, &small):
+		// the block is there but smaller than the layout: changed by a game update, not plugins off (D-279)
+		g.layoutBroken(small.Error())
+		return acc.Sample{Absent: true}
+	case err != nil:
+		if msg := err.Error(); !errors.Is(err, syscall.Errno(2)) /* no block: plugins off */ && msg != g.readErr {
+			log.Printf("game LMU: live data can't be read: %v", err)
+			g.readErr = msg
+		}
+		return g.noLiveData(now)
+	case !g.fresh(b):
 		if !g.stale {
 			log.Printf("game LMU: live data is left over from an earlier LMU (kept open by another program): not used")
 		}
 		g.stale = true
-		err = errStale
-	} else if err == nil {
-		g.stale = false
+		return g.noLiveData(now)
 	}
-	if err != nil {
-		if g.noBlock.IsZero() {
-			g.noBlock = now
+	g.stale, g.readErr, g.noBlock = false, "", time.Time{}
+	if v := le32(b, offVersion); v != 0 && v != g.version {
+		g.version = v
+		if !checkedVersions[v] {
+			log.Printf("game LMU: game version %d; SetupMan's layout of its live data was checked with version 14200, "+
+				"so each read is checked before it is used", v)
 		}
-		g.liveMu.Unlock()
-		return acc.Sample{Absent: true}
 	}
-	g.noBlock = time.Time{}
+	if err := blockFits(b); err != nil {
+		// A mismatch can last a moment while a session loads; five reads in a row (about 10 s) mean the layout changed.
+		if g.badReads++; g.badReads >= 5 {
+			g.layoutBroken(err.Error())
+			return acc.Sample{Absent: true}
+		}
+		return acc.Sample{}
+	}
+	if g.badReads >= 5 {
+		log.Printf("game LMU: live data matches SetupMan's layout again")
+	}
+	g.badReads, g.badLayout = 0, ""
 	s, r := parseLive(b, &g.clock)
-	g.liveMu.Unlock()
 	if s.OK && !s.T.Off {
 		s.T.Car, s.T.Track = g.carFor(r), g.trackFor(r.track)
 	}
 	return s
+}
+
+// noLiveData: LMU runs without usable live data (plugins off, or a left-over block).
+func (g *Game) noLiveData(now time.Time) acc.Sample {
+	if g.noBlock.IsZero() {
+		g.noBlock = now
+	}
+	return acc.Sample{Absent: true}
+}
+
+// layoutBroken: the block doesn't fit SetupMan's layout any more (a game update); logged once, shown as a notice.
+func (g *Game) layoutBroken(why string) {
+	if g.badLayout == "" {
+		log.Printf("game LMU: live data does not match SetupMan's layout (game version %d): %s. Not used until SetupMan is updated", g.version, why)
+	}
+	g.badLayout = why
+	g.noBlock = time.Time{}
+}
+
+// blockFits checks the player's parts of one copy of the block (check.go). Menus and loading screens
+// have no player car: nothing to check.
+func blockFits(b []byte) error {
+	idx := int(b[offPlayerIdx])
+	n := le32(b, offInfo+scoringInfoT.offset["mNumVehicles"])
+	if b[offHasVehicle] != 1 || idx >= maxVehicles || n <= 0 || n > maxVehicles {
+		return nil
+	}
+	var sc []byte
+	for i := 0; i < n; i++ {
+		if o := offVehScoring + i*vehScoringT.size; b[o+vehScoringT.offset["mIsPlayer"]] == 1 {
+			sc = b[o : o+vehScoringT.size]
+			break
+		}
+	}
+	tel := offTelem + idx*telemT.size
+	return layoutFits(b[tel:tel+telemT.size], b[offInfo:offInfo+scoringInfoT.size], sc)
 }
 
 var errStale = errors.New("LMU_Data left over from an earlier LMU")
@@ -264,8 +323,9 @@ var errStale = errors.New("LMU_Data left over from an earlier LMU")
 // fresh reports whether the block was made by the LMU that runs now (D-272). SimHub keeps the block open
 // after LMU closes (D-266), so a block exists even when the LMU now running has plugins off. LMU writes its
 // window into the block: a left-over block names a window that is gone. A session clock that moves counts
-// as fresh too, in case LMU ever replaces its window. A block without a window or game version was made
-// by another program and holds nothing.
+// as fresh too. Once a block was found fresh, it stays fresh while that LMU runs: LMU can replace its window
+// (switching to full screen in the menus) and the menus' clock stands still (code review 2026-12-06). A
+// block without a window or game version was made by another program and holds nothing.
 func (g *Game) fresh(b []byte) bool {
 	if len(b) < mapSize {
 		return false
@@ -273,13 +333,27 @@ func (g *Game) fresh(b []byte) bool {
 	et := f64(b, offInfo+scoringInfoT.offset["mCurrentET"])
 	moved := g.blockET != 0 && et != g.blockET
 	g.blockET = et
-	if moved {
+	hwnd := binary.LittleEndian.Uint64(b[offAppWindow:])
+	if moved || (hwnd != 0 && gamekit.WindowOf(uintptr(hwnd), exe)) {
+		if hwnd != g.liveHwnd || g.liveStart.IsZero() {
+			g.liveHwnd, g.liveStart = hwnd, g.lmuStart(true)
+		}
 		return true
 	}
-	if hwnd := binary.LittleEndian.Uint64(b[offAppWindow:]); hwnd != 0 {
-		return gamekit.WindowOf(uintptr(hwnd), exe)
+	if !g.liveStart.IsZero() && g.lmuStart(false).Equal(g.liveStart) {
+		return true // the same LMU run whose block was live
 	}
-	return le32(b, offVersion) != 0
+	return hwnd == 0 && le32(b, offVersion) != 0
+}
+
+// lmuStart is when the LMU now running started (zero = not known). Looked up again at most every 30 s
+// unless now is set.
+func (g *Game) lmuStart(now bool) time.Time {
+	if now || time.Since(g.startCheck) > 30*time.Second {
+		g.startAt, _ = gamekit.StartedAt(exe)
+		g.startCheck = time.Now()
+	}
+	return g.startAt
 }
 
 // Live reports whether the player is driving.
@@ -292,6 +366,10 @@ func (g *Game) LiveHint() string {
 	g.liveMu.Lock()
 	defer g.liveMu.Unlock()
 	now := time.Now()
+	if g.badLayout != "" && now.Sub(g.lastRead) <= 15*time.Second {
+		return "LMU's live data has changed (probably a game update), so SetupMan records no laps or telemetry " +
+			"until it is updated. Setups can still be viewed and changed."
+	}
 	if g.noBlock.IsZero() || now.Sub(g.lastRead) > 15*time.Second || now.Sub(g.noBlock) < 30*time.Second {
 		return ""
 	}

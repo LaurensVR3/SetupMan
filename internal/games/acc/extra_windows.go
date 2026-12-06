@@ -28,6 +28,7 @@ func openView(name string, size int) (*sharedView, error) {
 	}
 	addr, err := windows.MapViewOfFile(windows.Handle(h), windows.FILE_MAP_READ, 0, 0, uintptr(size))
 	if err != nil {
+		err = tooSmall(windows.Handle(h), name, size, err)
 		windows.CloseHandle(windows.Handle(h))
 		return nil, err
 	}

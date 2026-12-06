@@ -27,7 +27,7 @@ func readShared(name string, size int) ([]byte, error) {
 
 	addr, err := windows.MapViewOfFile(handle, windows.FILE_MAP_READ, 0, 0, uintptr(size))
 	if err != nil {
-		return nil, err
+		return nil, tooSmall(handle, name, size, err)
 	}
 	defer windows.UnmapViewOfFile(addr)
 
@@ -35,4 +35,19 @@ func readShared(name string, size int) ([]byte, error) {
 	out := make([]byte, size)
 	procRtlMoveMemory.Call(uintptr(unsafe.Pointer(&out[0])), addr, uintptr(size))
 	return out, nil
+}
+
+// tooSmall tells a block smaller than size apart from other mapping errors: the whole block is mapped once
+// to see its size (only after a failure, so normal reads cost nothing extra).
+func tooSmall(h windows.Handle, name string, size int, err error) error {
+	addr, e := windows.MapViewOfFile(h, windows.FILE_MAP_READ, 0, 0, 0)
+	if e != nil {
+		return err
+	}
+	defer windows.UnmapViewOfFile(addr)
+	var mbi windows.MemoryBasicInformation
+	if windows.VirtualQuery(addr, &mbi, unsafe.Sizeof(mbi)) != nil || int(mbi.RegionSize) >= size {
+		return err
+	}
+	return &TooSmallError{Name: name, Have: int(mbi.RegionSize), Want: size}
 }

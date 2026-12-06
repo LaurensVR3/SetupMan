@@ -3,6 +3,7 @@ package lmu
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"setupman/internal/game"
@@ -155,5 +156,29 @@ func TestCarNameKeepsCapitals(t *testing.T) {
 	}
 	if c := New().carOf(fields); c.ID != "McLaren_720sGT3Evo_2023" || c.Name != "McLaren 720S LMGT3 Evo" || c.Brand != "McLaren" || c.Class != "GT3" {
 		t.Errorf("car %+v", c)
+	}
+}
+
+// Lines a newer LMU might write (an unknown header line, a marker, a very long note) are skipped, never a
+// reason to refuse the setup (code review 2026-12-06, D-279).
+func TestParseUnknownLines(t *testing.T) {
+	raw, err := os.ReadFile("testdata/gt3.svm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := strings.Replace(string(raw), "[GENERAL]", "Setup Version=2\nMARKER\n[NEW SECTION\nNotes=\""+strings.Repeat("x", 200_000)+"\"\n[GENERAL]", 1)
+	got, err := Parse([]byte(extra))
+	if err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+	if len(got) != len(want)+1 { // the note is a field; the other lines are skipped
+		t.Errorf("%d fields, want %d", len(got), len(want)+1)
+	}
+	if _, err := Parse([]byte("just text\n[X]\nA=1\n")); err == nil {
+		t.Error("a file without VehicleClassSetting taken as a setup")
 	}
 }

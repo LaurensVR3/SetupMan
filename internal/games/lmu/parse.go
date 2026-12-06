@@ -45,6 +45,7 @@ func Parse(raw []byte) ([]setup.Field, error) {
 	sec := header
 	hasClass := false
 	sc := bufio.NewScanner(bytes.NewReader(raw))
+	sc.Buffer(make([]byte, 64<<10), 8<<20) // a long note on one line must not end the file
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
@@ -52,7 +53,7 @@ func Parse(raw []byte) ([]setup.Field, error) {
 		}
 		if line[0] == '[' {
 			if !strings.HasSuffix(line, "]") {
-				return nil, errors.New("not an LMU setup file")
+				continue // not a section line SetupMan knows: skipped, kept in the file as it is
 			}
 			sec = strings.ToUpper(strings.TrimSpace(line[1 : len(line)-1]))
 			continue
@@ -62,10 +63,10 @@ func Parse(raw []byte) ([]setup.Field, error) {
 		key, rest, ok := strings.Cut(body, "=")
 		key = strings.TrimSpace(key)
 		if !ok || key == "" || strings.ContainsAny(key, " :") {
-			if off {
-				continue // a remark: "//Note: settings commented out if using the default", "//AI Tweaks=17"
-			}
-			return nil, errors.New("not an LMU setup file")
+			// a remark ("//Note: settings commented out if using the default", "//AI Tweaks=17"), or a line a newer
+			// LMU writes that SetupMan doesn't know: skipped, never a reason to refuse the setup (code review
+			// 2026-12-06). It stays in the file as it is; whether a file is an LMU setup is VehicleClassSetting's job.
+			continue
 		}
 		val, shown := rest, ""
 		if !strings.HasPrefix(strings.TrimSpace(rest), `"`) { // a quoted text may hold "//"

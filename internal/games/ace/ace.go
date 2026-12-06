@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"setupman/internal/game"
@@ -20,6 +21,11 @@ const SteamAppID = "3058630"
 // Game is the AC EVO implementation of game.Game.
 type Game struct {
 	live         *acc.Live
+	liveMu       sync.Mutex
+	readErr      string      // the last error reading the pages, other than none being there (logged once)
+	badReads     int         // reads in a row that don't fit the layout (check.go)
+	badLayout    string      // why the pages don't fit SetupMan's layout (a game update, D-279); "" = they fit
+	teleWarned   atomic.Bool // a MoTeC file with an unknown name was logged
 	namesMu      sync.Mutex
 	namesAt      time.Time
 	cars, tracks []string

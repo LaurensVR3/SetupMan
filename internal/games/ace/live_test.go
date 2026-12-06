@@ -71,3 +71,34 @@ func TestParseLive(t *testing.T) {
 		t.Error("telemetry track to session track")
 	}
 }
+
+// Pages changed by a game update are noticed while driving (D-279).
+func TestPagesFit(t *testing.T) {
+	gr, st := make([]byte, graphicsSize), make([]byte, staticSize)
+	binary.LittleEndian.PutUint32(gr[gStatus:], 2)
+	copy(gr[gCarModel:], "ks_ferrari_296_gt3")
+	copy(st[sTrack:], "Road Atlanta")
+	binary.LittleEndian.PutUint32(gr[gNpos:], math.Float32bits(0.4))
+	if err := pagesFit(gr, st); err != nil {
+		t.Fatalf("matching pages refused: %v", err)
+	}
+	moved := append([]byte(nil), gr...)
+	copy(moved[gCarModel:], "\x03\x9a\x10junk")
+	if pagesFit(moved, st) == nil {
+		t.Error("unreadable car name accepted")
+	}
+	moved = append([]byte(nil), gr...)
+	binary.LittleEndian.PutUint32(moved[gNpos:], math.Float32bits(1234))
+	if pagesFit(moved, st) == nil {
+		t.Error("place on the lap 1234 accepted")
+	}
+	g := New()
+	g.layoutBroken("test")
+	if g.LiveHint() == "" {
+		t.Error("no notice")
+	}
+	menu := make([]byte, graphicsSize)
+	if pagesFit(menu, nil) != nil {
+		t.Error("menu refused")
+	}
+}

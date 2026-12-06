@@ -2,10 +2,13 @@ package ace
 
 import (
 	"encoding/binary"
+	"errors"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"setupman/internal/game"
@@ -59,19 +62,74 @@ func cstr(b []byte, o, n int) string {
 
 // read takes one sample of the live data.
 func (g *Game) read() acc.Sample {
-	gr, err := acc.ReadShared(evoGraphics, graphicsSize)
-	if err != nil {
+	var pages [3][]byte
+	for i, p := range []struct {
+		name string
+		size int
+	}{{evoGraphics, graphicsSize}, {evoPhysics, physicsSize}, {evoStatic, staticSize}} {
+		b, err := acc.ReadShared(p.name, p.size)
+		if err != nil {
+			return g.readFailed(err)
+		}
+		pages[i] = b
+	}
+	gr, ph, st := pages[0], pages[1], pages[2]
+	g.liveMu.Lock()
+	g.readErr = ""
+	if err := pagesFit(gr, st); err != nil {
+		// A mismatch can last a moment while a session loads; five reads in a row (about 10 s) mean the layout changed.
+		g.badReads++
+		if g.badReads >= 5 {
+			g.layoutBroken(err.Error())
+		}
+		g.liveMu.Unlock()
+		if g.badReads >= 5 {
+			return acc.Sample{Absent: true}
+		}
 		return acc.Sample{}
 	}
-	ph, err := acc.ReadShared(evoPhysics, physicsSize)
-	if err != nil {
-		return acc.Sample{}
+	if g.badReads >= 5 {
+		log.Printf("game AC EVO: live data matches SetupMan's layout again")
 	}
-	st, err := acc.ReadShared(evoStatic, staticSize)
-	if err != nil {
-		return acc.Sample{}
-	}
+	g.badReads, g.badLayout = 0, ""
+	g.liveMu.Unlock()
 	return parseLive(ph, gr, st, g.carFolder, g.trackFolder)
+}
+
+// readFailed: a page could not be read. A page smaller than SetupMan's layout means a game update changed it
+// (D-279); other errors are logged once (none at all is normal: AC EVO makes its pages only when a session starts).
+func (g *Game) readFailed(err error) acc.Sample {
+	g.liveMu.Lock()
+	defer g.liveMu.Unlock()
+	var small *acc.TooSmallError
+	if errors.As(err, &small) {
+		g.layoutBroken(small.Error())
+		return acc.Sample{Absent: true}
+	}
+	if msg := err.Error(); !errors.Is(err, syscall.Errno(2)) && msg != g.readErr {
+		log.Printf("game AC EVO: live data can't be read: %v", err)
+		g.readErr = msg
+	}
+	return acc.Sample{}
+}
+
+// layoutBroken: the pages don't fit SetupMan's layout any more (a game update); logged once, shown as a notice.
+func (g *Game) layoutBroken(why string) {
+	if g.badLayout == "" {
+		log.Printf("game AC EVO: live data does not match SetupMan's layout: %s. Not used until SetupMan is updated", why)
+	}
+	g.badLayout = why
+}
+
+// LiveHint: AC EVO runs but its live data doesn't fit SetupMan's layout (a game update, D-279).
+func (g *Game) LiveHint() string {
+	g.liveMu.Lock()
+	defer g.liveMu.Unlock()
+	if g.badLayout == "" {
+		return ""
+	}
+	return "AC EVO's live data has changed (probably a game update), so SetupMan records no laps or telemetry " +
+		"until it is updated. Setups can still be viewed and changed."
 }
 
 // parseLive turns the three pages into a sample; car and track turn the game's names into the names of

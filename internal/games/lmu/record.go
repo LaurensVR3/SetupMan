@@ -8,6 +8,7 @@ package lmu
 
 import (
 	"errors"
+	"log"
 	"math"
 	"time"
 
@@ -173,6 +174,7 @@ type reader struct {
 	movedAt time.Time // the game clock last moved (a pause stops it)
 	checked time.Time
 	clock   liveClock // lap times, as in live.go
+	logged  bool      // a read that did not fit the layout was logged
 }
 
 func open(chans []channel) (game.ExtraReader, error) {
@@ -197,7 +199,7 @@ func (r *reader) load() bool {
 	}
 	isPlayer := vehScoringT.offset["mIsPlayer"]
 	if r.slot >= 0 && r.view.ReadAt(r.f.sc, offVehScoring+r.slot*vehScoringT.size) && r.f.sc[isPlayer] == 1 {
-		return true
+		return r.fits()
 	}
 	n := le32(r.f.info, scoringInfoT.offset["mNumVehicles"])
 	if n <= 0 || n > maxVehicles {
@@ -214,11 +216,22 @@ func (r *reader) load() bool {
 		if all[i*vehScoringT.size+isPlayer] == 1 {
 			r.slot = i
 			copy(r.f.sc, all[i*vehScoringT.size:])
-			return true
+			return r.fits()
 		}
 	}
 	r.slot = -1
 	return false
+}
+
+// fits: the parts read agree with SetupMan's layout (check.go); a block changed by a game update records nothing
+// rather than wrong numbers (D-279). Logged once per recording.
+func (r *reader) fits() bool {
+	err := layoutFits(r.f.tel, r.f.info, r.f.sc)
+	if err != nil && !r.logged {
+		r.logged = true
+		log.Printf("game LMU: telemetry not recorded, the live data does not match SetupMan's layout: %v", err)
+	}
+	return err == nil
 }
 
 func (r *reader) Read(dst []float32) (live, ok bool) {

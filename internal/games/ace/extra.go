@@ -6,6 +6,7 @@ package ace
 import (
 	"encoding/binary"
 	"errors"
+	"log"
 	"math"
 	"time"
 
@@ -126,6 +127,7 @@ func parseExtra(ph, gr []byte, dst []float32) (live bool) {
 type extraReader struct {
 	ph, gr *acc.View
 	checks time.Time
+	logged bool // a read that did not fit the layout was logged
 }
 
 // OpenExtra maps AC EVO's pages for the extra log.
@@ -155,7 +157,17 @@ func (r *extraReader) Read(dst []float32) (live, ok bool) {
 			return false, false
 		}
 	}
-	return parseExtra(r.ph.Read(), r.gr.Read(), dst), true
+	gr := r.gr.Read()
+	if err := pagesFit(gr, nil); err != nil {
+		// pages changed by a game update: nothing rather than wrong numbers (D-279)
+		if !r.logged {
+			r.logged = true
+			log.Printf("game AC EVO: extra log not recorded, the live data does not match SetupMan's layout: %v", err)
+		}
+		clear(dst)
+		return false, true
+	}
+	return parseExtra(r.ph.Read(), gr, dst), true
 }
 
 func (r *extraReader) Close() {

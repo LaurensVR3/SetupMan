@@ -8,7 +8,7 @@ import (
 )
 
 // Number is SetupMan's version. Raise it with every build that goes to the sim rig or to users.
-const Number = "1.0.11"
+const Number = "1.0.12"
 
 // Info describes the running build.
 type Info struct {

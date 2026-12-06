@@ -1,6 +1,8 @@
 package ace
 
 import (
+	"errors"
+	"log"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -28,15 +30,18 @@ var reTele = regexp.MustCompile(`(?i)_([a-z]{3} [a-z]{3} +\d{1,2} \d{6} \d{4})\.
 // of two layouts can't be compared.
 func (g *Game) ParseTelemetryName(rel string) (track, car string, saved time.Time, ok bool) {
 	parts := strings.Split(rel, "/")
-	if len(parts) != 3 {
-		return
-	}
 	m := reTele.FindStringSubmatch(path.Base(rel))
-	if m == nil {
-		return
+	var t time.Time
+	err := errors.New("no time in the name")
+	if m != nil {
+		t, err = time.ParseInLocation("Mon Jan _2 150405 2006", m[1], standardTime())
 	}
-	t, err := time.ParseInLocation("Mon Jan _2 150405 2006", m[1], standardTime())
-	if err != nil {
+	if len(parts) != 3 || err != nil {
+		// A newer AC EVO may name or file its MoTeC files differently: said once in the log, so a change is
+		// noticed instead of sessions silently going missing (code review 2026-12-06, D-279).
+		if strings.EqualFold(path.Ext(rel), ".ld") && g.teleWarned.CompareAndSwap(false, true) {
+			log.Printf("game AC EVO: MoTeC file %q is not named as SetupMan knows (<car>/<track>/…_<date>.ld): such files are skipped", rel)
+		}
 		return
 	}
 	return strings.ToLower(parts[1]), parts[0], t.In(time.Local), true

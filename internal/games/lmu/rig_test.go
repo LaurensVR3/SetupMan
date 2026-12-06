@@ -17,6 +17,9 @@ func TestRigBlock(t *testing.T) {
 	if len(b) < mapSize {
 		t.Fatalf("block %d bytes, layout needs %d", len(b), mapSize)
 	}
+	if err := blockFits(b); err != nil {
+		t.Errorf("the real block does not pass the layout check: %v", err)
+	}
 	var c liveClock
 	s, r := parseLive(b, &c)
 	if !s.OK || s.T.Off || s.Status != 1 {

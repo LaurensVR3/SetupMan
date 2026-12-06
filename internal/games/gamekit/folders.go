@@ -35,21 +35,21 @@ func librariesFromSteam(steam string) []string {
 
 // SteamGame finds a Steam game by its app id: whether Steam has it, and its install folder
 // ("" when unknown).
+// A manifest whose folder is missing (left behind in another Steam library) doesn't end the search.
 func SteamGame(appID string) (installed bool, dir string) {
 	for _, lib := range SteamLibraries() {
 		b, err := os.ReadFile(filepath.Join(lib, "steamapps", "appmanifest_"+appID+".acf"))
 		if err != nil {
 			continue
 		}
+		installed = true
 		if m := acfInstallDir.FindStringSubmatch(string(b)); m != nil {
-			d := filepath.Join(lib, "steamapps", "common", m[1])
-			if IsDir(d) {
+			if d := filepath.Join(lib, "steamapps", "common", m[1]); IsDir(d) {
 				return true, d
 			}
 		}
-		return true, ""
 	}
-	return false, ""
+	return installed, ""
 }
 
 // SteamBuild is the build of an installed game ("" = not installed).

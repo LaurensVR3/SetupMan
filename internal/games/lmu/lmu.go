@@ -30,6 +30,17 @@ type Game struct {
 	noBlock  time.Time // since when LMU runs without its shared memory (plugins off, D-272); zero = it has one
 	blockET  float64   // the block's session clock at the last read (a clock that moves = a live block)
 	stale    bool      // the last block found was left over from an earlier LMU (logged once)
+	readErr  string    // the last error reading the block, other than none being there (logged once)
+	version  int       // the game version the block gives
+	badReads int       // reads in a row whose parts don't agree (check.go)
+	// badLayout: why the block doesn't fit SetupMan's layout (a game update, D-279); "" = it fits
+	badLayout string
+	// The LMU run whose block was found live: a block stays live while that run lasts, even when LMU
+	// replaces its window (code review 2026-12-06).
+	liveHwnd   uint64
+	liveStart  time.Time
+	startAt    time.Time // LMU's start time as last looked up (cached: a process list costs a few ms)
+	startCheck time.Time
 
 	namesMu sync.Mutex
 	namesAt time.Time

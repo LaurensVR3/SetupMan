@@ -169,15 +169,15 @@ func reencode(b []byte, prefix string, depth int, want map[string]float64, done 
 		case it.wire == 5 && change:
 			out.Write(binary.LittleEndian.AppendUint32(tag, math.Float32bits(float32(v))))
 			done[p] = true
-		case it.wire == 2 && !printable(it.data) && under(p, want):
-			var sub []pbValue
+		case it.wire == 2 && under(p, want):
 			var data []byte
-			if decode(it.data, p+".", depth+1, &sub) == nil {
+			switch kind, _ := lenKind(p, it.data, depth); kind {
+			case lenMessage:
 				var err error
 				if data, err = reencode(it.data, p+".", depth+1, want, done); err != nil {
 					return nil, err
 				}
-			} else if len(it.data)%4 == 0 { // packed floats
+			case lenFloats: // packed floats
 				data = append([]byte(nil), it.data...)
 				for i := 0; i+4 <= len(data); i += 4 {
 					q := p + "[" + strconv.Itoa(i/4) + "]"
@@ -186,8 +186,8 @@ func reencode(b []byte, prefix string, depth int, want map[string]float64, done 
 						done[q] = true
 					}
 				}
-			} else {
-				return nil, errFormat
+			default:
+				return nil, fmt.Errorf("%s can't be changed", p)
 			}
 			out.Write(binary.AppendUvarint(tag, uint64(len(data))))
 			out.Write(data)

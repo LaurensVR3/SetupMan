@@ -5,6 +5,8 @@ import (
 	"errors"
 	"math"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 // AC EVO saves setups in protobuf format: numbered fields without names. This reads any such
@@ -95,34 +97,77 @@ func decode(b []byte, prefix string, depth int, out *[]pbValue) error {
 		case 5:
 			*out = append(*out, pbValue{path: p, num: float64(math.Float32frombits(binary.LittleEndian.Uint32(r.data))), isNum: true})
 		case 2:
-			if printable(r.data) {
+			kind, sub := lenKind(p, r.data, depth)
+			switch kind {
+			case lenText:
 				*out = append(*out, pbValue{path: p, text: string(r.data)})
-				continue
-			}
-			var sub []pbValue
-			if err := decode(r.data, p+".", depth+1, &sub); err == nil {
+			case lenMessage:
 				*out = append(*out, sub...)
-				continue
-			}
-			if len(r.data)%4 == 0 { // packed floats, e.g. both anti-roll bars in one field
+			case lenFloats: // packed floats, e.g. both anti-roll bars in one field
 				for i := 0; i+4 <= len(r.data); i += 4 {
 					f := math.Float32frombits(binary.LittleEndian.Uint32(r.data[i:]))
 					*out = append(*out, pbValue{path: p + "[" + strconv.Itoa(i/4) + "]", num: float64(f), isNum: true})
 				}
-				continue
 			}
-			return errFormat
+			// lenOpaque: bytes SetupMan can't read (a newer AC EVO's field): no value, kept as they are when written
 		}
 	}
 	return nil
 }
 
+// What a length-delimited field holds. Protobuf doesn't say; it is worked out the same way when reading and
+// when writing (edit.go), so the paths always agree.
+type lenKindT int
+
+const (
+	lenOpaque  lenKindT = iota // none of the others: kept byte for byte, not shown
+	lenText                    // a name
+	lenMessage                 // fields of its own
+	lenFloats                  // packed 4-byte floats
+)
+
+// packedPaths are the fields known to hold packed floats (schema paths "1.1[0]" → "1.1"). They are read as
+// floats first: two floats can by chance also read as a small message (code review 2026-12-06).
+var packedPaths = func() map[string]bool {
+	m := map[string]bool{}
+	for k := range schema {
+		if i := strings.LastIndexByte(k, '['); i > 0 && strings.HasSuffix(k, "]") && !strings.Contains(k, "{w}") {
+			m[k[:i]] = true
+		}
+	}
+	return m
+}()
+
+// lenKind tells what a length-delimited field at path p holds; for a message it gives its values. An
+// unexpected field (a short name, a name with accents, a packed list of whole numbers, as a newer AC EVO
+// may write) is never a reason to refuse the setup (code review 2026-12-06, D-279).
+func lenKind(p string, data []byte, depth int) (lenKindT, []pbValue) {
+	if packedPaths[p] && len(data) > 0 && len(data)%4 == 0 {
+		return lenFloats, nil
+	}
+	if len(data) >= 4 && printable(data) {
+		return lenText, nil
+	}
+	var sub []pbValue
+	if decode(data, p+".", depth+1, &sub) == nil {
+		return lenMessage, sub
+	}
+	switch {
+	case printable(data):
+		return lenText, nil // a short name ("V2")
+	case len(data) > 0 && len(data)%4 == 0:
+		return lenFloats, nil
+	}
+	return lenOpaque, nil
+}
+
+// printable: readable text (UTF-8, so names with accents count) without control characters.
 func printable(b []byte) bool {
-	if len(b) < 4 {
+	if len(b) == 0 || !utf8.Valid(b) {
 		return false
 	}
 	for _, c := range b {
-		if c < 32 || c > 126 {
+		if c < 32 || c == 127 {
 			return false
 		}
 	}
