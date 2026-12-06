@@ -1,0 +1,421 @@
+{
+ "race_id": 100002,
+ "server_region": "EU",
+ "event_id": 1107,
+ "track": {
+  "track_id": 931,
+  "track_name": "Sachsenring LFM",
+  "track_year": 2022,
+  "acc_track_name": "g333_sachsenring_2022|lfm_event",
+  "thumbnail": "https://cdn.lowfuelmotorsport.com/images/tracks/sachsenring.png",
+  "trackmap": "https://www.racingcircuits.info/assets/images/maps/Europe/Germany/Sachsenring/Sachsenring-2003.png",
+  "country": "DE",
+  "turns": 12,
+  "km": 3671,
+  "track_guide_video": "",
+  "turn_factor": "1.00",
+  "city": "Dresden",
+  "openweather_city_id": 2935022,
+  "sim_id": 3,
+  "non_base_content": 2,
+  "content_link": "https://www.overtake.gg/downloads/sachsenring-2022.41511/",
+  "content_link_name": "Sachsenring",
+  "sim_settings": "{\"max_slots\":32}",
+  "modder_name": "Gunnar333",
+  "modder_link": "https://www.overtake.gg/members/gunnar333.243674/",
+  "ac_rolling_start_settings": "null",
+  "map": "g333_sachsenring_2022|lfm"
+ },
+ "race_date": "2026-12-06 23:20:00",
+ "server_settings": {
+  "server_settings": {
+   "event": {
+    "file": "event",
+    "data": {
+     "track": "g333_sachsenring_2022|lfm_event",
+     "preRaceWaitingTimeSeconds": 150,
+     "postRaceSeconds": 3600,
+     "sessionOverTimeSeconds": 180,
+     "ambientTemp": 25,
+     "cloudLevel": 0.25,
+     "rain": 0,
+     "weatherRandomness": 1,
+     "simracerWeatherConditions": 0,
+     "isFixedConditionQualification": 0,
+     "sessions": [
+      {
+       "hourOfDay": 17,
+       "dayOfWeekend": 1,
+       "timeMultiplier": 1,
+       "sessionType": "P",
+       "sessionDurationMinutes": 0
+      },
+      {
+       "hourOfDay": 17,
+       "dayOfWeekend": 3,
+       "timeMultiplier": 1,
+       "sessionType": "Q",
+       "sessionDurationMinutes": 10
+      },
+      {
+       "hourOfDay": 17,
+       "dayOfWeekend": 3,
+       "timeMultiplier": 1,
+       "sessionType": "R",
+       "sessionDurationMinutes": 20
+      }
+     ],
+     "configVersion": 1
+    }
+   },
+   "assistRules": {
+    "file": "assistRules",
+    "data": {
+     "disableIdealLine": 1,
+     "disableAutosteer": 1,
+     "stabilityControlLevelMax": 0,
+     "disableAutoPitLimiter": 1,
+     "disableAutoGear": 1,
+     "disableAutoClutch": 0,
+     "disableAutoEngineStart": 0,
+     "disableAutoWiper": 0,
+     "disableAutoLights": 0
+    }
+   },
+   "eventRules": {
+    "file": "eventRules",
+    "data": {
+     "qualifyStandingType": 1,
+     "pitWindowLengthSec": -1,
+     "driverStintTimeSec": 0,
+     "mandatoryPitstopCount": 0,
+     "maxTotalDrivingTime": 0,
+     "maxDriversCount": 1,
+     "tyreSetCount": 50,
+     "isRefuellingAllowedInRace": true,
+     "isRefuellingTimeFixed": false,
+     "isMandatoryPitstopRefuellingRequired": false,
+     "isMandatoryPitstopTyreChangeRequired": false,
+     "isMandatoryPitstopSwapDriverRequired": false
+    }
+   },
+   "settings": {
+    "file": "settings",
+    "data": {
+     "serverName": "lowfuelmotorsport.com | Season 24 | Mazda Cup | WEEK 8 | LFM ",
+     "password": "*****",
+     "spectatorPassword": "*****",
+     "centralEntryListPath": "",
+     "carGroup": "FreeForAll",
+     "trackMedalsRequirement": 0,
+     "safetyRatingRequirement": 0,
+     "racecraftRatingRequirement": 0,
+     "maxCarSlots": 50,
+     "isRaceLocked": 0,
+     "isLockedPrepPhase": 0,
+     "shortFormationLap": 1,
+     "dumpLeaderboards": 1,
+     "dumpEntryList": 1,
+     "randomizeTrackWhenEmpty": 0,
+     "allowAutoDQ": 0,
+     "formationLapType": 3,
+     "configVersion": 1
+    }
+   }
+  }
+ },
+ "live_video": "",
+ "vod_link": "",
+ "livetiming": "",
+ "closed": 0,
+ "season_week": 8,
+ "session_running": 0,
+ "sof": 2974,
+ "session_broadcaster": 0,
+ "splitted_race": 0,
+ "split_data": "{\"splits\":1,\"divers_per_split\":28,\"driver_count\":1}",
+ "team_race_settings": "",
+ "event_test_race": 0,
+ "extra_qualifying_day": 0,
+ "qualifying_format": "SINGLE_QUALIFYING",
+ "qualifying_date": null,
+ "qualifying_extra_settings": "",
+ "reverse_grid_race_id": null,
+ "reverse_grid_settings": "",
+ "points_override": "",
+ "point_multiplier": "1.00",
+ "forced_single_make_car": 0,
+ "eligible_for_bop_budget": 1,
+ "team_drivers": 0,
+ "real_weather": 0,
+ "on_demand": 0,
+ "cooldown": true,
+ "reporting_window_open": false,
+ "event": {
+  "event_id": 1107,
+  "event_name": "Mazda Cup",
+  "event_type": "Season",
+  "server_start": "AUTOMATIC",
+  "server_hosting": "DYNAMIC",
+  "season_special_event": 0,
+  "sim_id": 3,
+  "start_date": "2026-10-12",
+  "end_date": "2026-10-10",
+  "slots": 140,
+  "fixed_car": 0,
+  "closed": 0,
+  "entrylist": "INTERNAL-SEASON",
+  "thumbnail": "ac-mx5-lfm.png",
+  "url_code": "ac-mazda-cup-s24",
+  "standings": "INTERNAL-SEASON",
+  "game_server": 588,
+  "settings": {
+   "championship_settings": {
+    "teams": 0,
+    "car_classes": [
+     {
+      "class": "MX5 Cup",
+      "slots": 150,
+      "cup_classes_active": 0,
+      "allowed_cars": [
+       30000
+      ],
+      "point_system": [],
+      "season_weeks": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13
+      ]
+     }
+    ],
+    "no_class_ranking": false
+   },
+   "season_event_settings": {
+    "practice_server": [
+     588,
+     589,
+     590
+    ],
+    "practice_server_next_week": [
+     591
+    ],
+    "car_class": "MX5 Cup",
+    "first_slot": 12,
+    "daily_races": 6,
+    "races_every": 120,
+    "week_schedule": [
+     "ks_laguna_seca|laguna_seca_osrw",
+     "tmm_pau",
+     "rt_hungaroring|lfm_nodrs",
+     "mugello|mugello_osrw",
+     "rt_mont_tremblant|no_chicane-lfm",
+     "rt_daytona|sportscar_m4x_lfm_nodrs",
+     "rt_autodrom_most|no_chicane",
+     "g333_sachsenring_2022|lfm_event",
+     "vhe_interlagos|acf_gp_lfm",
+     "rt_zolder|mp",
+     "circuit_charade2023|charade2023_4km",
+     "rt_bathurst"
+    ],
+    "slots_per_race": 30,
+    "standard_points_sof": 1500,
+    "default_server_settings": {
+     "race": {
+      "day": 3,
+      "hour": [
+       9,
+       10,
+       12,
+       14,
+       15,
+       16,
+       17,
+       18
+      ],
+      "length": 20,
+      "pre_race_waiting_time": 150
+     },
+     "weather": {
+      "rain": 0,
+      "clouds": 0.1,
+      "randomness": 2,
+      "average_temperature": 22
+     },
+     "practice": {
+      "day": 1,
+      "hour": 15,
+      "length": 0
+     },
+     "qualifying": {
+      "day": 3,
+      "hour": [
+       9,
+       10,
+       12,
+       14,
+       15,
+       16,
+       17,
+       18
+      ],
+      "length": 10
+     },
+     "pitstop_mandatory": 0,
+     "refueling_allowed": 1,
+     "refueling_mandatory": 0,
+     "refueling_time_fixed": 0,
+     "tire_change_mandatory": 0,
+     "formation_lap_time": 3,
+     "short_formation_lap": 1,
+     "car_class": "MX5 Cup"
+    },
+    "class_settings": {
+     "MX5 Cup": {
+      "max_split_size": 24,
+      "split_threshold": 28,
+      "max_slots": 150
+     }
+    },
+    "rookie_matchmaking": false
+   },
+   "seasonSessionConfig": {
+    "weeks": 12,
+    "weekDays": 7,
+    "sessionDays": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "timeSlots": {
+     "EU": [
+      "01:20",
+      "03:20",
+      "05:20",
+      "07:20",
+      "09:20",
+      "11:20",
+      "13:20",
+      "15:20",
+      "17:20",
+      "19:20",
+      "21:20",
+      "23:20"
+     ]
+    },
+    "timezone": "Europe/Berlin"
+   },
+   "team_practice_server": 0,
+   "auto_restart": false,
+   "every_hour": false,
+   "practice_server_name": null,
+   "BanSystemActice": false,
+   "invitational_slots": 0,
+   "invitational_code": null,
+   "sign_up_start": "2023-10-30 11:58:18",
+   "discord_server_id": "",
+   "discord_role_id": "",
+   "discord_mandatory": false,
+   "discord_join_link": null,
+   "booking_password": null,
+   "sortRaceEntryListByClass": false,
+   "drop_results": 3,
+   "payment_link": null
+  },
+  "gameservers": "{\"EU\":[588,589,590,591,592,593,594]}",
+  "practice_server": "{\"thisWeek\":{\"dry\":{\"carGroup\":\"MX5 Cup\",\"servers\":[588,589,590],\"raceWeather\":false},\"wet\":{\"carGroup\":\"MX5 Cup\",\"raceWeather\":false,\"servers\":[]}},\"nextWeek\":{\"dry\":{\"carGroup\":\"MX5 Cup\",\"servers\":[591],\"raceWeather\":false},\"wet\":{\"carGroup\":\"MX5 Cup\",\"raceWeather\":false,\"servers\":[]}}}",
+  "broadcasting_settings": "",
+  "rules_de": "Im Mazda Cup zählen Fahrskill, Konstanz und saubere Zweikämpfe mehr als pure Leistung. Steig in den Mazda, nutze jede Runde, um das Maximum herauszuholen, und beweise dich in engen Rennen, in denen Kleinigkeiten den Unterschied machen.",
+  "rules_en": "In the Mazda Cup, driving skill, consistency, and clean battles matter more than outright power. Get behind the wheel of the Mazda, make the most of every lap, and prove yourself in close races where the smallest details make the difference.",
+  "information_de": "",
+  "information_en": "",
+  "caster": "",
+  "reko": "",
+  "season_id": 41,
+  "season_event_order": 4,
+  "elo_active": 1,
+  "car_pics": 0,
+  "mini_thumnbnail": "",
+  "special_badge": null,
+  "chat_group": 0,
+  "max_split_size": 24,
+  "split_threshold": 28,
+  "splits_active": 1,
+  "gameserver_split2": 589,
+  "gameserver_split3": 590,
+  "gameserver_split4": 591,
+  "gameserver_split5": 592,
+  "gameserver_split6": 593,
+  "gameserver_split7": 594,
+  "gameserver_split8": 0,
+  "gameserver_split9": 0,
+  "gameserver_split10": 0,
+  "gameserver_split11": 0,
+  "gameserver_split12": 0,
+  "gameserver_split13": 0,
+  "gameserver_split14": 0,
+  "gameserver_split15": 0,
+  "team_event": 0,
+  "minimum_elo": 0,
+  "minimum_sr": "1.00",
+  "maximum_sr": 0,
+  "min_sr_lic": "F",
+  "min_license": "ROOKIE",
+  "team_min_drivers": 1,
+  "team_max_drivers": 1,
+  "signup_start": "2023-10-30 11:58:18",
+  "signup_stop": "2023-10-30 11:58:18",
+  "full_custom_liveries": 0,
+  "free_livery_upload": 0,
+  "spotterguide_screenshot_upload": 0,
+  "live_stewarding": 0,
+  "reports_per_driver": 2,
+  "penalty_points_active": 0,
+  "points_deduction": "",
+  "k_factor": "1.00",
+  "sr_threshold_factor": "1.40",
+  "bop_active": 0,
+  "bop_type": null,
+  "bop_settings": null,
+  "community": 1,
+  "prizes": 1,
+  "prize_html_de": "",
+  "prize_html_en": "",
+  "website_short_text": "Mazda MX5 Cup / 20 min.",
+  "patreon_only": 0,
+  "entry_fee": "0",
+  "stewarding_group": 1,
+  "splitting_by_prequali": 0,
+  "prequali_track": 0,
+  "created_by": null
+ },
+ "participants": {
+  "entries": [
+   {
+    "raceNumber": 1,
+    "car_model": 30000,
+    "user_id": 111,
+    "car_class": "MX5 Cup"
+   },
+   {
+    "raceNumber": 2,
+    "car_model": 30000,
+    "user_id": 222,
+    "car_class": "MX5 Cup"
+   }
+  ]
+ }
+}

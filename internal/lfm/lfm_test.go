@@ -100,3 +100,73 @@ func TestRaceTimeZone(t *testing.T) {
 		}
 	}
 }
+
+// An AC race (LFM's answer to a real AC race, the entry list replaced by two invented entries): AC races carry
+// ACC's settings files too; the AC track's layout follows a bar; no stops and no formation lap.
+func TestParseACRace(t *testing.T) {
+	body, err := os.ReadFile("testdata/ac_race.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := parseRace(100002, body, "111")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.SimID != SimAC || r.ServerTrack != "g333_sachsenring_2022|lfm_event" || r.Event != "Mazda Cup" {
+		t.Errorf("race: %+v", r)
+	}
+	if r.Stops != 0 || r.Formation != "none" {
+		t.Errorf("stops %d, formation %q: want 0 and none", r.Stops, r.Formation)
+	}
+	if !r.HasCar || r.CarModel != 30000 {
+		t.Errorf("driver's car: %+v", r)
+	}
+	if len(r.Sessions) != 3 || r.Sessions[2].Minutes != 20 {
+		t.Errorf("sessions: %+v", r.Sessions)
+	}
+	// With a rolling start the formation lap is not known.
+	rolled := strings.Replace(string(body), `"ac_rolling_start_settings": "null"`, `"ac_rolling_start_settings": "{\"laps\":1}"`, 1)
+	if r2, _ := parseRace(100002, []byte(rolled), ""); r2.Formation != "" {
+		t.Errorf("rolling start: formation %q, want not known", r2.Formation)
+	}
+}
+
+// ACC races: the server's short formation lap setting.
+func TestACCFormation(t *testing.T) {
+	var r Race
+	readSettings(&r, []byte(`{"settings":{"data":{"shortFormationLap":1}}}`))
+	if r.Formation != "short" {
+		t.Errorf("short formation lap: %q", r.Formation)
+	}
+	r = Race{}
+	readSettings(&r, []byte(`{"server_settings":{"event":{"data":{}},"settings":{"data":{"shortFormationLap":0}}}}`))
+	if r.Formation != "full" {
+		t.Errorf("full formation lap: %q", r.Formation)
+	}
+}
+
+// The car list gives AC's car folder for an LFM car number, asked once and kept.
+func TestCarFolder(t *testing.T) {
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		fmt.Fprint(w, `[{"server_value":30000,"server_value_2":"ks_mazda_mx5_cup","sim_id":3},{"server_value":30000,"server_value_2":"","sim_id":1},{"server_value":"7","server_value_2":"x","sim_id":"5"}]`)
+	}))
+	defer srv.Close()
+	old := CarsURL
+	CarsURL = srv.URL
+	defer func() { CarsURL = old }()
+	c := New()
+	if got := c.CarFolder(SimAC, 30000); got != "ks_mazda_mx5_cup" {
+		t.Errorf("got %q", got)
+	}
+	if got := c.CarFolder(SimACC, 30000); got != "" {
+		t.Errorf("ACC car without a name: %q", got)
+	}
+	if got := c.CarFolder(5, 7); got != "x" {
+		t.Errorf("numbers as text: %q", got)
+	}
+	if asked != 1 {
+		t.Errorf("car list asked %d times", asked)
+	}
+}

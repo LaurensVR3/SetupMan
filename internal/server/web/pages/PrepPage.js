@@ -16,7 +16,8 @@ export const PrepPage = {
   setup() {
     setCrumbs([{ label: "Race prep" }]);
     const route = useRoute();
-    const inp = reactive({ game: "", car: "", track: "", session: "R", minutes: "", temp: "", tempKind: "air", stops: "" });
+    // formation: "" = as the fuel calculator says, else full / short / none (filled in from an LFM race)
+    const inp = reactive({ game: "", car: "", track: "", session: "R", minutes: "", temp: "", tempKind: "air", stops: "", formation: "" });
     const games = ref([]);
     const cars = ref([]);   // [{id, name, cls}]
     const tracks = ref([]); // [{id, name}]
@@ -133,12 +134,13 @@ export const PrepPage = {
     const plan = reactive({ result: null, error: "", basis: [], missing: "" });
     const num = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(n) ? n : 0; };
     const defaultMinutes = () => (inp.session === "Q" ? 15 : 60);
-    watch([chosen, () => inp.minutes, () => inp.session, () => inp.stops, fuelSaved, trackStats, pitMeasured, formShort, formFull], async () => {
+    watch([chosen, () => inp.minutes, () => inp.session, () => inp.stops, () => inp.formation, fuelSaved, trackStats, pitMeasured, formShort, formFull], async () => {
       Object.assign(plan, { result: null, error: "", basis: [], missing: "" });
       const s = chosen.value, minutes = num(inp.minutes) || defaultMinutes(); // empty: the length shown in the box (rig 2026-11-21)
       if (!s) return;
       if (!minutes) { plan.missing = "Enter the session length to see the fuel plan."; return; }
-      const fs = fuelSaved.value, ts = trackStats.value;
+      const fs = inp.formation ? { ...fuelSaved.value, formation: inp.formation } : fuelSaved.value, ts = trackStats.value;
+      const formFrom = inp.formation ? "Race prep" : "the fuel calculator";
       const pick = (...opts) => opts.find((o) => o && o[0] > 0) || [0, ""];
       const fuelPerLap = pick([s.all.fuelLaps ? s.all.fuelPerLap : 0, "this setup's laps"], [ts?.fuelLaps ? ts.fuelPerLap : 0, "your laps on this track"], [num(fs.fuelPerLap), "the fuel calculator"]);
       try {
@@ -162,7 +164,7 @@ export const PrepPage = {
           const form = formationLaps(fs, formShort.value, fuelPerLap[0], formFull.value);
           const kind = fs.formation || "full";
           if (kind === "full" && form !== 1) plan.basis.push(`Formation lap ${formFull.value.litres.toFixed(1)} L (measured in your races here)`);
-          if (kind !== "full") plan.basis.push(form > 0 ? `Short formation lap, ${Math.round(form * 100)} % of a lap (the fuel calculator)` : "No formation lap (the fuel calculator)");
+          if (kind !== "full") plan.basis.push(form > 0 ? `Short formation lap (${formFrom}), ${Math.round(form * 100)} % of a lap` : `No formation lap (${formFrom})`);
           if (stops) plan.basis.push(...(pm ? pitLines(pm, inp.game, pitLoss) : [pitLoss ? `${pitLoss} s lost per pit stop (the fuel calculator)`
             : "Time lost per pit stop not known yet: counted as 0 s. Drive a full pit stop on this track, or enter it in the fuel calculator."]));
         }
@@ -220,11 +222,14 @@ export const PrepPage = {
     const sessionText = (r) => r.sessions.filter((x) => x.minutes > 0).map((x) => `${{ P: "Practice", Q: "Qualifying", R: "Race" }[x.type] || x.type} ${x.minutes} min at ${String(x.hour).padStart(2, "0")}:00`).join(" · ");
     const raceMinutes = (r) => (r.sessions.find((x) => x.type === "R") || {}).minutes || 0;
     const carLabel = (r) => (r.car ? (cars.value.find((c) => c.id === r.car)?.name || r.car) : "");
-    // A server track name ("paul_ricard_2024") to the track as SetupMan knows it ("paul_ricard").
-    const matchTrack = (server) => {
+    // A server track name ("paul_ricard_2024") to the track as SetupMan knows it ("paul_ricard"). AC servers name
+    // the layout after a bar ("g333_sachsenring_2022|lfm_event"); AC's setups folder has the track folder only.
+    const matchTrack = (name) => {
+      const server = String(name || "").split("|")[0];
       const norm = (x) => String(x || "").toLowerCase().replace(/_20\d\d$/, "").replace(/[^a-z0-9]/g, "");
       return tracks.value.find((t) => t.id === String(server).toLowerCase()) || tracks.value.find((t) => norm(t.id) === norm(server));
     };
+    const FORMATION = { full: "Full formation lap", short: "Short formation lap", none: "No formation lap" };
     const prepNote = ref("");
     async function prepare(r) {
       prepNote.value = "";
@@ -232,25 +237,29 @@ export const PrepPage = {
       preparing = true;
       try {
         if (inp.game !== r.game) { inp.game = r.game; await loadCars(); }
-        if (r.car && cars.value.some((c) => c.id === r.car)) inp.car = r.car;
-        if (!inp.car) { prepNote.value = "Choose your car: SetupMan didn't find you in this race's entry list."; return; }
+        // the race's own settings first, so they are filled in even when the car or track is still to choose
+        inp.session = "R";
+        inp.minutes = raceMinutes(r) || inp.minutes;
+        inp.stops = r.stops >= 0 ? String(r.stops) : "";
+        inp.formation = r.formation || "";
+        let tempNote = "";
+        if (r.weather.known) {
+          if (inp.tempKind === "air") inp.temp = String(r.weather.ambientTemp);
+          else { inp.temp = ""; tempNote = "LFM gives the air temperature only. Enter the track temperature you expect (for example from the weather simulator)."; }
+        }
+        if (r.car) inp.car = cars.value.some((c) => c.id === r.car) ? r.car : ""; // your car in this race, not one chosen before
+        if (!inp.car) { prepNote.value = r.car ? "SetupMan has no setups for your car in this race yet." : "Choose your car: SetupMan didn't find you in this race's entry list."; return; }
         await loadTracks();
         const t = matchTrack(r.serverTrack);
         if (!t) { prepNote.value = `You have no setups for ${r.track} with this car yet.`; inp.track = ""; return; }
         inp.track = t.id;
-        inp.session = "R";
-        inp.minutes = raceMinutes(r) || inp.minutes;
-        inp.stops = r.stops >= 0 ? String(r.stops) : "";
-        if (r.weather.known) {
-          if (inp.tempKind === "air") inp.temp = String(r.weather.ambientTemp);
-          else { inp.temp = ""; prepNote.value = "LFM gives the air temperature only. Enter the track temperature you expect (for example from the weather simulator)."; }
-        }
+        prepNote.value = tempNote;
       } finally { preparing = false; }
     }
     const trackPage = computed(() => `/${inp.game}/${inp.car}/${inp.track}`);
     const carName = computed(() => cars.value.find((c) => c.id === inp.car)?.name || "");
     const trackName = computed(() => tracks.value.find((t) => t.id === inp.track)?.name || "");
-    return { liveNote, defaultMinutes, lfm, loadNext, loadRace, removeRace, fmtStart, sessionText, carLabel, prepare, prepNote, SESSIONS, inp, games, cars, tracks, game, list, error, shown, showAll, chosen, chosenId, plan, busy, useIt, trackPage, carName, trackName, lapTime };
+    return { FORMATION, liveNote, defaultMinutes, lfm, loadNext, loadRace, removeRace, fmtStart, sessionText, carLabel, prepare, prepNote, SESSIONS, inp, games, cars, tracks, game, list, error, shown, showAll, chosen, chosenId, plan, busy, useIt, trackPage, carName, trackName, lapTime };
   },
   template: `
     <main class="page">
@@ -288,7 +297,7 @@ export const PrepPage = {
               <button type="button" class="btn btn-sm btn-quiet" @click="removeRace(r.id)" title="Remove this race from the list">Remove</button>
             </div>
           </div>
-          <p v-if="r.sessions.length" class="prep-why">{{ sessionText(r) }}<template v-if="r.stops > 0"> · {{ r.stops }} mandatory {{ r.stops === 1 ? 'stop' : 'stops' }}</template></p>
+          <p v-if="r.sessions.length" class="prep-why">{{ sessionText(r) }}<template v-if="r.stops > 0"> · {{ r.stops }} mandatory {{ r.stops === 1 ? 'stop' : 'stops' }}</template><template v-else-if="r.stops === 0"> · no mandatory stop</template><template v-if="FORMATION[r.formation]"> · {{ FORMATION[r.formation].toLowerCase() }}</template></p>
           <dl v-if="r.weather.known" class="prep-weather">
             <div><dt>Air temperature</dt><dd>{{ r.weather.ambientTemp }} °C</dd></div>
             <div><dt>Cloud level</dt><dd>{{ r.weather.cloudLevel }}</dd></div>
@@ -317,6 +326,8 @@ export const PrepPage = {
             <div class="segmented" role="group" aria-label="Session"><button v-for="s in SESSIONS" :key="s[0]" type="button" :class="{ on: inp.session === s[0] }" :aria-pressed="inp.session === s[0]" @click="inp.session = s[0]">{{ s[1] }}</button></div></div>
           <label>Length<span class="unit-input"><input v-model="inp.minutes" inputmode="decimal" :placeholder="String(defaultMinutes())"> min</span></label>
           <label v-if="inp.session !== 'Q'">Mandatory stops<span class="unit-input"><input v-model="inp.stops" inputmode="numeric" placeholder="from the setup"></span></label>
+          <label v-if="inp.session !== 'Q'">Formation lap
+            <select v-model="inp.formation"><option value="">As in the fuel calculator</option><option v-for="(t, k) in FORMATION" :key="k" :value="k">{{ t }}</option></select></label>
           <div class="prep-field"><span>Expected temperature</span>
             <span class="prep-temp"><span class="unit-input"><input v-model="inp.temp" inputmode="decimal" placeholder="optional" aria-label="Expected temperature"> °C</span>
               <span class="segmented" role="group" aria-label="Air or track temperature"><button type="button" :class="{ on: inp.tempKind === 'air' }" :aria-pressed="inp.tempKind === 'air'" @click="inp.tempKind = 'air'">Air</button><button type="button" :class="{ on: inp.tempKind === 'track' }" :aria-pressed="inp.tempKind === 'track'" @click="inp.tempKind = 'track'">Track</button></span></span>

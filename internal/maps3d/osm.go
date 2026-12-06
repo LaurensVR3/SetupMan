@@ -62,20 +62,40 @@ func ParsePlace(lat, lon string) (Place, bool) {
 
 // Search finds places by name, the most likely first.
 func (m *Maps) Search(name string) ([]Place, error) {
-	b, err := m.osmGet(nominatimURL + "?" + url.Values{"q": {name}, "format": {"jsonv2"}, "limit": {"5"}, "accept-language": {"en"}}.Encode())
+	ps, races, err := m.search(name, "")
+	if err != nil || races > 0 {
+		return ps, err
+	}
+	// A track can rank below streets and areas of the same name: "Sachsenring, Germany" gives an industrial area in
+	// Zwickau and streets in Cologne, never the circuit. Nominatim's points of interest hold the circuit's grounds,
+	// so they are asked once more and only their race tracks put in front.
+	more, n, err := m.search(name, "poi")
+	if err != nil || n == 0 {
+		return ps, nil
+	}
+	return append(more[:n:n], ps...), nil
+}
+
+// search asks Nominatim (layer "" = everything); the race tracks come first, races says how many there are.
+func (m *Maps) search(name, layer string) (ps []Place, races int, err error) {
+	q := url.Values{"q": {name}, "format": {"jsonv2"}, "limit": {"5"}, "accept-language": {"en"}}
+	if layer != "" {
+		q.Set("layer", layer)
+	}
+	b, err := m.osmGet(nominatimURL + "?" + q.Encode())
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	return readSearch(b)
 }
 
-func readSearch(b []byte) ([]Place, error) {
+func readSearch(b []byte) ([]Place, int, error) {
 	var rows []struct {
 		Lat, Lon, Type string
 		Name           string `json:"display_name"`
 	}
 	if err := json.Unmarshal(b, &rows); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var race, other []Place
 	for _, r := range rows {
@@ -91,7 +111,7 @@ func readSearch(b []byte) ([]Place, error) {
 			other = append(other, p)
 		}
 	}
-	return append(race, other...), nil
+	return append(race, other...), len(race), nil
 }
 
 // ErrBusy: OpenStreetMap's server is at capacity or can't be reached.

@@ -24,6 +24,13 @@ import (
 var (
 	RaceURL = "https://api3.lowfuelmotorsport.com/api/race/%d"
 	NextURL = "https://api.lowfuelmotorsport.de/api/licenseWidgetUserData/%s"
+	CarsURL = "https://api3.lowfuelmotorsport.com/api/lists/getCars"
+)
+
+// LFM's game numbers (sim_id), as its car list shows them (2026-12-06).
+const (
+	SimACC = 1
+	SimAC  = 3
 )
 
 // Session is one session of a race weekend.
@@ -57,10 +64,59 @@ type Race struct {
 	Sessions    []Session `json:"sessions"`
 	Weather     Weather   `json:"weather"`
 	Stops       int       `json:"stops"` // mandatory pit stops (-1 = not known)
-	CarModel    int       `json:"carModel"`
-	CarClass    string    `json:"carClass,omitempty"`
-	HasCar      bool      `json:"hasCar"`  // the driver is in the entry list: CarModel is their car
-	Entries     int       `json:"entries"` // number of cars in the entry list
+	// Formation lap: "full", "short", "none" or "" (not known). ACC: the server's shortFormationLap; AC: none,
+	// unless LFM gives the track a rolling start.
+	Formation string `json:"formation,omitempty"`
+	CarModel  int    `json:"carModel"`
+	CarClass  string `json:"carClass,omitempty"`
+	HasCar    bool   `json:"hasCar"`  // the driver is in the entry list: CarModel is their car
+	Entries   int    `json:"entries"` // number of cars in the entry list
+}
+
+// CarFolder returns the game's own name of an LFM car number (AC: the car's folder, "ks_mazda_mx5_cup"),
+// from LFM's car list, which is asked at most once a day. "" when not known.
+func (c *Client) CarFolder(sim, model int) string {
+	c.mu.Lock()
+	fresh := c.cars != nil && time.Since(c.carsAt) < 24*time.Hour
+	c.mu.Unlock()
+	if !fresh {
+		cars := map[int]string{}
+		body, err := c.get(CarsURL, true)
+		if err == nil {
+			cars = readCars(body)
+		}
+		c.mu.Lock()
+		delete(c.cache, CarsURL) // kept below as a small map, not as the whole list (400 kB)
+		if err == nil || c.cars == nil {
+			c.cars, c.carsAt = cars, time.Now()
+			if err != nil {
+				c.carsAt = time.Now().Add(-23 * time.Hour) // not reached: ask again in an hour
+			}
+		}
+		c.mu.Unlock()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cars[sim*1_000_000+model]
+}
+
+// readCars reads LFM's car list: per game and car number the game's own name (server_value_2).
+func readCars(body []byte) map[int]string {
+	var list []struct {
+		ID    any    `json:"server_value"`
+		Name  string `json:"server_value_2"`
+		SimID any    `json:"sim_id"`
+	}
+	if json.Unmarshal(body, &list) != nil {
+		return map[int]string{}
+	}
+	out := map[int]string{}
+	for _, x := range list {
+		if id, sim := toInt(x.ID), toInt(x.SimID); id > 0 && sim > 0 && strings.TrimSpace(x.Name) != "" {
+			out[int(sim)*1_000_000+int(id)] = strings.TrimSpace(x.Name)
+		}
+	}
+	return out
 }
 
 // SignedOff reports whether the race has an entry list without the driver in it (they signed off,
@@ -72,6 +128,9 @@ type Client struct {
 	HTTP  *http.Client
 	mu    sync.Mutex
 	cache map[string]cached
+	// cars: LFM's car list, game number × 1,000,000 + car number → the game's car name.
+	cars   map[int]string
+	carsAt time.Time
 }
 
 type cached struct {
@@ -192,6 +251,7 @@ func parseRace(id int64, body []byte, lfmID string) (Race, error) {
 			Name    string `json:"track_name"`
 			ACCName string `json:"acc_track_name"`
 			SimID   any    `json:"sim_id"`
+			Rolling any    `json:"ac_rolling_start_settings"`
 		} `json:"track"`
 		Event struct {
 			ID    any    `json:"event_id"`
@@ -222,6 +282,14 @@ func parseRace(id int64, body []byte, lfmID string) (Race, error) {
 		return Race{}, errors.New("LFM has no race with this number")
 	}
 	readSettings(&r, d.ServerSettings)
+	if r.SimID == SimAC {
+		// AC races start from the grid: LFM's AC races carry ACC's settings files too (formation lap type 3,
+		// short formation lap on, for a standing start), so those say nothing here. LFM gives a rolling start per track.
+		r.Formation = "none"
+		if rollingStart(d.Track.Rolling) {
+			r.Formation = "" // a rolling start: how long its lap is, is not known
+		}
+	}
 	r.Entries = len(d.Participants.Entries)
 	for _, e := range d.Participants.Entries {
 		if lfmID != "" && fmt.Sprint(toInt(e.UserID)) == lfmID {
@@ -278,6 +346,17 @@ func readSettings(r *Race, raw json.RawMessage) {
 	if json.Unmarshal(top["eventRules"], &rules) == nil && rules.Data.Stops != nil {
 		r.Stops = *rules.Data.Stops
 	}
+	var set struct {
+		Data struct {
+			Short *int `json:"shortFormationLap"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(top["settings"], &set) == nil && set.Data.Short != nil {
+		r.Formation = "full"
+		if *set.Data.Short == 1 {
+			r.Formation = "short"
+		}
+	}
 	// Other games: weather and session lengths as named fields.
 	var def map[string]any
 	if json.Unmarshal(top["default"], &def) == nil && len(def) > 0 && !r.Weather.Known {
@@ -297,6 +376,18 @@ func readSettings(r *Race, raw json.RawMessage) {
 			r.Stops = int(n)
 		}
 	}
+}
+
+// rollingStart: LFM gives the track rolling start settings (as JSON text or an object; "null" when there are none).
+func rollingStart(v any) bool {
+	switch x := v.(type) {
+	case string:
+		x = strings.TrimSpace(x)
+		return x != "" && x != "null" && x != "{}" && x != "[]"
+	case map[string]any:
+		return len(x) > 0
+	}
+	return false
 }
 
 func toInt(v any) int64 {

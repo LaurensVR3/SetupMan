@@ -20,19 +20,25 @@ func (s *Server) registerPrep() {
 	s.mux.HandleFunc("GET /api/lfm/race/{id}", s.handleLFMRace)
 }
 
-// lfmRace is an LFM race with what SetupMan can fill in from it (ACC: its car and track names).
+// lfmRace is an LFM race with what SetupMan can fill in from it (ACC and AC: the game, the driver's car).
 type lfmRace struct {
 	lfm.Race
 	Game string `json:"game,omitempty"` // SetupMan's game id when SetupMan supports the race's game
 	Car  string `json:"car,omitempty"`  // the driver's car as the game names it
 }
 
-func toPrep(r lfm.Race) lfmRace {
+func (s *Server) toPrep(r lfm.Race) lfmRace {
 	out := lfmRace{Race: r}
-	if r.SimID == 1 { // ACC
+	switch r.SimID {
+	case lfm.SimACC:
 		out.Game = "acc"
 		if r.HasCar {
 			out.Car = acc.CarByModel(r.CarModel)
+		}
+	case lfm.SimAC:
+		out.Game = "ac"
+		if r.HasCar {
+			out.Car = s.lfm.CarFolder(r.SimID, r.CarModel) // the car's folder, as AC's setups folder names it
 		}
 	}
 	return out
@@ -54,7 +60,7 @@ func (s *Server) handleLFMNext(w http.ResponseWriter, r *http.Request) {
 	races := []lfmRace{}
 	for _, rid := range ids {
 		if rc, err := s.lfm.Race(rid, id, true); err == nil && !rc.SignedOff() {
-			races = append(races, toPrep(rc))
+			races = append(races, s.toPrep(rc))
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "races": races})
@@ -72,7 +78,7 @@ func (s *Server) handleLFMRace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, toPrep(rc))
+	writeJSON(w, http.StatusOK, s.toPrep(rc))
 }
 
 func (s *Server) handlePrep(w http.ResponseWriter, r *http.Request) {
