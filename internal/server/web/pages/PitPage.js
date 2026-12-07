@@ -83,7 +83,7 @@ export const PitPage = {
 
         <section class="pit-block" aria-labelledby="pit-tyres-h">
           <h2 id="pit-tyres-h" class="pit-label">{{ data.tyres.baseKnown ? 'Pressures to set' : 'Pressure change' }}
-            <span class="pit-target">target {{ psi(data.tyres.target) }} psi hot · {{ data.tyres.wet ? 'wet' : 'dry' }}</span></h2>
+            <span v-if="data.tyres.target > 0" class="pit-target">target {{ psi(data.tyres.target) }} psi hot · {{ data.tyres.wet ? 'wet' : 'dry' }}</span></h2>
           <!-- per tyre: the pressure to set and, as big, the change from the pit menu (rig 2026-11-21:
                "I want to see the +-0.x psi more clearly") -->
           <div v-if="!data.tyres.reason" class="pit-tyres">

@@ -8,6 +8,8 @@ package library
 // files exactly like ACC's.
 
 import (
+	"errors"
+	"io/fs"
 	"log"
 	"math"
 	"os"
@@ -385,10 +387,39 @@ func (l *Library) saveRecordingLocked(r *recording, cols [][]float32) {
 		lx.Close()
 	}
 	if r.saved != "" && r.saved != name {
-		os.Remove(filepath.Join(r.dir, r.saved))
-		os.Remove(filepath.Join(r.dir, strings.TrimSuffix(r.saved, ".ld")+".ldx"))
+		removeSoon(filepath.Join(r.dir, r.saved), filepath.Join(r.dir, strings.TrimSuffix(r.saved, ".ld")+".ldx"))
 	}
 	r.saved, r.samplesSaved = name, n
+}
+
+// removeSoon removes an earlier save. Windows refuses while the telemetry index is reading that file (it
+// does so when the save appears), which left the earlier save behind as a second session: then it is tried
+// again every few seconds for two minutes.
+func removeSoon(paths ...string) {
+	var left []string
+	for _, p := range paths {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			left = append(left, p)
+		}
+	}
+	if len(left) == 0 {
+		return
+	}
+	go func() {
+		for try := 0; try < 60 && len(left) > 0; try++ {
+			time.Sleep(2 * time.Second)
+			keep := left[:0]
+			for _, p := range left {
+				if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					keep = append(keep, p)
+				}
+			}
+			left = keep
+		}
+		for _, p := range left {
+			log.Printf("telemetry recording: earlier save %s could not be removed", filepath.Base(p))
+		}
+	}()
 }
 
 // recordName is a file name like ACC's: <track>-<car>-<laps>-<yyyy.mm.dd-hh.mm.ss>.ld, with the

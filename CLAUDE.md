@@ -41,6 +41,10 @@ The owner is not a programmer: explain changes in plain language and keep code s
 - Run: `SetupMan.exe` (tray icon; `--no-browser`, `--no-tray` for development). Stop a test instance by its
   process id, never by name (the user's own SetupMan may be running). Log: `%APPDATA%\SetupMan\setupman.log`.
 - On the dev machine, ACC is forced visible with the dump folder in Settings.
+- Games not installed (iRacing, RaceRoom, AMS2): their tests have a live data simulator (`TestSimulate`). Build it under the game's
+  program name (`go test -c -o <scratchpad>\sim\RRRE64.exe ./internal/games/r3e`, `AMS2AVX.exe`, `iRacingSim64DX11.exe`), run it with
+  `SETUPMAN_SIM=<seconds> <exe> -test.run TestSimulate`, and start the test instance with `--test <folder> --sim-live` (a test run
+  reads no live data otherwise). Never with a real game running.
 - Never toggle the real "Start with Windows" (HKCU Run key) while testing; tests use their own key.
 - If `go` is not found in a fresh shell, refresh PATH (Go is in `C:\Program Files\Go\bin`).
 

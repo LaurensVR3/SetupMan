@@ -54,6 +54,7 @@ func main() {
 	noBrowser := flag.Bool("no-browser", false, "do not open the browser (used when starting with Windows)")
 	noTray := flag.Bool("no-tray", false, "run without the tray icon (stop with Ctrl+C); for development")
 	test := flag.String("test", "", "development: run with only this test folder (own data, settings and game folders; no tray, no live data; port 8766)")
+	simLive := flag.Bool("sim-live", false, "development, only with --test: read live data, from the simulators in the games' tests (TestSimulate); never while a real game runs")
 	flag.Parse()
 	testAsked := false
 	flag.Visit(func(f *flag.Flag) { testAsked = testAsked || f.Name == "test" })
@@ -155,7 +156,7 @@ func main() {
 	lib.Backups = &folderbackup.Store{Dir: filepath.Join(dataDir, "backups")} // ACC setups folder backups (D-82)
 	lib.TelemetryDir = filepath.Join(dataDir, fullbackup.TelemetryDir)        // extra telemetry logs (D-162)
 	lib.Maps = maps3d.New(filepath.Join(dataDir, "maps"))                     // 3D telemetry terrain and offline photos (D-190)
-	lib.NoLive = testmode.On()
+	lib.NoLive = testmode.On() && !*simLive
 	ace.LimitsFile = filepath.Join(dataDir, "ace-limits.json") // optional, on this PC only (D-252)
 	srv := server.New(lib, store, logos.New(filepath.Join(dataDir, "logos")))
 	// copies in a folder the user chose (D-224)
