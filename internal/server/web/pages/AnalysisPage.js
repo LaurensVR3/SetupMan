@@ -296,6 +296,19 @@ export const AnalysisPage = {
       } catch { videos.value = {}; }
     }
     watch([() => laps.value.map((l) => l.meta.lapId).join(), () => store.videoVersion], loadVideos, { immediate: true });
+    // sync correction per recording and keeping per lap, on the lap cards (D-295)
+    async function nudgeVideo(v, ms) {
+      const next = (v.delayMs || 0) + ms;
+      try {
+        await put(`/api/video/files/${v.fileId}/delay`, { ms: next });
+        for (const o of Object.values(videos.value)) if (o.fileId === v.fileId) { o.startMs += ms; o.delayMs = next; }
+      } catch (e) { showToast(e.message); }
+    }
+    async function starVideo(l, v) {
+      const on = !v.starred;
+      try { await put(`/api/video/laps/${v.lapId}/star`, { on }); v.starred = on; showToast(on ? `${l.label}: video kept for good` : `${l.label}: video follows the keep rules again`); }
+      catch (e) { showToast(e.message); }
+    }
     const videoChannels = computed(() => (Object.keys(videos.value).length ? ["GEAR", "STEERANGLE", "STEER"] : []));
 
     // loading: only the channels that are missing, per lap
@@ -394,7 +407,6 @@ export const AnalysisPage = {
     // falls back to 2D for laps without video
     const trackView = computed(() => (map3d.mode === "video" && !videoLaps.value.length ? "2d" : map3d.mode));
     const trackViews = computed(() => [["2d", "2D"], ["3d", "3D"], ...(videoLaps.value.length ? [["video", "Video"]] : [])]);
-    const noVideo = computed(() => (videoLaps.value.length ? laps.value.filter((l) => !videos.value[l.meta.lapId]).map((l) => l.label) : []));
 
     // cursor read-out: distance and lap time at the cursor
     const atCursor = computed(() => {
@@ -517,7 +529,7 @@ export const AnalysisPage = {
 
     return { resetText, resetsOf, marks, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
       picker, pickQ, groups, shownChannels, toggleChannel, removeChart, zoomTo, wholeLap, makeFirst, removeLap, finalDelta, backTo,
-      facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d, videoLaps, noVideo, trackView, trackViews };
+      facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d, videoLaps, trackView, trackViews, videos, nudgeVideo, starVideo };
   },
   template: `
     <main class="page page-wide ta-page">
@@ -550,6 +562,18 @@ export const AnalysisPage = {
             <span v-if="resetsOf(l).length" class="ta-lap-resets">
               <button v-for="(r, k) in resetsOf(l)" :key="k" type="button" class="ta-reset" :title="resetText(r) + ' Click to zoom in.'" @click="zoomTo(r.at - 150, r.at + 150); view.cursor = r.at">
                 <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 1.5V5H9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Reset {{ clock(r.t) }}, {{ r.lost.toFixed(0) }} s lost</button>
+            </span>
+            <span v-if="trackView === 'video'" class="ta-lap-video">
+              <template v-if="videos[l.meta.lapId]">
+                <span class="ta-lap-sync" :title="'Moves this recording against its telemetry when the picture is early or late. Now ' + (videos[l.meta.lapId].delayMs || 0) + ' ms.'">Video sync
+                  <button type="button" class="btn btn-sm btn-quiet" @click="nudgeVideo(videos[l.meta.lapId], -50)" :aria-label="'Picture 50 ms earlier, ' + l.label">−50 ms</button>
+                  <button type="button" class="btn btn-sm btn-quiet" @click="nudgeVideo(videos[l.meta.lapId], 50)" :aria-label="'Picture 50 ms later, ' + l.label">+50 ms</button>
+                  <b v-if="videos[l.meta.lapId].delayMs">{{ videos[l.meta.lapId].delayMs > 0 ? '+' : '' }}{{ videos[l.meta.lapId].delayMs }} ms</b>
+                </span>
+                <button type="button" class="btn-link ta-keep" :class="{ on: videos[l.meta.lapId].starred }" :aria-pressed="!!videos[l.meta.lapId].starred" @click="starVideo(l, videos[l.meta.lapId])"
+                  title="Kept videos are never removed by the disk limit">{{ videos[l.meta.lapId].starred ? '★ Video kept' : '☆ Keep video' }}</button>
+              </template>
+              <span v-else class="ta-lap-novideo">No video for this lap</span>
             </span>
             <span class="ta-lap-tools">
               <button v-if="i" type="button" class="btn-link" @click="makeFirst(i)" title="Compare the other laps with this one">Compare against this</button>
@@ -590,7 +614,7 @@ export const AnalysisPage = {
           </div>
         </section>
 
-        <LapVideo v-if="trackView === 'video'" class="ta-video-card" :laps="videoLaps" :missing="noVideo" :view="view">
+        <LapVideo v-if="trackView === 'video'" class="ta-video-card" :laps="videoLaps" :view="view">
           <template #lead>
             <h2 class="ta-card-title">Track</h2>
             <div class="segmented seg-sm" role="radiogroup" aria-label="Track view">

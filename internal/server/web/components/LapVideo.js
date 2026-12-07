@@ -3,19 +3,24 @@
 // its lap time moves the cursor, and the other videos keep to the same track position (or the same
 // lap time), nudging their speed to stay in step. The overlay is drawn by SetupMan, not burned in.
 import { ref, reactive, computed, watch, onBeforeUnmount, nextTick } from "vue";
-import { put } from "../api.js";
 import { showToast } from "../store.js";
 import { signed } from "../telemetry.js";
 
 const PREF_KEY = "setupman.video.view";
+// what the telemetry on the picture shows (D-295), each switchable
+const HUD = [["clock", "Lap time"], ["gap", "Gap"], ["speed", "Speed"], ["gear", "Gear"], ["pedals", "Pedals"], ["steer", "Steering"]];
 const readPrefs = () => {
-  const def = { mode: "side", sync: "position", overlay: true, ghost: 0.5, blend: "normal", rate: 1 };
-  try { return { ...def, ...(JSON.parse(localStorage.getItem(PREF_KEY)) || {}) }; } catch { return def; }
+  const hud = Object.fromEntries(HUD.map((h) => [h[0], true]));
+  const def = { mode: "side", sync: "position", overlay: true, ghost: 0.5, blend: "normal", rate: 1, hud };
+  try {
+    const st = JSON.parse(localStorage.getItem(PREF_KEY)) || {};
+    return { ...def, ...st, hud: { ...hud, ...(st.hud || {}) } };
+  } catch { return def; }
 };
 const PRE = 1.5; // seconds shown before the line, so the lap's start can be seen coming
 
 export const LapVideo = {
-  props: { laps: { type: Array, required: true }, missing: { type: Array, default: () => [] }, view: { type: Object, required: true } },
+  props: { laps: { type: Array, required: true }, view: { type: Object, required: true } },
   setup(props) {
     const prefs = reactive(readPrefs());
     watch(prefs, () => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ ...prefs })); } catch { /* private window */ } });
@@ -146,93 +151,82 @@ export const LapVideo = {
       return { transform: `rotate(${deg}deg)` };
     };
 
-    // sync correction and keeping (per recording / per lap)
-    async function nudge(l, ms) {
-      const next = (l.video.delayMs || 0) + ms;
-      try {
-        await put(`/api/video/files/${l.video.fileId}/delay`, { ms: next });
-        for (const o of props.laps) if (o.video.fileId === l.video.fileId) { o.video.startMs += ms; o.video.delayMs = next; }
-        if (!playing.value) { const x = props.view.cursor ?? 0; targets(x).forEach((t, i) => seek(els.value[i], t)); }
-      } catch (e) { showToast(e.message); }
-    }
-    async function star(l) {
-      const on = !l.video.starred;
-      try { await put(`/api/video/laps/${l.lapId}/star`, { on }); l.video.starred = on; showToast(on ? `${l.label}: video kept for good` : `${l.label}: video follows the keep rules again`); }
-      catch (e) { showToast(e.message); }
-    }
     const onError = (l) => { failed[l.key] = "The video file can't be played (removed, moved, or a format the browser can't play)."; };
     const recordingNow = computed(() => props.laps.filter((l) => !l.video.ready).map((l) => l.label));
-    return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, nudge, star, onError, recordingNow, signed };
+    return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, onError, recordingNow, signed, HUD };
   },
   template: `
     <section class="ta-card lv-card" aria-label="Video" tabindex="-1" @keydown="onKey">
-      <div class="ta-card-head lv-head">
-        <slot name="lead"><h2 class="ta-card-title">Video</h2></slot>
-        <div v-if="ready.length > 1" class="segmented seg-sm" role="radiogroup" aria-label="Video layout">
-          <button v-for="m in [['side', 'Side by side'], ['ghost', 'Overlay'], ['single', 'One lap']]" :key="m[0]" type="button" role="radio" :aria-checked="mode === m[0]" :class="{ on: mode === m[0] }" @click="prefs.mode = m[0]">{{ m[1] }}</button>
+      <div class="lv-controls">
+        <div class="lv-lead"><slot name="lead"><h2 class="ta-card-title">Video</h2></slot></div>
+        <div v-if="ready.length > 1" class="lv-group">
+          <span class="lv-label">Layout</span>
+          <div class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Video layout">
+            <button v-for="m in [['side', 'Side by side'], ['ghost', 'Overlay'], ['single', 'One lap']]" :key="m[0]" type="button" role="radio" :aria-checked="mode === m[0]" :class="{ on: mode === m[0] }" @click="prefs.mode = m[0]">{{ m[1] }}</button>
+          </div>
+          <div v-if="mode === 'single'" class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Lap shown">
+            <button v-for="(l, i) in ready" :key="l.key" type="button" role="radio" :aria-checked="single === i" :class="{ on: single === i }" @click="single = i"><i class="lap-dot" :style="{ background: l.color }"></i>{{ l.label }}</button>
+          </div>
         </div>
-        <div v-if="mode === 'single' && ready.length > 1" class="segmented seg-sm" role="radiogroup" aria-label="Lap shown">
-          <button v-for="(l, i) in ready" :key="l.key" type="button" role="radio" :aria-checked="single === i" :class="{ on: single === i }" :style="{ '--c': l.color }" @click="single = i"><i class="lap-dot" :style="{ background: l.color }"></i>{{ l.label }}</button>
+        <div v-if="shown.length > 1" class="lv-group">
+          <span class="lv-label">Keep the videos at</span>
+          <div class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Keep the videos at">
+            <button type="button" role="radio" :aria-checked="prefs.sync === 'position'" :class="{ on: prefs.sync === 'position' }" @click="prefs.sync = 'position'" title="Every video shows the same point of the track">Same position</button>
+            <button type="button" role="radio" :aria-checked="prefs.sync === 'time'" :class="{ on: prefs.sync === 'time' }" @click="prefs.sync = 'time'" title="Every video shows the same lap time: the gap grows as you watch">Same lap time</button>
+          </div>
         </div>
-        <div v-if="shown.length > 1" class="segmented seg-sm" role="radiogroup" aria-label="Keep the videos at">
-          <button type="button" role="radio" :aria-checked="prefs.sync === 'position'" :class="{ on: prefs.sync === 'position' }" @click="prefs.sync = 'position'" title="Every video shows the same point of the track">Same position</button>
-          <button type="button" role="radio" :aria-checked="prefs.sync === 'time'" :class="{ on: prefs.sync === 'time' }" @click="prefs.sync = 'time'" title="Every video shows the same lap time: the gap grows as you watch">Same lap time</button>
+        <div v-if="mode === 'ghost'" class="lv-group">
+          <span class="lv-label">Overlay</span>
+          <input type="range" class="lv-range" min="0.15" max="0.85" step="0.05" v-model.number="prefs.ghost" aria-label="See-through amount of the second lap">
+          <div class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Overlay blend">
+            <button type="button" role="radio" :aria-checked="prefs.blend !== 'difference'" :class="{ on: prefs.blend !== 'difference' }" @click="prefs.blend = 'normal'">See-through</button>
+            <button type="button" role="radio" :aria-checked="prefs.blend === 'difference'" :class="{ on: prefs.blend === 'difference' }" @click="prefs.blend = 'difference'" title="Only what differs between the two pictures stays visible">Difference</button>
+          </div>
         </div>
-        <label class="lv-check"><input type="checkbox" v-model="prefs.overlay"> Telemetry on the picture</label>
-      </div>
-
-      <p v-if="recordingNow.length && !ready.length" class="panel-hint">{{ recordingNow.join(', ') }}: still being recorded. The video can be watched once the recording stops.</p>
-
-      <div v-if="shown.length" class="lv-stage" :class="'lv-' + mode" :style="{ '--ghost': prefs.ghost }">
-        <figure v-for="(l, i) in shown" :key="l.key" class="lv-frame" :class="{ 'lv-top': mode === 'ghost' && i === 1, 'lv-diff': mode === 'ghost' && i === 1 && prefs.blend === 'difference' }" :style="{ '--c': l.color }">
-          <video :ref="(el) => { els[i] = el; }" :src="url(l)" preload="auto" playsinline :muted="i > 0" @seeked="onSeeked" @error="onError(l)" @click="toggle"></video>
-          <p v-if="failed[l.key]" class="lv-failed">{{ failed[l.key] }}</p>
-          <figcaption v-if="prefs.overlay && at[i] && !(mode === 'ghost' && i === 1)" class="lv-hud">
-            <span class="lv-tag"><i :style="{ background: l.color }"></i>{{ l.label }}</span>
-            <span class="lv-clock">{{ clock(at[i].t) }}</span>
-            <span v-if="at[i].gap !== null && at[i].gap !== undefined" class="lv-gap" :class="at[i].gap > 0.005 ? 'is-loss' : at[i].gap < -0.005 ? 'is-gain' : ''">{{ signed(at[i].gap) }}</span>
-            <span class="lv-gauges">
-              <span class="lv-speed"><b>{{ at[i].sp !== null ? Math.round(at[i].sp) : '' }}</b><small>km/h</small></span>
-              <span v-if="at[i].gear !== null" class="lv-gear">{{ gearText(at[i].gear) }}</span>
-              <span class="lv-pedals" aria-hidden="true"><span class="lv-pedal lv-br"><i :style="{ height: pct(at[i].br) }"></i></span><span class="lv-pedal lv-th"><i :style="{ height: pct(at[i].th) }"></i></span></span>
-              <span v-if="steerStyle(at[i].steer)" class="lv-wheel" aria-hidden="true"><i :style="steerStyle(at[i].steer)"></i></span>
-            </span>
-          </figcaption>
-        </figure>
-        <div v-if="prefs.overlay && mode === 'ghost' && shown[1] && at[1]" class="lv-ghost-hud">
-          <div class="lv-hud lv-hud-ghost">
-            <span class="lv-tag"><i :style="{ background: shown[1].color }"></i>{{ shown[1].label }}</span>
-            <span v-if="at[1].gap !== null && at[1].gap !== undefined" class="lv-gap" :class="at[1].gap > 0.005 ? 'is-loss' : at[1].gap < -0.005 ? 'is-gain' : ''">{{ signed(at[1].gap) }}</span>
+        <div class="lv-group">
+          <label class="lv-check"><input type="checkbox" v-model="prefs.overlay"> Telemetry on the picture</label>
+          <div v-if="prefs.overlay" class="lv-chips" role="group" aria-label="Shown on the picture">
+            <button v-for="h in HUD" :key="h[0]" type="button" class="lv-chip" :class="{ on: prefs.hud[h[0]] }" :aria-pressed="!!prefs.hud[h[0]]" @click="prefs.hud[h[0]] = !prefs.hud[h[0]]">{{ h[1] }}</button>
+          </div>
+        </div>
+        <div v-if="shown.length" class="lv-group lv-transport">
+          <span class="lv-label">Playback</span>
+          <div class="lv-buttons">
+            <button type="button" class="btn btn-sm btn-primary lv-play" @click="toggle" :aria-label="playing ? 'Pause' : 'Play'" title="Space plays and pauses. Paused, the video follows the cursor in the graphs.">{{ playing ? 'Pause' : 'Play' }}</button>
+            <button type="button" class="btn btn-sm" @click="step(-1)" title="One frame back (←)" aria-label="One frame back">‹</button>
+            <button type="button" class="btn btn-sm" @click="step(1)" title="One frame on (→)" aria-label="One frame on">›</button>
+          </div>
+          <div class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Playback speed">
+            <button v-for="r in [0.25, 0.5, 1]" :key="r" type="button" role="radio" :aria-checked="prefs.rate === r" :class="{ on: prefs.rate === r }" @click="setRate(r)">{{ r === 1 ? '1×' : r + '×' }}</button>
           </div>
         </div>
       </div>
 
-      <div v-if="shown.length" class="lv-bar">
-        <button type="button" class="btn btn-sm btn-primary lv-play" @click="toggle" :aria-label="playing ? 'Pause' : 'Play'">{{ playing ? 'Pause' : 'Play' }}</button>
-        <button type="button" class="btn btn-sm" @click="step(-1)" title="One frame back (←)" aria-label="One frame back">‹</button>
-        <button type="button" class="btn btn-sm" @click="step(1)" title="One frame on (→)" aria-label="One frame on">›</button>
-        <div class="segmented seg-sm" role="radiogroup" aria-label="Playback speed">
-          <button v-for="r in [0.25, 0.5, 1]" :key="r" type="button" role="radio" :aria-checked="prefs.rate === r" :class="{ on: prefs.rate === r }" @click="setRate(r)">{{ r === 1 ? '1×' : r + '×' }}</button>
+      <div class="lv-main">
+        <p v-if="recordingNow.length && !ready.length" class="panel-hint">{{ recordingNow.join(', ') }}: still being recorded. The video can be watched once the recording stops.</p>
+        <div v-if="shown.length" class="lv-stage" :class="'lv-' + mode" :style="{ '--ghost': prefs.ghost }">
+          <figure v-for="(l, i) in shown" :key="l.key" class="lv-frame" :class="{ 'lv-top': mode === 'ghost' && i === 1, 'lv-diff': mode === 'ghost' && i === 1 && prefs.blend === 'difference' }" :style="{ '--c': l.color }">
+            <video :ref="(el) => { els[i] = el; }" :src="url(l)" preload="auto" playsinline :muted="i > 0" @seeked="onSeeked" @error="onError(l)" @click="toggle"></video>
+            <p v-if="failed[l.key]" class="lv-failed">{{ failed[l.key] }}</p>
+            <figcaption v-if="prefs.overlay && at[i] && !(mode === 'ghost' && i === 1)" class="lv-hud">
+              <span class="lv-tag"><i :style="{ background: l.color }"></i>{{ l.label }}</span>
+              <span v-if="prefs.hud.clock" class="lv-clock">{{ clock(at[i].t) }}</span>
+              <span v-if="prefs.hud.gap && at[i].gap !== null && at[i].gap !== undefined" class="lv-gap" :class="at[i].gap > 0.005 ? 'is-loss' : at[i].gap < -0.005 ? 'is-gain' : ''">{{ signed(at[i].gap) }}</span>
+              <span v-if="prefs.hud.speed || prefs.hud.gear || prefs.hud.pedals || prefs.hud.steer" class="lv-gauges">
+                <span v-if="prefs.hud.speed" class="lv-speed"><b>{{ at[i].sp !== null ? Math.round(at[i].sp) : '' }}</b><small>km/h</small></span>
+                <span v-if="prefs.hud.gear && at[i].gear !== null" class="lv-gear">{{ gearText(at[i].gear) }}</span>
+                <span v-if="prefs.hud.pedals" class="lv-pedals" aria-hidden="true"><span class="lv-pedal lv-br"><i :style="{ height: pct(at[i].br) }"></i></span><span class="lv-pedal lv-th"><i :style="{ height: pct(at[i].th) }"></i></span></span>
+                <span v-if="prefs.hud.steer && steerStyle(at[i].steer)" class="lv-wheel" aria-hidden="true"><i :style="steerStyle(at[i].steer)"></i></span>
+              </span>
+            </figcaption>
+          </figure>
+          <div v-if="prefs.overlay && mode === 'ghost' && shown[1] && at[1]" class="lv-ghost-hud">
+            <div class="lv-hud lv-hud-ghost">
+              <span class="lv-tag"><i :style="{ background: shown[1].color }"></i>{{ shown[1].label }}</span>
+              <span v-if="prefs.hud.gap && at[1].gap !== null && at[1].gap !== undefined" class="lv-gap" :class="at[1].gap > 0.005 ? 'is-loss' : at[1].gap < -0.005 ? 'is-gain' : ''">{{ signed(at[1].gap) }}</span>
+            </div>
+          </div>
         </div>
-        <label v-if="mode === 'ghost'" class="lv-range">Overlay <input type="range" min="0.15" max="0.85" step="0.05" v-model.number="prefs.ghost" aria-label="See-through amount of the second lap"></label>
-        <div v-if="mode === 'ghost'" class="segmented seg-sm" role="radiogroup" aria-label="Overlay blend">
-          <button type="button" role="radio" :aria-checked="prefs.blend !== 'difference'" :class="{ on: prefs.blend !== 'difference' }" @click="prefs.blend = 'normal'">See-through</button>
-          <button type="button" role="radio" :aria-checked="prefs.blend === 'difference'" :class="{ on: prefs.blend === 'difference' }" @click="prefs.blend = 'difference'" title="Only what differs between the two pictures stays visible">Difference</button>
-        </div>
-        <span class="lv-hint">Space plays, ← → step one frame. Paused, the video follows the cursor.</span>
       </div>
-
-      <ul v-if="shown.length" class="lv-laps">
-        <li v-for="l in shown" :key="l.key" :style="{ '--c': l.color }">
-          <i class="lap-dot" :style="{ background: l.color }"></i><span class="lv-lap-name">{{ l.label }}</span>
-          <span class="lv-sync" :title="'Moves this recording against its telemetry. Now ' + (l.video.delayMs || 0) + ' ms.'">Sync
-            <button type="button" class="btn btn-sm btn-quiet" @click="nudge(l, -50)" :aria-label="'Picture 50 ms earlier, ' + l.label">−50 ms</button>
-            <button type="button" class="btn btn-sm btn-quiet" @click="nudge(l, 50)" :aria-label="'Picture 50 ms later, ' + l.label">+50 ms</button>
-            <span v-if="l.video.delayMs" class="lv-delay">{{ l.video.delayMs > 0 ? '+' : '' }}{{ l.video.delayMs }} ms</span>
-          </span>
-          <button type="button" class="btn-link" :class="{ on: l.video.starred }" :aria-pressed="!!l.video.starred" @click="star(l)">{{ l.video.starred ? '★ Video kept' : '☆ Keep video' }}</button>
-        </li>
-      </ul>
-      <p v-if="missing.length" class="lv-missing">No video for {{ missing.join(', ') }}.</p>
     </section>`,
 };

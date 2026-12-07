@@ -606,6 +606,11 @@ input[type="range"] { width: 100%; accent-color: var(--kerb); }
 .nav-link:hover { color: var(--ink); background: var(--surface-2); }
 .nav-link.active { color: var(--ink); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--kerb); }
 .crumbs { flex: 1 1 auto; }
+/* breadcrumbs on one line (D-295): a long track or setup name is shortened with "…", the full name on hover */
+.crumbs { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+.crumbs > a, .crumbs > [aria-current] { flex: none; }
+.crumbs > .crumb-long { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; } /* only long names shrink */
+.crumb-sep { flex: none; }
 @media (max-width: 760px) { .nav-link { padding: 7px; font-size: 0; gap: 0; } .nav-link svg { width: 20px; height: 20px; } }
 
 /* Start page: games on the left, recent changes on the right, same card style. */
@@ -1119,14 +1124,13 @@ th.tt-num { text-align: right; }
 .ta-3d-card .ta-card-head { justify-content: flex-start; }
 /* Video as a Track view (D-294): above the graphs like 3D, kept in view while they scroll */
 .ta-video-card { margin-bottom: 14px; padding: 10px 14px 12px; }
-.ta-video-card .lv-head { justify-content: flex-start; }
 /* the frame as wide as the picture, so the telemetry sits on the video and not on black bars (any aspect, e.g. 21:9) */
 .ta-video-card .lv-frame { justify-self: center; width: fit-content; max-width: 100%; }
 .ta-video-card .lv-frame video { width: auto; max-width: 100%; }
 .ta-video-card .lv-ghost, .ta-video-card .lv-single { justify-self: center; width: fit-content; max-width: 100%; } /* one picture: the stage around it, the overlay labels on it */
 @media (min-width: 1181px) and (min-height: 600px) {
   .ta-video-card { position: sticky; top: 64px; z-index: 6; box-shadow: 0 8px 18px -12px rgba(0,0,0,.35); }
-  .ta-video-card .lv-frame video { max-height: 42vh; }
+  .ta-video-card .lv-frame video { max-height: 50vh; }
 }
 .t3d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
 .t3d-bar .ta-card-title { margin: 0; }
@@ -1383,9 +1387,22 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .inline-number input { width: 6.5em; }
 
 /* Lap analysis → Video (D-287): a dark stage like a broadcast monitor; SetupMan's own overlay on it */
-.lv-card { display: grid; gap: 12px; outline: none; }
-.lv-head { flex-wrap: wrap; gap: 10px; }
-.lv-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); margin-left: auto; cursor: pointer; }
+/* video card (D-295): the controls in a column left of the videos */
+.lv-card { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 16px; align-items: start; outline: none; }
+.lv-controls { display: grid; gap: 14px; align-content: start; }
+.lv-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.lv-group { display: grid; gap: 6px; }
+.lv-label { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.lv-seg { display: flex; width: 100%; }
+.lv-seg button { flex: 1 1 auto; }
+.lv-buttons { display: flex; gap: 6px; }
+.lv-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.lv-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.lv-chip { font: inherit; font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink-3); cursor: pointer; }
+.lv-chip.on { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+.lv-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.lv-main { min-width: 0; display: grid; gap: 8px; }
+@media (max-width: 900px) { .lv-card { grid-template-columns: minmax(0, 1fr); } }
 .lv-stage { display: grid; gap: 6px; background: #0b0d10; border-radius: 10px; padding: 6px; }
 .lv-side { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
 .lv-ghost { grid-template-areas: "a"; }
@@ -1446,14 +1463,11 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
   .lv-clock { font-size: 16px; } .lv-speed b, .lv-gear { font-size: 22px; } .lv-gap { font-size: 14px; }
   .lv-pedals, .lv-wheel { height: 28px; } .lv-wheel { width: 28px; }
 }
-.lv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lv-play { min-width: 5.5em; }
-.lv-range { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
-.lv-hint { margin-left: auto; font-size: 12px; color: var(--ink-3); }
-.lv-laps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.lv-laps li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; padding: 4px 0; border-top: 1px solid var(--line); }
-.lv-lap-name { font-weight: 600; min-width: 4.5em; }
-.lv-sync { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
-.lv-delay { font-variant-numeric: tabular-nums; color: var(--ink); }
-.lv-laps .btn-link.on { color: var(--dup); font-weight: 600; }
-.lv-missing { margin: 0; font-size: 13px; color: var(--ink-3); }
+.lv-range { width: 100%; accent-color: var(--focus); }
+/* video sync and keeping on the lap cards (D-295) */
+.ta-lap-video { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 13px; }
+.ta-lap-sync { display: inline-flex; align-items: center; gap: 2px; color: var(--ink-2); }
+.ta-lap-sync b { font-variant-numeric: tabular-nums; color: var(--ink); margin-left: 4px; }
+.ta-keep.on { color: var(--dup); font-weight: 600; }
+.ta-lap-novideo { color: var(--ink-3); }

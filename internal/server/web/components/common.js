@@ -33,8 +33,8 @@ export const TopBar = {
         <nav class="crumbs" aria-label="You are here">
           <template v-for="(c, i) in store.crumbs" :key="i">
             <span class="crumb-sep" aria-hidden="true">/</span>
-            <router-link v-if="c.to && i < store.crumbs.length - 1" :to="c.to">{{ c.label }}</router-link>
-            <span v-else aria-current="page">{{ c.label }}</span>
+            <router-link v-if="c.to && i < store.crumbs.length - 1" :to="c.to" :title="c.label" :class="{ 'crumb-long': c.label.length > 16 }">{{ c.label }}</router-link>
+            <span v-else aria-current="page" :title="c.label" :class="{ 'crumb-long': c.label.length > 16 }">{{ c.label }}</span>
           </template>
         </nav>
         <router-link v-if="rec.active" :to="rec.setupId ? '/setup/' + rec.setupId : '/'" class="live live-rec" :title="rec.setupName ? 'Lap times are recorded for ' + rec.setupName : 'Lap times are recorded; SetupMan is not sure which setup you are using'">
