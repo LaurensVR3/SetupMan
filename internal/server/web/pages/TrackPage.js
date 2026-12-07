@@ -371,7 +371,7 @@ export const TrackPage = {
         <section v-else-if="tab === 'map'" class="panel" aria-labelledby="map-h">
           <h2 id="map-h" class="panel-title">Similarity</h2>
           <template v-if="data.setups.length > 1">
-            <p class="panel-hint">Each square shows how much of two setups is the same. Squares with a thick border are duplicates: at least {{ data.threshold }}% the same. Click a square to compare those two.</p>
+            <p class="panel-hint">Each square shows how much of two setups is the same. Squares with a thick border are duplicates: at least {{ data.threshold }}% the same. Click a square to compare those two.<template v-if="data.pairs.some((p) => p.unknown && !p.identical)"> A question mark means the values of a setup are not known, so the two can't be compared ({{ data.game.short }} encrypts its setup files).</template></p>
             <SimilarityGrid :setups="data.setups" :order="data.clusters.order" :pairs="data.pairs" :threshold="data.threshold" :selected="selShown.map((r) => r.i)" @pick="pickPair" />
           </template>
           <p v-else class="panel-hint">There is only one setup here, so there is nothing to compare.</p>

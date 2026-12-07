@@ -1,7 +1,7 @@
 // Game page: car tiles grouped by class, A–Z within each class (spec D-28, D-29).
 import { ref, computed, watchEffect } from "vue";
 import { get, post, enc } from "../api.js";
-import { ago, classColors, classTitles, plural } from "../format.js";
+import { ago, classTone, classTitles, plural } from "../format.js";
 import { usePageData } from "./load.js";
 import { BrandLogo, DupBadge, EmptyState, Loading, setCrumbs } from "../components/common.js";
 import { DuplicatesDialog } from "../components/Duplicates.js";
@@ -33,7 +33,7 @@ export const GamePage = {
     }
     const dupDlg = ref(null);
     const tidyDlg = ref(null);
-    return { data, error, filter, classes, rescan, rescanning, classColors, classTitles, ago, plural, dupDlg, tidyDlg, store };
+    return { data, error, filter, classes, rescan, rescanning, classTone, classTitles, ago, plural, dupDlg, tidyDlg, store };
   },
   template: `
     <main class="page">
@@ -63,10 +63,10 @@ export const GamePage = {
         <p v-else-if="!classes.length" class="footnote">No car matches “{{ filter }}”.</p>
 
         <section v-for="c in classes" :key="c.class" class="class-section">
-          <h2 class="class-title"><span class="class-chip" :class="'cls-' + (classColors[c.class] || 'other')">{{ c.class }}</span>{{ classTitles[c.class] && classTitles[c.class] !== c.class ? classTitles[c.class] : '' }}</h2>
+          <h2 class="class-title"><span class="class-chip" :class="'cls-' + (classTone(c.class))">{{ c.class }}</span>{{ classTitles[c.class] && classTitles[c.class] !== c.class ? classTitles[c.class] : '' }}</h2>
           <div class="car-grid">
             <router-link v-for="car in c.cars" :key="car.id" :to="'/' + data.game.id + '/' + car.id"
-              class="car-tile" :class="'cls-' + (classColors[car.class] || 'other')">
+              class="car-tile" :class="'cls-' + (classTone(car.class))">
               <BrandLogo :brand="car.brand" />
               <span class="car-name">{{ car.name }}</span>
               <span class="car-year" v-if="car.year">{{ car.year }}</span>

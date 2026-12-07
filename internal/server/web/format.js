@@ -113,6 +113,16 @@ export function eventText(e) {
 }
 
 export const classColors ={ GT3: "gt3", GT4: "gt4", GT2: "gt2", Cup: "cup", TCX: "tcx" };
+// classTone is the colour of a class, also for other games' names of it (RaceRoom "GTR 3", iRacing "Cup cars").
+export function classTone(c) {
+  if (classColors[c]) return classColors[c];
+  const s = String(c || "");
+  if (/(^|[^a-z0-9])(GTR? ?3|GTD)($|[^0-9])/i.test(s)) return "gt3";
+  if (/(^|[^a-z0-9])GTR? ?4($|[^0-9])/i.test(s)) return "gt4";
+  if (/(^|[^a-z0-9])GTR? ?2($|[^0-9])/i.test(s)) return "gt2";
+  if (/cup|challenge|trofeo/i.test(s)) return "cup";
+  return "other";
+}
 export const classTitles = {
   GT3: "GT3", GT4: "GT4", GT2: "GT2", Cup: "Cup, Super Trofeo & Challenge", TCX: "TCX", Other: "Other cars",
 };

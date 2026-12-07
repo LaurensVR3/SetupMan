@@ -24,7 +24,7 @@ export const SimilarityGrid = {
       const p = lookup.value.get(a + ":" + b);
       if (p.unknown && !p.identical) {
         return { label: "?", style: { "--heat": "0%" }, dark: false, near: false,
-          summary: "SetupMan can't read the values of this game's setup files, so it can't compare them" };
+          summary: "The values of at least one of these setups are not known (the game encrypts its setup files), so SetupMan can't compare them" };
       }
       // Colour intensity: 60% or less = none, 100% = full.
       const heat = Math.max(0, Math.min(1, (p.score - 60) / 40));

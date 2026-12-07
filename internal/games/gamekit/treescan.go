@@ -76,7 +76,9 @@ func (lay TreeLayout) Scan(root string) (*game.Scan, error) {
 			ext := strings.ToLower(filepath.Ext(d.Name()))
 			if ext != lay.Ext {
 				if why, ok := lay.Skip[ext]; ok {
-					ignore(rel, why)
+					if why != "" { // "" = a file of the game's that belongs there: not listed
+						ignore(rel, why)
+					}
 				} else {
 					ignore(rel, "not a "+lay.Ext+" file")
 				}

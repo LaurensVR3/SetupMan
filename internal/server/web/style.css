@@ -444,6 +444,7 @@ input[type="range"] { width: 100%; accent-color: var(--kerb); }
 .sheet-wheels thead th { font: 500 12px var(--text); color: var(--ink-3); text-align: right; padding: 0 0 2px 6px; line-height: 1.2; vertical-align: bottom; }
 .sheet-wheels th.ct-label { font-weight: 400; text-align: left; white-space: normal; padding: 4px 6px 4px 0 !important; border-bottom: 1px solid var(--line); }
 .sheet-wheels td.ct-val { padding-left: 6px; white-space: nowrap; }
+.sheet-wheels td.ct-val.ct-text { white-space: normal; font-size: 13px; } /* text such as iRacing's "112F, 112F, 112F" wraps inside the card */
 .sheet-wheels tr:last-child th { border-bottom: 0; }
 .sheet-editing { font-size: 14px; color: var(--ink-2); }
 .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }

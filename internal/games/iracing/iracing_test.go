@@ -152,10 +152,10 @@ func TestFromExport(t *testing.T) {
 		by[f.Path] = f.Value
 	}
 	// the same keys as the session text's
-	if by["leftfront.startingpressure"] != "165.5 kPa" || by["leftfront.camber"] != "-3.15 deg" || by["leftfront.lasttempsomi"] != "89C, 96C, 101C" {
+	if by["leftfront.startingpressure"] != "165.5" || by["leftfront.camber"] != "-3.15" || by["leftfront.lasttempsomi"] != "89C, 96C, 101C" {
 		t.Fatalf("fields %v", by)
 	}
-	if by["rear.thirdspringdefl"] != "0.538 in of 3.753 in" || by["rear.crossweight"] != "50.0%" {
+	if by["rear.thirdspringdefl"] != "0.538 in of 3.753 in" || by["rear.crossweight"] != "50.0" {
 		t.Fatalf("rear %v", by)
 	}
 }

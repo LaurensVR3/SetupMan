@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"html"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -261,26 +262,51 @@ func fieldsOf(es []entry, notes string) []setup.Field {
 		if n := seen[p]; n > 1 {
 			p += "#" + strconv.Itoa(n)
 		}
-		f := setup.Field{Path: p, Label: label, Section: section, Group: grp, Col: col, Row: label, Value: val,
+		row := label
+		if l := strings.ToLower(label); strings.HasPrefix(l, "last temps ") {
+			row = "Last temps" // "O M I" on the left wheels, "I M O" on the right: always left to right as seen from behind
+		}
+		f := setup.Field{Path: p, Label: label, Section: section, Group: grp, Col: col, Row: row, Value: val,
 			Kind: "string", NoEdit: true, Excluded: measured(label, group)}
 		if f.Section == "" {
 			f.Section = "Setup"
 		}
 		if m := reNum.FindStringSubmatch(val); m != nil && !strings.Contains(m[2], ",") && !strings.Contains(m[2], ":") {
-			if n, err := strconv.ParseFloat(m[1], 64); err == nil {
-				f.Num, f.Kind = n, "float"
+			if n, err := strconv.ParseFloat(m[1], 64); err == nil && len(strings.TrimSpace(m[2])) <= 16 && !strings.ContainsAny(m[2], "0123456789") {
+				// the number alone, its unit apart (as the other games), so it is shown and compared as a number
+				f.Num, f.Kind, f.Value, f.Real = n, "float", strings.TrimPrefix(m[1], "+"), true
 				if !strings.Contains(m[1], ".") {
 					f.Kind = "int"
 				}
-				if u := strings.TrimSpace(m[2]); u != "" && len(u) <= 16 {
-					f.Unit, f.Real = u, true
-				}
+				f.Unit = strings.TrimSpace(m[2])
 			}
 		}
 		out = append(out, f)
 	}
+	sortWheels(out)
 	if notes != "" {
 		out = append(out, setup.Field{Path: "notes", Label: "Notes", Section: "Notes", Value: notes, Kind: "string", NoEdit: true, Excluded: true})
 	}
 	return out
+}
+
+// wheelRank orders the corners as the other games show them: left front, right front, left rear, right rear.
+var wheelRank = map[string]int{"Left front": 0, "Right front": 1, "Left rear": 2, "Right rear": 3}
+
+// sortWheels puts each run of corner values of one section in SetupMan's corner order (iRacing lists the left
+// side first), keeping the order of the rows.
+func sortWheels(fs []setup.Field) {
+	for i := 0; i < len(fs); {
+		j := i
+		for j < len(fs) && fs[j].Col != "" && fs[j].Section == fs[i].Section {
+			j++
+		}
+		if j > i+1 {
+			sort.SliceStable(fs[i:j], func(a, b int) bool { return wheelRank[fs[i+a].Col] < wheelRank[fs[i+b].Col] })
+		}
+		if j == i {
+			j++
+		}
+		i = j
+	}
 }

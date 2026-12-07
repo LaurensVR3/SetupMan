@@ -164,7 +164,7 @@ func (g *Game) Scan(folder string) (*game.Scan, error) {
 				return game.Car{Name: name, Brand: brand, Class: class}
 			},
 			Skip: map[string]string{
-				".htm":  "setup page exported by iRacing's garage (its values are shown with the setup of the same name)",
+				".htm":  "", // the garage's exported page: its values are shown with the setup of the same name
 				".html": "web page",
 				".zip":  "archive (unpack it into the car's folder to use the setups)",
 				".txt":  "text file",
@@ -445,15 +445,19 @@ func (g *Game) learnTelemetryFiles() {
 func (g *Game) CarInfo(id string) (name, brand, class string) {
 	if l, ok := g.mem.Get(""); ok {
 		if c, ok := l.Cars[id]; ok && c.Name != "" {
+			// the session's class is the series' ("IMSA23", "GT3 Class 5"): the table's stays the same
 			class = c.Class
+			if t, ok := carNames[id]; ok {
+				class = t.class
+			}
 			if class == "" {
 				class = "Cars"
 			}
 			return c.Name, carBrand(c.Name), class
 		}
 	}
-	if n, ok := carNames[id]; ok {
-		return n, carBrand(n), "Cars"
+	if c, ok := carNames[id]; ok {
+		return c.name, carBrand(c.name), c.class
 	}
 	name = carWords(id)
 	return name, strings.Fields(name + " ?")[0], "Cars"

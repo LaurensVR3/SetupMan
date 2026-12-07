@@ -47,6 +47,8 @@ export const SetupSheet = {
   setup(props, { emit }) {
     const showAll = ref(false);
     const editing = ref(false);
+    // only the file's content is known (an encrypted setup whose values SetupMan hasn't learned): nothing to show
+    const empty = computed(() => !(props.fields || []).some((f) => f.path !== "file.content"));
     const edits = reactive({}); // path → new value (as text)
     const newName = ref("");
     const askName = ref(false);
@@ -128,11 +130,11 @@ export const SetupSheet = {
       if (asNew && !askName.value) { askName.value = true; return; }
       emit("save", { edits: { ...edits }, newName: asNew ? newName.value.trim() : "" });
     }
-    return { real, texts, textAt, showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, limitText, outside, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
+    return { empty, real, texts, textAt, showAll, editing, edits, newName, askName, sections, canEdit, current, changed, setValue, step, limitText, outside, changeCount, discard, save, value, shown, shownBare, hasReal, rowName, gridLabel };
   },
   template: `
     <div class="sheet">
-      <div class="compare-tools">
+      <div v-if="!empty" class="compare-tools">
         <button v-if="editable && !editing" type="button" class="btn btn-primary" @click="editing = true">Change values</button>
         <span v-if="editing" class="sheet-editing">Use − and + or type a number. {{ texts ? 'Numbers are the steps stored in the setup file. Next to a changed step is the value the game will show, where SetupMan knows it from other setups of this car; the game fills in a missing value when it saves the setup.' : real ?'Numbers are the values the game shows. Where SetupMan knows the limits of the car (point at the number), it keeps to them. A value outside them is marked in orange.' : 'Numbers are the values stored in the setup file: clicks for most settings, not degrees. Point at a number to see what the car allows; a value outside it is marked in orange.' }}</span>
         <label class="switch" title="Settings the game doesn't show on its setup screens, such as the car name and values it works out itself"><input type="checkbox" v-model="showAll"><span></span>Also show hidden settings</label>
@@ -148,7 +150,7 @@ export const SetupSheet = {
               <tbody>
                 <tr v-for="r in b.rows" :key="r.name">
                   <th scope="row" class="ct-label">{{ gridLabel(r) }}</th>
-                  <td v-for="c in b.cols" :key="c" class="ct-val" :class="{ 'ct-excluded': r.cells[c] && r.cells[c].excluded }" :title="r.cells[c] ? r.cells[c].label : ''">{{ r.cells[c] ? shownBare(r.cells[c]) : '' }}</td>
+                  <td v-for="c in b.cols" :key="c" class="ct-val" :class="{ 'ct-excluded': r.cells[c] && r.cells[c].excluded, 'ct-text': r.cells[c] && r.cells[c].kind === 'string' }" :title="r.cells[c] ? r.cells[c].label : ''">{{ r.cells[c] ? shownBare(r.cells[c]) : '' }}</td>
                 </tr>
               </tbody>
             </table>
