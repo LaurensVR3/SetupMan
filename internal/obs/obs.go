@@ -545,6 +545,46 @@ func (c *Client) Canvas(ctx context.Context) (int, int, error) {
 	return r.W, r.H, err
 }
 
+// Output returns the size OBS records and streams (Settings → Video → Output (Scaled) Resolution).
+func (c *Client) Output(ctx context.Context) (int, int, error) {
+	var r struct {
+		W int `json:"outputWidth"`
+		H int `json:"outputHeight"`
+	}
+	err := c.Request(ctx, "GetVideoSettings", nil, &r)
+	return r.W, r.H, err
+}
+
+// SourceSize returns a source's own picture size, read from a scene that shows it (obs-websocket has
+// no other way to ask); 0 × 0 when no scene has it or the source shows nothing now.
+func (c *Client) SourceSize(ctx context.Context, source string) (int, int, error) {
+	_, scenes, err := c.Scenes(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, sc := range scenes {
+		var id struct {
+			ID int `json:"sceneItemId"`
+		}
+		if c.Request(ctx, "GetSceneItemId", map[string]any{"sceneName": sc, "sourceName": source}, &id) != nil {
+			continue // not in this scene
+		}
+		var tr struct {
+			T struct {
+				W float64 `json:"sourceWidth"`
+				H float64 `json:"sourceHeight"`
+			} `json:"sceneItemTransform"`
+		}
+		if err := c.Request(ctx, "GetSceneItemTransform", map[string]any{"sceneName": sc, "sceneItemId": id.ID}, &tr); err != nil {
+			return 0, 0, err
+		}
+		if tr.T.W > 0 && tr.T.H > 0 {
+			return int(tr.T.W), int(tr.T.H), nil
+		}
+	}
+	return 0, 0, nil
+}
+
 // FitToCanvas scales a scene item to fill a w × h picture, keeping its shape (centred).
 func (c *Client) FitToCanvas(ctx context.Context, scene string, item, w, h int) error {
 	return c.Request(ctx, "SetSceneItemTransform", map[string]any{"sceneName": scene, "sceneItemId": item,

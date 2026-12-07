@@ -42,19 +42,71 @@ func (v *videoCtl) pictureNow(ctx context.Context) picture {
 	if v.cfg.Picture != settings.PictureGame {
 		return picture{mode: recMain}
 	}
+	failNote := ""
 	if v.cfg.GameSource != "" {
 		if ok, _ := v.cli.FilterExists(ctx, v.cfg.GameSource, srFilter); ok {
-			return picture{mode: recSource}
+			if !v.srFailed {
+				return picture{mode: recSource}
+			}
+			failNote = srFailNote
 		}
 	}
 	if v.cfg.GameScene != "" {
 		if streaming, _ := v.cli.StreamActive(ctx); !streaming {
-			return picture{mode: recScene}
+			return picture{recScene, failNote}
 		}
 		return picture{recMain, "OBS is streaming, so SetupMan does not switch to the game-only scene: this recording shows what the stream shows."}
 	}
+	if failNote != "" {
+		return picture{recMain, failNote}
+	}
 	return picture{recMain, "Game only is not set up yet: this recording shows what OBS shows."}
 }
+
+// srFailNote explains why a recording does not use Source Record after it wrote no file (D-300).
+const srFailNote = "OBS's Source Record plugin did not write a video file of the game, so this recording shows what OBS shows. " +
+	"OBS's log (Help → Log Files) names the cause, often an encoder that can't take the game's picture size. " +
+	"SetupMan tries Source Record again when OBS is restarted or Settings are saved."
+
+// srWait: how long Source Record has to create its file after it said it started (a variable for tests).
+var srWait = 5 * time.Second
+
+// srMaxSide: the widest picture every encoder takes (NVENC and AMD H.264 stop at 4096 px).
+const srMaxSide = 4096
+
+// fitInside is the size a w × h picture is scaled down to so it fits in bw × bh (both even, the shape
+// kept); ok false when it fits already or a size is unknown.
+func fitInside(w, h, bw, bh int) (int, int, bool) {
+	if w <= 0 || h <= 0 || bw <= 0 || bh <= 0 || (w <= bw && h <= bh) {
+		return 0, 0, false
+	}
+	r := min(float64(bw)/float64(w), float64(bh)/float64(h))
+	even := func(x float64) int { return max(2, int(x/2+0.5)*2) }
+	return min(even(float64(w)*r), bw-bw%2), min(even(float64(h)*r), bh-bh%2), true
+}
+
+// srScale is the Source Record scale setting for the game source: the game's picture scaled down to fit
+// OBS's output size (and 4096 px), so a super-wide game (e.g. 5120 × 1440) is still recorded (D-300).
+func (v *videoCtl) srScale(ctx context.Context, src string) map[string]any {
+	off := map[string]any{"scale": false}
+	w, h, err := v.cli.SourceSize(ctx, src)
+	if err != nil || w == 0 {
+		return off
+	}
+	bw, bh, err := v.cli.Output(ctx)
+	if err != nil || bw <= 0 || bh <= 0 {
+		bw, bh = srMaxSide, srMaxSide
+	}
+	sw, sh, ok := fitInside(w, h, min(bw, srMaxSide), min(bh, srMaxSide))
+	if !ok {
+		return off
+	}
+	log.Printf("lap video: the game's picture (%d × %d) is recorded at %d × %d", w, h, sw, sh)
+	return map[string]any{"scale": true, "resolution": fmt.Sprintf("%dx%d", sw, sh), "width": sw, "height": sh}
+}
+
+// errSRNoFile: Source Record started without writing a file; the recording is made by OBS instead.
+var errSRNoFile = errors.New("Source Record wrote no file")
 
 // startSource starts the Source Record filter on the game source.
 func (v *videoCtl) startSource(ctx context.Context, gameID string, session int64, dir string) error {
@@ -64,7 +116,11 @@ func (v *videoCtl) startSource(ctx context.Context, gameID string, session int64
 		format = "hybrid_mp4"
 	}
 	// the folder and format follow SetupMan's settings (the user may have changed the folder)
-	if err := v.cli.SetFilterSettings(ctx, src, srFilter, map[string]any{"path": dir, "rec_format": format, "filename_formatting": srName}); err != nil {
+	set := map[string]any{"path": dir, "rec_format": format, "filename_formatting": srName}
+	for k, x := range v.srScale(ctx, src) {
+		set[k] = x
+	}
+	if err := v.cli.SetFilterSettings(ctx, src, srFilter, set); err != nil {
 		v.setStatus(func(s *VideoStatus) { s.Error = "Source Record: " + err.Error() })
 		return err
 	}
@@ -77,7 +133,23 @@ func (v *videoCtl) startSource(ctx context.Context, gameID string, session int64
 	}
 	// Source Record reports no recorded duration: the first frame is about when it answered
 	zero := t0.Add(t1.Sub(t0) / 2)
-	f := store.VideoFile{Game: gameID, SessionID: session, Owned: true, Zero: zero, Status: store.VideoRecording, Format: format, OBS: v.ver.OBS, Mode: recSource}
+	// It also says "started" when its encoder failed and nothing records (D-300): only its file shows it does.
+	path := ""
+	for end := t1.Add(srWait); ; {
+		if path = v.fileOf(recSource, zero, ""); path != "" || time.Now().After(end) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if path == "" {
+		if _, err := v.cli.Vendor(ctx, "source-record", "record_stop", map[string]any{"source": src, "filter": srFilter}); err != nil {
+			log.Printf("lap video: stopping Source Record: %v", err)
+		}
+		v.srFailed = true
+		log.Printf("lap video: Source Record on %q said it started but wrote no file in %s within %s (OBS's log names the cause); using OBS's recording", src, dir, srWait)
+		return errSRNoFile
+	}
+	f := store.VideoFile{Game: gameID, SessionID: session, Owned: true, Zero: zero, Status: store.VideoRecording, Format: format, OBS: v.ver.OBS, Mode: recSource, Path: path}
 	if err := v.l.db.InsertVideoFile(&f); err != nil {
 		log.Printf("lap video: %v", err)
 	}

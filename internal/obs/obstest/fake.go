@@ -38,6 +38,11 @@ type Server struct {
 	Filters      map[string]string   // "source/filter" → kind
 	FilterSet    map[string]map[string]any
 	SourceFiles  []string // Source Record recordings written
+	// SourceW × SourceH: the picture size of every source (default 2560 × 1080; every source is in the
+	// scene "Stream"). As real OBS with NVENC H.264, Source Record answers "started" but writes no file
+	// when the picture it records is wider or taller than 4096 px.
+	SourceW, SourceH int
+	SourceFail       bool // Source Record answers "started" but writes no file (any other encoder problem)
 	// StartDelay: StartRecord answers at once and the recording runs this much later (as real OBS,
 	// which starts it on its own thread). FailStart: StartRecord answers but nothing records (full disk).
 	StartDelay time.Duration
@@ -386,6 +391,21 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		return map[string]any{"baseWidth": 2560, "baseHeight": 1080, "outputWidth": 2560, "outputHeight": 1080, "fpsNumerator": 60, "fpsDenominator": 1}, 100, ""
 	case "SetSceneItemTransform":
 		return nil, 100, ""
+	case "GetSceneItemId":
+		scene, _ := in["sceneName"].(string)
+		src, _ := in["sourceName"].(string)
+		if scene == "Stream" {
+			return map[string]any{"sceneItemId": 1}, 100, ""
+		}
+		for i, x := range s.SceneItems[scene] {
+			if x == src {
+				return map[string]any{"sceneItemId": i + 1}, 100, ""
+			}
+		}
+		return nil, 600, "no such scene item"
+	case "GetSceneItemTransform":
+		w, h := s.sourceSize()
+		return map[string]any{"sceneItemTransform": map[string]any{"sourceWidth": float64(w), "sourceHeight": float64(h)}}, 100, ""
 	case "GetInputList":
 		if s.InputList == nil {
 			s.InputList = []string{"Game Capture", "Webcam"}
@@ -445,6 +465,13 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 			if set == nil {
 				return map[string]any{"vendorName": "source-record", "requestType": "record_start", "responseData": map[string]any{"error": "filter not found", "success": false}}, 100, ""
 			}
+			w, h := s.sourceSize()
+			if on, _ := set["scale"].(bool); on {
+				w, h = toInt(set["width"]), toInt(set["height"])
+			}
+			if w > 4096 || h > 4096 || s.SourceFail { // the encoder refuses the size: "success", but nothing records
+				break
+			}
 			dir, _ := set["path"].(string)
 			s.srcRec = filepath.Join(dir, "SetupMan "+time.Now().Format("2006-01-02 15-04-05")+".mp4")
 			var data []byte
@@ -467,6 +494,24 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		return nil, 100, ""
 	}
 	return nil, 204, "unknown request"
+}
+
+func (s *Server) sourceSize() (int, int) {
+	if s.SourceW == 0 {
+		return 2560, 1080
+	}
+	return s.SourceW, s.SourceH
+}
+
+// toInt reads a JSON number (or an int put there by the fake itself).
+func toInt(x any) int {
+	switch n := x.(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	}
+	return 0
 }
 
 // SetStreaming starts or stops the (pretend) stream, with the event OBS sends.

@@ -126,6 +126,7 @@ type videoCtl struct {
 	heldGame  string    // the game of that session
 	startFail time.Time // auto mode: the last start that failed (or a recording OBS ended at once)
 	fails     int       // failed starts in a row: the wait before the next try doubles (15 s … 4 min)
+	srFailed  bool      // Source Record wrote no file: OBS's recording is used until OBS reconnects or Settings are saved (D-300)
 	lostRec   *videoRec // the recording in progress when the connection to OBS broke; picked up again on reconnect
 	sessions  map[string]int64
 	stages    map[string]*stageWatch // rally stages per game (D-293)
@@ -365,6 +366,7 @@ func (v *videoCtl) handle(m videoMsg) {
 	case m.apply:
 		old := v.cfg
 		v.cfg = v.l.Settings().Video
+		v.srFailed = false // the user may have fixed what stopped Source Record
 		v.showConfig()
 		if !v.cfg.Enabled {
 			if v.cur != nil && v.cur.owned {
@@ -440,7 +442,7 @@ func (v *videoCtl) connect(now bool) error {
 		v.setStatus(func(s *VideoStatus) { s.Connected, s.Error = false, err.Error() })
 		return err
 	}
-	v.cli, v.ver = c, ver
+	v.cli, v.ver, v.srFailed = c, ver, false
 	log.Printf("lap video: connected to OBS %s (obs-websocket %s)", ver.OBS, ver.WebSocket)
 	v.refresh(ctx)
 	// a recording that is already going: SetupMan's own (it restarted) or the user's
@@ -708,7 +710,12 @@ func (v *videoCtl) start(gameID string, session int64) error {
 			v.setStatus(func(s *VideoStatus) { s.Error = "the video folder can't be created: " + err.Error() })
 			return err
 		}
-		return v.startSource(ctx, gameID, session, dir)
+		if err := v.startSource(ctx, gameID, session, dir); !errors.Is(err, errSRNoFile) {
+			return err
+		}
+		how = v.pictureNow(ctx) // Source Record wrote nothing: OBS records instead, and says why (D-300)
+		log.Printf("lap video: %s", how.note)
+		v.setStatus(func(s *VideoStatus) { s.PictureNote = how.note })
 	}
 	st, err := v.cli.RecordStatus(ctx)
 	if err != nil {
