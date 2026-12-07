@@ -448,7 +448,7 @@ func readSample(lay layout) sample {
 type Sample struct {
 	OK     bool  // the data could be read
 	Status int32 // 0 off, 1 replay, 2 live, 3 pause
-	Absent bool // the game's shared memory doesn't exist: the game doesn't run (for games watched without a program name)
+	Absent bool  // the game's shared memory doesn't exist: the game doesn't run (for games watched without a program name)
 	InPit  bool
 	Speed  float32 // km/h
 	T      game.Telemetry

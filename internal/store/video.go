@@ -35,6 +35,8 @@ type VideoFile struct {
 	Delay     int       `json:"delayMs"`  // the user's sync correction for this file (ms, + = video later)
 	Format    string    `json:"format"`   // OBS's recording format when it started (e.g. hybrid_mp4)
 	OBS       string    `json:"obs"`      // OBS version that recorded it
+	Mode      string    `json:"mode"`     // how it was recorded: "" OBS's own recording, "source" Source Record, "scene" game-only scene (D-292)
+	Scene     string    `json:"scene"`    // "scene": the scene to show again when it ends
 }
 
 // VideoLap places one recorded lap in a video file.
@@ -62,7 +64,9 @@ CREATE TABLE IF NOT EXISTS video_files (
 	source_id  INTEGER NOT NULL DEFAULT 0,
 	delay_ms   INTEGER NOT NULL DEFAULT 0,
 	format     TEXT NOT NULL DEFAULT '',
-	obs        TEXT NOT NULL DEFAULT ''
+	obs        TEXT NOT NULL DEFAULT '',
+	mode       TEXT NOT NULL DEFAULT '',
+	scene      TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS video_laps (
 	lap_id   INTEGER NOT NULL REFERENCES laps(id) ON DELETE CASCADE,
@@ -74,15 +78,30 @@ CREATE TABLE IF NOT EXISTS video_laps (
 );
 CREATE INDEX IF NOT EXISTS video_laps_file ON video_laps(file_id);
 CREATE INDEX IF NOT EXISTS video_files_session ON video_files(session_id);`)
-	return err
+	if err != nil {
+		return err
+	}
+	// libraries from the first test builds lack these
+	for _, c := range []string{"mode", "scene"} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('video_files') WHERE name = ?`, c).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			if _, err := db.Exec(`ALTER TABLE video_files ADD COLUMN ` + c + ` TEXT NOT NULL DEFAULT ''`); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
-const videoFileCols = `id, game, COALESCE(session_id, 0), path, owned, zero_at, ended_at, status, kind, bytes, source_id, delay_ms, format, obs`
+const videoFileCols = `id, game, COALESCE(session_id, 0), path, owned, zero_at, ended_at, status, kind, bytes, source_id, delay_ms, format, obs, mode, scene`
 
 func scanVideoFile(sc interface{ Scan(...any) error }) (VideoFile, error) {
 	var f VideoFile
 	var zero, ended int64
-	err := sc.Scan(&f.ID, &f.Game, &f.SessionID, &f.Path, &f.Owned, &zero, &ended, &f.Status, &f.Kind, &f.Bytes, &f.SourceID, &f.Delay, &f.Format, &f.OBS)
+	err := sc.Scan(&f.ID, &f.Game, &f.SessionID, &f.Path, &f.Owned, &zero, &ended, &f.Status, &f.Kind, &f.Bytes, &f.SourceID, &f.Delay, &f.Format, &f.OBS, &f.Mode, &f.Scene)
 	f.Zero, f.EndedAt = fromMS(zero), fromMS(ended)
 	return f, err
 }
@@ -95,9 +114,9 @@ func (q Q) InsertVideoFile(f *VideoFile) error {
 	if f.Kind == "" {
 		f.Kind = "rec"
 	}
-	res, err := q.ex.Exec(`INSERT INTO video_files (game, session_id, path, owned, zero_at, ended_at, status, kind, bytes, source_id, delay_ms, format, obs)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, f.Game, nullID(f.SessionID), f.Path, f.Owned, msOrZero(f.Zero), msOrZero(f.EndedAt),
-		f.Status, f.Kind, f.Bytes, f.SourceID, f.Delay, f.Format, f.OBS)
+	res, err := q.ex.Exec(`INSERT INTO video_files (game, session_id, path, owned, zero_at, ended_at, status, kind, bytes, source_id, delay_ms, format, obs, mode, scene)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, f.Game, nullID(f.SessionID), f.Path, f.Owned, msOrZero(f.Zero), msOrZero(f.EndedAt),
+		f.Status, f.Kind, f.Bytes, f.SourceID, f.Delay, f.Format, f.OBS, f.Mode, f.Scene)
 	if err != nil {
 		return err
 	}
@@ -185,7 +204,7 @@ func (q Q) VideosOfLaps(lapIDs []int64) (map[int64]VideoOfLap, error) {
 	for i, id := range lapIDs {
 		args[i] = id
 	}
-	rows, err := q.ex.Query(`SELECT v.lap_id, v.file_id, v.start_ms, v.lap_ms, v.starred, f.id, f.game, COALESCE(f.session_id, 0), f.path, f.owned, f.zero_at, f.ended_at, f.status, f.kind, f.bytes, f.source_id, f.delay_ms, f.format, f.obs
+	rows, err := q.ex.Query(`SELECT v.lap_id, v.file_id, v.start_ms, v.lap_ms, v.starred, f.id, f.game, COALESCE(f.session_id, 0), f.path, f.owned, f.zero_at, f.ended_at, f.status, f.kind, f.bytes, f.source_id, f.delay_ms, f.format, f.obs, f.mode, f.scene
 		FROM video_laps v JOIN video_files f ON f.id = v.file_id
 		WHERE f.status IN ('done', 'recording') AND v.lap_id IN (?`+strings.Repeat(",?", len(lapIDs)-1)+`)
 		ORDER BY f.kind = 'clip' DESC, f.id DESC`, args...)
@@ -198,7 +217,7 @@ func (q Q) VideosOfLaps(lapIDs []int64) (map[int64]VideoOfLap, error) {
 		var zero, ended int64
 		f := &v.File
 		if err := rows.Scan(&v.LapID, &v.FileID, &v.StartMs, &v.LapMs, &v.Starred,
-			&f.ID, &f.Game, &f.SessionID, &f.Path, &f.Owned, &zero, &ended, &f.Status, &f.Kind, &f.Bytes, &f.SourceID, &f.Delay, &f.Format, &f.OBS); err != nil {
+			&f.ID, &f.Game, &f.SessionID, &f.Path, &f.Owned, &zero, &ended, &f.Status, &f.Kind, &f.Bytes, &f.SourceID, &f.Delay, &f.Format, &f.OBS, &f.Mode, &f.Scene); err != nil {
 			return nil, err
 		}
 		f.Zero, f.EndedAt = fromMS(zero), fromMS(ended)
@@ -244,13 +263,15 @@ type VideoKeepLap struct {
 	Game      string
 	Car       string
 	Track     string
+	Delay     int // the file's own sync correction (ms)
 }
 
-// VideoKeepLaps lists every lap placed in a video file that is on disk.
+// VideoKeepLaps lists every lap of the user's own placed in a video file that is on disk (laps from data
+// packs never count for the keep rules: they are not the user's, CLAUDE.md ext rule).
 func (q Q) VideoKeepLaps() ([]VideoKeepLap, error) {
-	rows, err := q.ex.Query(`SELECT v.lap_id, v.file_id, v.start_ms, v.lap_ms, v.starred, l.valid, l.pit, l.at, l.session_id, s.kind, s.game, s.car, s.track
+	rows, err := q.ex.Query(`SELECT v.lap_id, v.file_id, v.start_ms, v.lap_ms, v.starred, l.valid, l.pit, l.at, l.session_id, s.kind, s.game, s.car, s.track, f.delay_ms
 		FROM video_laps v JOIN video_files f ON f.id = v.file_id JOIN laps l ON l.id = v.lap_id JOIN sessions s ON s.id = l.session_id
-		WHERE f.status = 'done' ORDER BY l.at`)
+		WHERE f.status = 'done' AND s.ext = '' AND f.kind <> 'pack' ORDER BY l.at`)
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +280,7 @@ func (q Q) VideoKeepLaps() ([]VideoKeepLap, error) {
 	for rows.Next() {
 		var k VideoKeepLap
 		var at int64
-		if err := rows.Scan(&k.LapID, &k.FileID, &k.StartMs, &k.LapMs, &k.Starred, &k.Valid, &k.Pit, &at, &k.SessionID, &k.Kind, &k.Game, &k.Car, &k.Track); err != nil {
+		if err := rows.Scan(&k.LapID, &k.FileID, &k.StartMs, &k.LapMs, &k.Starred, &k.Valid, &k.Pit, &at, &k.SessionID, &k.Kind, &k.Game, &k.Car, &k.Track, &k.Delay); err != nil {
 			return nil, err
 		}
 		k.At = fromMS(at)
@@ -277,6 +298,6 @@ func (q Q) SetVideoStatus(id int64, status string, bytes int64) error {
 // ForgetPackVideos removes the rows of the lap videos a removed data pack brought (their folder is gone).
 func (q Q) ForgetPackVideos(dir string) error {
 	prefix := strings.TrimRight(dir, `\/`) + string(filepath.Separator)
-	_, err := q.ex.Exec(`DELETE FROM video_files WHERE kind = 'pack' AND substr(path, 1, ?) = ?`, len(prefix), prefix)
+	_, err := q.ex.Exec(`DELETE FROM video_files WHERE kind = 'pack' AND instr(path, ?) = 1`, prefix) // instr: also with non-ASCII folder names
 	return err
 }

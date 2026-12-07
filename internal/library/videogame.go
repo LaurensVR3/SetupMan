@@ -77,7 +77,7 @@ func (v *videoCtl) startSource(ctx context.Context, gameID string, session int64
 	}
 	// Source Record reports no recorded duration: the first frame is about when it answered
 	zero := t0.Add(t1.Sub(t0) / 2)
-	f := store.VideoFile{Game: gameID, SessionID: session, Owned: true, Zero: zero, Status: store.VideoRecording, Format: format, OBS: v.ver.OBS}
+	f := store.VideoFile{Game: gameID, SessionID: session, Owned: true, Zero: zero, Status: store.VideoRecording, Format: format, OBS: v.ver.OBS, Mode: recSource}
 	if err := v.l.db.InsertVideoFile(&f); err != nil {
 		log.Printf("lap video: %v", err)
 	}
@@ -124,9 +124,10 @@ type VideoOBSLists struct {
 
 // VideoOBSLists asks OBS for its scenes and sources.
 func (l *Library) VideoOBSLists() (VideoOBSLists, error) {
-	var out VideoOBSLists
 	v := l.video()
+	got := make(chan VideoOBSLists, 1) // the controller's result; not read when ask gave up (nothing shared)
 	err := v.ask(videoMsg{fn: func() error {
+		var out VideoOBSLists
 		if err := v.connect(true); err != nil {
 			return err
 		}
@@ -149,15 +150,24 @@ func (l *Library) VideoOBSLists() (VideoOBSLists, error) {
 		if out.SourceRecord && v.cfg.GameSource != "" {
 			out.Filter, _ = v.cli.FilterExists(ctx, v.cfg.GameSource, srFilter)
 		}
+		got <- out
 		return nil
 	}})
+	var out VideoOBSLists
+	if err != nil {
+		return out, err
+	}
+	select {
+	case out = <-got:
+	default:
+	}
 	if out.Scenes == nil {
 		out.Scenes = []string{}
 	}
 	if out.Sources == nil {
 		out.Sources = []string{}
 	}
-	return out, err
+	return out, nil
 }
 
 func (v *videoCtl) hasSourceRecord(ctx context.Context) bool {

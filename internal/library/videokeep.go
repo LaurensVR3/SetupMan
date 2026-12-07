@@ -239,9 +239,11 @@ func (l *Library) cutVideoClips(f *store.VideoFile, laps []store.VideoKeepLap) (
 		laps     []store.VideoKeepLap
 	}
 	var groups []group
+	// the lap as it shows on the picture: with the sync correction (global and this file's), as LapVideos
+	shift := int64(l.Settings().Video.DelayMs + f.Delay)
 	for _, k := range laps {
-		from := k.StartMs - clipBefore.Milliseconds()
-		to := k.StartMs + int64(k.LapMs) + clipAfter.Milliseconds()
+		from := k.StartMs + shift - clipBefore.Milliseconds()
+		to := k.StartMs + shift + int64(k.LapMs) + clipAfter.Milliseconds()
 		if n := len(groups); n > 0 && from <= groups[n-1].to+clipJoin.Milliseconds() {
 			g := &groups[n-1]
 			g.to = max(g.to, to)

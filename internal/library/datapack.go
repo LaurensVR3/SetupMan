@@ -1291,8 +1291,9 @@ func (l *Library) packLapVideo(zw *datapack.Writer, lapID int64, name string) (i
 	}
 	tmp.Close()
 	defer os.Remove(tmp.Name())
-	from := time.Duration(max(v.StartMs-2000, 0)) * time.Millisecond
-	to := time.Duration(v.StartMs+int64(v.LapMs)+1000) * time.Millisecond
+	shift := int64(l.Settings().Video.DelayMs + v.File.Delay) // the lap as it shows on the picture
+	from := time.Duration(max(v.StartMs+shift-2000, 0)) * time.Millisecond
+	to := time.Duration(max(v.StartMs+shift+int64(v.LapMs)+1000, 0)) * time.Millisecond
 	res, err := mp4cut.Cut(v.File.Path, tmp.Name(), from, to)
 	if err != nil {
 		return -1, err
@@ -1310,7 +1311,7 @@ func (l *Library) packLapVideo(zw *datapack.Writer, lapID int64, name string) (i
 		return -1, err
 	}
 	// the sender's sync correction goes along in the lap's start
-	ms := v.StartMs - res.Start.Milliseconds() + int64(l.Settings().Video.DelayMs+v.File.Delay)
+	ms := v.StartMs - res.Start.Milliseconds() + shift
 	return max(ms, 0), nil
 }
 

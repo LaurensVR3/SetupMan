@@ -79,6 +79,16 @@ func (s *Server) Close() {
 	s.mu.Unlock()
 }
 
+// Drop ends every connection but keeps listening and recording (a network blip).
+func (s *Server) Drop() {
+	s.mu.Lock()
+	for _, c := range s.conns {
+		c.Close()
+	}
+	s.conns = nil
+	s.mu.Unlock()
+}
+
 // Recording reports whether the fake records.
 func (s *Server) Recording() bool {
 	s.mu.Lock()
