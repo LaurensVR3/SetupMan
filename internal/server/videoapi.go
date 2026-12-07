@@ -21,6 +21,8 @@ func (s *Server) registerVideo() {
 	s.mux.HandleFunc("POST /api/video/record", s.handleVideoRecord)
 	s.mux.HandleFunc("POST /api/video/obs-settings", s.handleVideoFixOBS)
 	s.mux.HandleFunc("POST /api/video/learn", s.handleVideoLearn)
+	s.mux.HandleFunc("GET /api/video/obs-lists", s.handleVideoOBSLists)
+	s.mux.HandleFunc("POST /api/video/game-setup", s.handleVideoGameSetup)
 	s.mux.HandleFunc("GET /api/video/laps", s.handleLapVideos)
 	s.mux.HandleFunc("PUT /api/video/laps/{id}/star", s.handleStarLapVideo)
 	s.mux.HandleFunc("PUT /api/video/files/{id}/delay", s.handleVideoDelay)
@@ -166,4 +168,31 @@ func (s *Server) handleVideoLearn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, b)
+}
+
+// handleVideoOBSLists returns OBS's scenes and sources for the game-only choices.
+func (s *Server) handleVideoOBSLists(w http.ResponseWriter, r *http.Request) {
+	lists, err := s.lib.VideoOBSLists()
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, lists)
+}
+
+// handleVideoGameSetup adds SetupMan's Source Record filter to an OBS source (confirmed on the page).
+func (s *Server) handleVideoGameSetup(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Source string `json:"source"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Source) == "" {
+		writeError(w, http.StatusBadRequest, "Choose the OBS source of the game first.")
+		return
+	}
+	if err := s.lib.VideoSetupGame(req.Source); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	lists, _ := s.lib.VideoOBSLists()
+	writeJSON(w, http.StatusOK, lists)
 }

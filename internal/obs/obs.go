@@ -485,3 +485,99 @@ func ParseRecordFile(e Event) (string, bool) {
 	}
 	return s.Path, true
 }
+
+// ParseStreamActive reads a StreamStateChanged event: whether OBS streams now.
+func ParseStreamActive(e Event) (active, ok bool) {
+	var s struct {
+		Active bool `json:"outputActive"`
+	}
+	if e.Type != "StreamStateChanged" || json.Unmarshal(e.Data, &s) != nil {
+		return false, false
+	}
+	return s.Active, true
+}
+
+// Scenes returns the scene shown now and every scene's name.
+func (c *Client) Scenes(ctx context.Context) (string, []string, error) {
+	var r struct {
+		Current string `json:"currentProgramSceneName"`
+		Scenes  []struct {
+			Name string `json:"sceneName"`
+		} `json:"scenes"`
+	}
+	if err := c.Request(ctx, "GetSceneList", nil, &r); err != nil {
+		return "", nil, err
+	}
+	names := make([]string, 0, len(r.Scenes))
+	for i := len(r.Scenes) - 1; i >= 0; i-- { // OBS lists them bottom up
+		names = append(names, r.Scenes[i].Name)
+	}
+	return r.Current, names, nil
+}
+
+// SetScene shows a scene (the program output, which is what OBS records and streams).
+func (c *Client) SetScene(ctx context.Context, name string) error {
+	return c.Request(ctx, "SetCurrentProgramScene", map[string]any{"sceneName": name}, nil)
+}
+
+// Input is one of OBS's sources (game capture, window capture, camera, …).
+type Input struct {
+	Name string `json:"inputName"`
+	Kind string `json:"inputKind"`
+}
+
+// Inputs lists OBS's sources.
+func (c *Client) Inputs(ctx context.Context) ([]Input, error) {
+	var r struct {
+		Inputs []Input `json:"inputs"`
+	}
+	err := c.Request(ctx, "GetInputList", nil, &r)
+	return r.Inputs, err
+}
+
+// FilterKinds lists the kinds of filter OBS has (plugins add theirs; obs-websocket 5.4).
+func (c *Client) FilterKinds(ctx context.Context) ([]string, error) {
+	var r struct {
+		Kinds []string `json:"sourceFilterKinds"`
+	}
+	err := c.Request(ctx, "GetSourceFilterKindList", nil, &r)
+	return r.Kinds, err
+}
+
+// FilterExists reports whether a source has a filter of that name.
+func (c *Client) FilterExists(ctx context.Context, source, filter string) (bool, error) {
+	err := c.Request(ctx, "GetSourceFilter", map[string]any{"sourceName": source, "filterName": filter}, nil)
+	var re *RequestError
+	if errors.As(err, &re) && re.Code == 600 { // ResourceNotFound
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// CreateFilter adds a filter to a source.
+func (c *Client) CreateFilter(ctx context.Context, source, filter, kind string, settings map[string]any) error {
+	return c.Request(ctx, "CreateSourceFilter", map[string]any{"sourceName": source, "filterName": filter, "filterKind": kind, "filterSettings": settings}, nil)
+}
+
+// SetFilterSettings changes some settings of a filter (the others stay).
+func (c *Client) SetFilterSettings(ctx context.Context, source, filter string, settings map[string]any) error {
+	return c.Request(ctx, "SetSourceFilterSettings", map[string]any{"sourceName": source, "filterName": filter, "filterSettings": settings, "overlay": true}, nil)
+}
+
+// Vendor calls a request a plugin added to obs-websocket. A plugin's own error ("error" in its
+// answer, or success false) is returned as an error.
+func (c *Client) Vendor(ctx context.Context, vendor, typ string, data map[string]any) (map[string]any, error) {
+	var r struct {
+		Data map[string]any `json:"responseData"`
+	}
+	if err := c.Request(ctx, "CallVendorRequest", map[string]any{"vendorName": vendor, "requestType": typ, "requestData": data}, &r); err != nil {
+		return nil, err
+	}
+	if msg, _ := r.Data["error"].(string); msg != "" {
+		return r.Data, fmt.Errorf("%s %s: %s", vendor, typ, msg)
+	}
+	if ok, has := r.Data["success"].(bool); has && !ok {
+		return r.Data, fmt.Errorf("%s %s failed", vendor, typ)
+	}
+	return r.Data, nil
+}

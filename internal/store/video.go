@@ -6,6 +6,7 @@ package store
 
 import (
 	"database/sql"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -270,5 +271,12 @@ func (q Q) VideoKeepLaps() ([]VideoKeepLap, error) {
 // SetVideoStatus changes a file's status and size (e.g. deleted by the disk limit, or missing).
 func (q Q) SetVideoStatus(id int64, status string, bytes int64) error {
 	_, err := q.ex.Exec(`UPDATE video_files SET status = ?, bytes = ? WHERE id = ?`, status, bytes, id)
+	return err
+}
+
+// ForgetPackVideos removes the rows of the lap videos a removed data pack brought (their folder is gone).
+func (q Q) ForgetPackVideos(dir string) error {
+	prefix := strings.TrimRight(dir, `\/`) + string(filepath.Separator)
+	_, err := q.ex.Exec(`DELETE FROM video_files WHERE kind = 'pack' AND substr(path, 1, ?) = ?`, len(prefix), prefix)
 	return err
 }

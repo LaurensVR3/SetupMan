@@ -1393,6 +1393,9 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .video-button-name.is-none { color: var(--ink-3); }
 .video-input-error { margin: 0; color: var(--bad); font-size: 13px; }
 .video-keep { display: grid; gap: 10px; }
+.video-seg { width: fit-content; justify-self: start; align-self: start; }
+.video-ready { font-size: 13px; font-weight: 600; color: var(--ok); }
+.video-ready::before { content: "✓ "; }
 .video-usage { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .video-usage-bar { flex: 1 1 200px; height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
 .video-usage-bar i { display: block; height: 100%; background: var(--ok); border-radius: inherit; transition: width .3s; }

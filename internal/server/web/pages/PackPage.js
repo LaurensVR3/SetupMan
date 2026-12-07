@@ -18,11 +18,11 @@ export const PackPage = {
   setup() {
     const route = useRoute(), router = useRouter();
     const isNew = route.params.id === "new";
-    const pack = reactive({ id: "", name: "", setups: [], laps: [], rules: [], extra: true, exported: null });
+    const pack = reactive({ id: "", name: "", setups: [], laps: [], rules: [], extra: true, video: false, exported: null });
     const st = reactive({ ready: false, error: "", step: "contents", preview: null, previewError: "", busy: false, saved: "", asking: false });
     const sources = ref([]);
     const pick = reactive({ game: "", car: "", q: "", track: "", laps: null });
-    const snapshot = () => JSON.stringify({ name: pack.name, setups: pack.setups, laps: pack.laps, rules: pack.rules, extra: pack.extra });
+    const snapshot = () => JSON.stringify({ name: pack.name, setups: pack.setups, laps: pack.laps, rules: pack.rules, extra: pack.extra, video: pack.video });
     const dirty = computed(() => st.ready && snapshot() !== st.saved);
 
     setCrumbs([{ label: "Settings", to: "/settings" }, { label: "Data packs", to: "/settings?tab=packs" }, { label: isNew ? "Create data pack" : "Edit data pack" }]);
@@ -31,7 +31,7 @@ export const PackPage = {
         sources.value = await get("/api/pack-sources");
         if (!isNew) {
           const d = await get("/api/pack-defs/" + enc(route.params.id));
-          Object.assign(pack, { id: d.id, name: d.name, setups: d.setups || [], laps: d.laps || [], rules: d.rules || [], extra: d.extra !== false, exported: d.exported || null });
+          Object.assign(pack, { id: d.id, name: d.name, setups: d.setups || [], laps: d.laps || [], rules: d.rules || [], extra: d.extra !== false, video: !!d.video, exported: d.exported || null });
         }
         pick.game = sources.value[0]?.game || "";
         st.saved = snapshot();
@@ -102,7 +102,7 @@ export const PackPage = {
 
     // preview
     let timer = 0, seq = 0;
-    const request = () => ({ defId: pack.id, extra: pack.extra, rules: pack.rules,
+    const request = () => ({ defId: pack.id, extra: pack.extra, video: pack.video, rules: pack.rules,
       setups: pack.setups.map((s) => ({ id: s.id, name: s.name, telemetry: s.telemetry, sessions: s.sessions || [], lapTimes: s.lapTimes, history: s.history, note: s.note })),
       laps: pack.laps.map((l) => ({ fileId: l.fileId, n: l.n, label: l.label })) });
     const empty = computed(() => !pack.setups.length && !pack.laps.length && !pack.rules.length);
@@ -114,7 +114,7 @@ export const PackPage = {
         if (my === seq) { st.preview = p; st.previewError = ""; }
       } catch (e) { if (my === seq) { st.preview = null; st.previewError = e.message; } }
     }
-    watch(() => [pack.setups, pack.laps, pack.rules, pack.extra], () => { if (st.ready) { clearTimeout(timer); timer = setTimeout(refresh, 250); } }, { deep: true });
+    watch(() => [pack.setups, pack.laps, pack.rules, pack.extra, pack.video], () => { if (st.ready) { clearTimeout(timer); timer = setTimeout(refresh, 250); } }, { deep: true });
     watch(() => store.version, () => st.ready && refresh());
     onBeforeUnmount(() => { clearTimeout(timer); seq++; });
     const info = (id) => st.preview?.setups.find((s) => s.id === id);
@@ -134,7 +134,7 @@ export const PackPage = {
 
     // saving and exporting
     async function save(quiet) {
-      const body = { name: pack.name.trim(), setups: pack.setups, laps: pack.laps, rules: pack.rules, extra: pack.extra };
+      const body = { name: pack.name.trim(), setups: pack.setups, laps: pack.laps, rules: pack.rules, extra: pack.extra, video: pack.video };
       const r = pack.id ? await put("/api/pack-defs/" + enc(pack.id), body) : await post("/api/pack-defs", body);
       pack.id = r.id;
       pack.name = r.name;
@@ -262,6 +262,7 @@ export const PackPage = {
                 </div>
               </div>
               <label class="pk-check"><input type="checkbox" v-model="pack.extra"> Include the extra telemetry log where recorded (car position, fuel and more)</label>
+              <label v-if="pack.video || (st.preview && st.preview.videoLaps)" class="pk-check"><input type="checkbox" v-model="pack.video"> Include lap videos<template v-if="st.preview && st.preview.videoLaps"> ({{ plural(st.preview.videoLaps, 'lap') }} with video, about {{ bytes(st.preview.videoBytes) }} more)</template></label>
             </section>
 
             <section v-else class="panel" aria-labelledby="pk-exp">

@@ -25,6 +25,7 @@ import (
 	"setupman/internal/game"
 	"setupman/internal/history"
 	"setupman/internal/motec"
+	"setupman/internal/mp4cut"
 	"setupman/internal/naming"
 	"setupman/internal/store"
 	"setupman/internal/telemetry"
@@ -45,6 +46,7 @@ type PackRequest struct {
 	Setups []PackSetupReq `json:"setups"`
 	Laps   []PackLapReq   `json:"laps"`            // laps picked by hand (a session, Lap analysis)
 	Extra  *bool          `json:"extra"`           // the extra log with the telemetry (default on)
+	Video  bool           `json:"video,omitempty"` // the laps' videos where recorded (D-291, off by default: large)
 	Rules  []PackRule     `json:"rules,omitempty"` // setups and laps looked up at every export (Q-FB2)
 }
 
@@ -68,12 +70,15 @@ type PackLapReq struct {
 
 // PackPreview is what a pack would hold, for the window before saving.
 type PackPreview struct {
-	Setups   []PackPreviewSetup `json:"setups"`
-	Laps     int                `json:"laps"`  // laps with telemetry
-	Bytes    int64              `json:"bytes"` // about this big
-	By       string             `json:"by"`    // the user's initials ("" = to be filled in first)
-	Warnings []string           `json:"warnings"`
-	Changes  *PackChanges       `json:"changes,omitempty"` // since the last export of a saved pack
+	Setups []PackPreviewSetup `json:"setups"`
+	Laps   int                `json:"laps"`  // laps with telemetry
+	Bytes  int64              `json:"bytes"` // about this big
+	// laps that have a video, and about how big their videos are (counted in Bytes only when included)
+	VideoLaps  int          `json:"videoLaps"`
+	VideoBytes int64        `json:"videoBytes"`
+	By         string       `json:"by"` // the user's initials ("" = to be filled in first)
+	Warnings   []string     `json:"warnings"`
+	Changes    *PackChanges `json:"changes,omitempty"` // since the last export of a saved pack
 }
 
 // PackPreviewSetup is one setup as the window lists it.
@@ -119,6 +124,7 @@ type packChoice struct {
 	warnings []string
 	counts   map[int64][4]int // setup → laps for best, session, all, and the chosen one
 	sessions map[int64][]PackSession
+	video    bool
 }
 
 func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
@@ -129,7 +135,7 @@ func (l *Library) choosePack(req PackRequest) (*packChoice, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &packChoice{reqs: map[int64]PackSetupReq{}, laps: map[[2]int64]packLap{}, counts: map[int64][4]int{}, sessions: map[int64][]PackSession{}}
+	c := &packChoice{reqs: map[int64]PackSetupReq{}, laps: map[[2]int64]packLap{}, counts: map[int64][4]int{}, sessions: map[int64][]PackSession{}, video: req.Video}
 	files := map[int64]*store.TeleFile{}
 	fileOf := func(id int64) *store.TeleFile {
 		if f, ok := files[id]; ok {
@@ -307,11 +313,29 @@ func (l *Library) previewOf(c *packChoice) *PackPreview {
 		p.Setups = append(p.Setups, ps)
 		p.Bytes += 4 << 10 * int64(ps.Versions)
 	}
+	var ids []int64
 	for _, pl := range c.laps {
 		p.Laps++
 		if pl.file.DurationMs > 0 { // the lap's share of the file, about half that in the ZIP
 			p.Bytes += int64(float64(pl.file.Size) * float64(pl.lap.LapMs+1500) / float64(pl.file.DurationMs) * 0.5)
 		}
+		if pl.lap.LapID != 0 {
+			ids = append(ids, pl.lap.LapID)
+		}
+	}
+	if vs, err := l.db.VideosOfLaps(ids); err == nil {
+		for _, v := range vs {
+			if v.File.Status != store.VideoDone || v.File.Kind == "pack" {
+				continue
+			}
+			p.VideoLaps++
+			if d := v.File.EndedAt.Sub(v.File.Zero); d > 0 { // the lap's share of the file
+				p.VideoBytes += int64(float64(v.File.Bytes) * float64(v.LapMs+5000) / float64(d.Milliseconds()))
+			}
+		}
+	}
+	if c.video {
+		p.Bytes += p.VideoBytes
 	}
 	return p
 }
@@ -416,7 +440,7 @@ func (l *Library) WritePack(req PackRequest, w io.Writer) (string, error) {
 	withExtra := req.Extra == nil || *req.Extra
 	usedNames := map[string]bool{}
 	for _, run := range packRuns(c.laps) {
-		ps, err := l.packSession(zw, run, withExtra, setupKey, versionKey, usedNames)
+		ps, err := l.packSession(zw, run, withExtra, req.Video, setupKey, versionKey, usedNames)
 		if err != nil {
 			return "", err
 		}
@@ -451,7 +475,7 @@ func packFileName(by string, c *packChoice, l *Library) string {
 }
 
 // packSession cuts one run of laps out of its MoTeC file (and the extra log) into the pack.
-func (l *Library) packSession(zw *datapack.Writer, run packSession, withExtra bool, setupKey, versionKey map[int64]string, used map[string]bool) (datapack.Session, error) {
+func (l *Library) packSession(zw *datapack.Writer, run packSession, withExtra, withVideo bool, setupKey, versionKey map[int64]string, used map[string]bool) (datapack.Session, error) {
 	f := run.file
 	ps := datapack.Session{Key: datapack.NewID(), Game: f.Game, Car: f.Car, Track: f.Track, Kind: f.Kind}
 	lf, err := l.teleOpen(&f)
@@ -515,6 +539,14 @@ func (l *Library) packSession(zw *datapack.Writer, run packSession, withExtra bo
 		if pl.Setup != "" {
 			if vid := lapVersion(l, lp, f); vid != 0 {
 				pl.SetupV = versionKey[vid]
+			}
+		}
+		if withVideo && lp.LapID != 0 {
+			vn := "video/" + strings.TrimSuffix(strings.TrimPrefix(name, "telemetry/"), ".ld") + fmt.Sprintf(" lap %d.mp4", 1+i)
+			if ms, err := l.packLapVideo(zw, lp.LapID, vn); err != nil {
+				log.Printf("data pack: video of lap %d left out: %v", lp.LapID, err)
+			} else if ms >= 0 {
+				pl.Video, pl.VideoMs = vn, ms
 			}
 		}
 		ps.Laps = append(ps.Laps, pl)
@@ -603,6 +635,7 @@ type PackItemSession struct {
 	BestMs    int       `json:"bestMs"`
 	Telemetry bool      `json:"telemetry"`
 	Extra     bool      `json:"extra"`
+	Videos    int       `json:"videos"` // laps with video
 }
 
 // packPlan is what importing a pack would do with each setup.
@@ -727,6 +760,9 @@ func (l *Library) InspectPack(r io.ReaderAt, size int64) (*PackContents, error) 
 		is := PackItemSession{Kind: s.Kind, Started: s.Started, Laps: len(s.Laps), Telemetry: s.Log != nil, Extra: s.Log != nil && s.Log.Extra != ""}
 		is.CarName, is.TrackName = l.packNames(s.Game, s.Car, s.Track)
 		for _, lp := range s.Laps {
+			if lp.Video != "" {
+				is.Videos++
+			}
 			if lp.Valid && lp.Full && (is.BestMs == 0 || lp.TimeMs < is.BestMs) {
 				is.BestMs = lp.TimeMs
 			}
@@ -966,6 +1002,11 @@ func (l *Library) importPackSession(p *datapack.Pack, packID, by, dir string, s 
 		return 0, errors.New("the data pack does not specify the car and track")
 	}
 	sess := &store.Session{Game: s.Game, Car: car, Track: track, Kind: s.Kind, StartedAt: s.Started, Match: "auto", Ext: by, Pack: packID}
+	type packVideo struct {
+		id  int64
+		lap datapack.Lap
+	}
+	var videos []packVideo
 	for _, lp := range s.Laps {
 		if id := setupID[lp.Setup]; id != 0 {
 			sess.SetupID, sess.VersionID = id, versionID[lp.SetupV]
@@ -980,6 +1021,13 @@ func (l *Library) importPackSession(p *datapack.Pack, packID, by, dir string, s 
 	}
 	at := s.Started.Add(time.Second) // the cut log starts a second before the first lap
 	lapIDs := map[int]int64{}
+	defer func() { // lap videos, once the laps are in (also without telemetry)
+		for _, v := range videos {
+			if err := l.importPackVideo(p, dir, s.Game, sess.ID, v.id, v.lap); err != nil {
+				log.Printf("data pack %s: video of lap %d left out: %v", packID, v.lap.N, err)
+			}
+		}
+	}()
 	for _, lp := range s.Laps {
 		at = at.Add(time.Duration(lp.TimeMs) * time.Millisecond)
 		rl := &store.Lap{SessionID: sess.ID, SetupID: setupID[lp.Setup], VersionID: versionID[lp.SetupV], At: at, LapMs: lp.TimeMs,
@@ -989,6 +1037,9 @@ func (l *Library) importPackSession(p *datapack.Pack, packID, by, dir string, s 
 		}
 		if lp.LogLap > 0 {
 			lapIDs[lp.LogLap] = rl.ID
+		}
+		if lp.Video != "" && dir != "" {
+			videos = append(videos, packVideo{rl.ID, lp})
 		}
 	}
 	if s.Log == nil || dir == "" {
@@ -1139,6 +1190,7 @@ func (l *Library) RemovePack(id string) (store.PackRemoval, error) {
 	}
 	if pd := l.PacksDir(); pd != "" {
 		os.RemoveAll(filepath.Join(pd, id)) // SetupMan's own folder for this pack
+		l.db.ForgetPackVideos(filepath.Join(pd, id))
 	}
 	for g := range games {
 		l.publish(Event{Type: "telemetry", Game: g})
@@ -1220,4 +1272,68 @@ func (l *Library) BestLaps(gameID string) ([]BestLap, error) {
 		return out[i].LapMs < out[j].LapMs
 	})
 	return out, nil
+}
+
+// packLapVideo cuts a lap's video into the pack and returns where the lap starts in it (-1: the lap
+// has no video).
+func (l *Library) packLapVideo(zw *datapack.Writer, lapID int64, name string) (int64, error) {
+	vs, err := l.db.VideosOfLaps([]int64{lapID})
+	if err != nil {
+		return -1, err
+	}
+	v, ok := vs[lapID]
+	if !ok || v.File.Status != store.VideoDone || v.File.Path == "" || v.File.Kind == "pack" {
+		return -1, nil
+	}
+	tmp, err := os.CreateTemp("", "setupman-lap-*.mp4")
+	if err != nil {
+		return -1, err
+	}
+	tmp.Close()
+	defer os.Remove(tmp.Name())
+	from := time.Duration(max(v.StartMs-2000, 0)) * time.Millisecond
+	to := time.Duration(v.StartMs+int64(v.LapMs)+1000) * time.Millisecond
+	res, err := mp4cut.Cut(v.File.Path, tmp.Name(), from, to)
+	if err != nil {
+		return -1, err
+	}
+	src, err := os.Open(tmp.Name())
+	if err != nil {
+		return -1, err
+	}
+	defer src.Close()
+	fw, err := zw.Create(name)
+	if err != nil {
+		return -1, err
+	}
+	if _, err := io.Copy(fw, src); err != nil {
+		return -1, err
+	}
+	// the sender's sync correction goes along in the lap's start
+	ms := v.StartMs - res.Start.Milliseconds() + int64(l.Settings().Video.DelayMs+v.File.Delay)
+	return max(ms, 0), nil
+}
+
+// importPackVideo stores a lap video of a pack in the pack's own folder and places the lap in it.
+func (l *Library) importPackVideo(p *datapack.Pack, dir, gameID string, sessionID, lapID int64, lp datapack.Lap) error {
+	vdir := filepath.Join(dir, "video")
+	if err := os.MkdirAll(vdir, 0o755); err != nil {
+		return err
+	}
+	dst := filepath.Join(vdir, fmt.Sprintf("lap %d.mp4", lapID)) // never a name the pack chooses
+	n, err := p.Extract(lp.Video, dst)
+	if err != nil {
+		return err
+	}
+	if _, err := mp4cut.Probe(dst); err != nil {
+		os.Remove(dst)
+		return err
+	}
+	now := time.Now()
+	f := &store.VideoFile{Game: gameID, SessionID: sessionID, Path: dst, Zero: now, EndedAt: now, Status: store.VideoDone, Kind: "pack", Bytes: n, Format: "mp4"}
+	if err := l.db.InsertVideoFile(f); err != nil {
+		os.Remove(dst)
+		return err
+	}
+	return l.db.InsertVideoLap(store.VideoLap{LapID: lapID, FileID: f.ID, StartMs: lp.VideoMs, LapMs: lp.TimeMs})
 }

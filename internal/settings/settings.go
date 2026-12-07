@@ -116,6 +116,10 @@ type Video struct {
 	// DelayMs moves the video against the telemetry (+ = the picture comes later); for the user's
 	// capture and encoder delay.
 	DelayMs int `json:"delayMs,omitempty"`
+	// Game-only picture (Picture "game", D-292): the OBS source recorded by the Source Record plugin,
+	// or else the scene OBS shows while SetupMan records (only when OBS is not streaming).
+	GameSource string `json:"gameSource,omitempty"`
+	GameScene  string `json:"gameScene,omitempty"`
 }
 
 // VideoButton is a button on a game controller (wheel, button box) chosen with "learn".

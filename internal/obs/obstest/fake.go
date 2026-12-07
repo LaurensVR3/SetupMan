@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -27,6 +28,15 @@ type Server struct {
 	Streaming bool
 	// Template, when set, is copied to every new recording (a real video for checks in the browser).
 	Template string
+	// SourceRecord: the Source Record plugin is installed (game-only recording).
+	SourceRecord bool
+	Scene        string            // the scene shown now (default "Stream")
+	SceneList    []string          // every scene (default Stream, Game only)
+	InputList    []string          // sources (default Game Capture, Webcam)
+	Filters      map[string]string // "source/filter" → kind
+	FilterSet    map[string]map[string]any
+	SourceFiles  []string // Source Record recordings written
+	srcRec       string   // file Source Record writes now
 
 	ln        net.Listener
 	mu        sync.Mutex
@@ -258,7 +268,9 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 	case "GetVersion":
 		return map[string]any{"obsVersion": s.OBS, "obsWebSocketVersion": "5.5.4", "rpcVersion": 1, "platform": "windows",
 			"availableRequests": []string{"GetVersion", "GetRecordStatus", "StartRecord", "StopRecord", "CreateRecordChapter",
-				"GetRecordDirectory", "SetRecordDirectory", "GetProfileParameter", "SetProfileParameter", "GetStreamStatus"}}, 100, ""
+				"GetRecordDirectory", "SetRecordDirectory", "GetProfileParameter", "SetProfileParameter", "GetStreamStatus",
+				"GetSceneList", "SetCurrentProgramScene", "GetInputList", "GetSourceFilterKindList", "GetSourceFilter", "CreateSourceFilter",
+				"SetSourceFilterSettings", "CallVendorRequest"}}, 100, ""
 	case "GetRecordStatus":
 		var d int64
 		if s.rec {
@@ -301,6 +313,95 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 			return map[string]any{"parameterValue": s.Format, "defaultParameterValue": "hybrid_mp4"}, 100, ""
 		}
 		return map[string]any{"parameterValue": nil}, 100, ""
+	case "GetSceneList":
+		if s.Scene == "" {
+			s.Scene = "Stream"
+		}
+		if s.SceneList == nil {
+			s.SceneList = []string{"Stream", "Game only"}
+		}
+		var list []map[string]any
+		for i := len(s.SceneList) - 1; i >= 0; i-- {
+			list = append(list, map[string]any{"sceneName": s.SceneList[i], "sceneIndex": i})
+		}
+		return map[string]any{"currentProgramSceneName": s.Scene, "scenes": list}, 100, ""
+	case "SetCurrentProgramScene":
+		s.Scene, _ = in["sceneName"].(string)
+		return nil, 100, ""
+	case "GetInputList":
+		if s.InputList == nil {
+			s.InputList = []string{"Game Capture", "Webcam"}
+		}
+		var list []map[string]any
+		for _, n := range s.InputList {
+			list = append(list, map[string]any{"inputName": n, "inputKind": "game_capture"})
+		}
+		return map[string]any{"inputs": list}, 100, ""
+	case "GetSourceFilterKindList":
+		kinds := []string{"color_filter", "crop_filter"}
+		if s.SourceRecord {
+			kinds = append(kinds, "source_record_filter")
+		}
+		return map[string]any{"sourceFilterKinds": kinds}, 100, ""
+	case "GetSourceFilter":
+		key := fmt.Sprint(in["sourceName"], "/", in["filterName"])
+		if _, ok := s.Filters[key]; !ok {
+			return nil, 600, "no filter"
+		}
+		return map[string]any{"filterKind": s.Filters[key], "filterSettings": s.FilterSet[key]}, 100, ""
+	case "CreateSourceFilter":
+		key := fmt.Sprint(in["sourceName"], "/", in["filterName"])
+		kind, _ := in["filterKind"].(string)
+		if kind == "source_record_filter" && !s.SourceRecord {
+			return nil, 605, "unknown filter kind"
+		}
+		if s.Filters == nil {
+			s.Filters, s.FilterSet = map[string]string{}, map[string]map[string]any{}
+		}
+		if _, ok := s.Filters[key]; ok {
+			return nil, 601, "exists"
+		}
+		s.Filters[key] = kind
+		set, _ := in["filterSettings"].(map[string]any)
+		s.FilterSet[key] = set
+		return nil, 100, ""
+	case "SetSourceFilterSettings":
+		key := fmt.Sprint(in["sourceName"], "/", in["filterName"])
+		if _, ok := s.Filters[key]; !ok {
+			return nil, 600, "no filter"
+		}
+		set, _ := in["filterSettings"].(map[string]any)
+		for k, v := range set {
+			s.FilterSet[key][k] = v
+		}
+		return nil, 100, ""
+	case "CallVendorRequest":
+		if in["vendorName"] != "source-record" || !s.SourceRecord {
+			return nil, 604, "no such vendor"
+		}
+		d, _ := in["requestData"].(map[string]any)
+		key := fmt.Sprint(d["source"], "/", d["filter"])
+		set := s.FilterSet[key]
+		switch in["requestType"] {
+		case "record_start":
+			if set == nil {
+				return map[string]any{"vendorName": "source-record", "requestType": "record_start", "responseData": map[string]any{"error": "filter not found", "success": false}}, 100, ""
+			}
+			dir, _ := set["path"].(string)
+			s.srcRec = filepath.Join(dir, "SetupMan "+time.Now().Format("2006-01-02 15-04-05")+".mp4")
+			var data []byte
+			if s.Template != "" {
+				data, _ = os.ReadFile(s.Template)
+			}
+			_ = os.WriteFile(s.srcRec, data, 0o644)
+			s.SourceFiles = append(s.SourceFiles, s.srcRec)
+		case "record_stop":
+			s.srcRec = ""
+		case "record_add_chapter":
+			name, _ := d["chapter_name"].(string)
+			s.Chapters = append(s.Chapters, "source:"+name)
+		}
+		return map[string]any{"vendorName": "source-record", "requestType": in["requestType"], "responseData": map[string]any{"success": true}}, 100, ""
 	case "SetProfileParameter":
 		if in["parameterName"] == "RecFormat2" {
 			s.Format, _ = in["parameterValue"].(string)
@@ -308,4 +409,26 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		return nil, 100, ""
 	}
 	return nil, 204, "unknown request"
+}
+
+// SetStreaming starts or stops the (pretend) stream, with the event OBS sends.
+func (s *Server) SetStreaming(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Streaming = on
+	s.event("StreamStateChanged", map[string]any{"outputActive": on, "outputState": "OBS_WEBSOCKET_OUTPUT_STARTED"})
+}
+
+// CurrentScene is the scene shown now.
+func (s *Server) CurrentScene() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Scene
+}
+
+// SourceRecording is the file Source Record writes now ("" = none).
+func (s *Server) SourceRecording() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.srcRec
 }

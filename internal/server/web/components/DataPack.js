@@ -78,7 +78,7 @@ export const PackImportDialog = {
             <table class="pack-table">
               <tr v-for="(s, i) in packState.imp.pack.sessions" :key="i">
                 <td><b>{{ s.carName }}</b><span class="pack-where">{{ s.trackName }} · {{ kindLabel(s.kind) }} · {{ dateTime(s.started) }}</span></td>
-                <td class="pack-res">{{ plural(s.laps, 'lap') }}<template v-if="s.bestMs">, fastest {{ lapTime(s.bestMs) }}</template><span class="pack-where">{{ s.telemetry ? (s.extra ? 'telemetry and extra log' : 'telemetry') : 'lap times only' }}</span></td>
+                <td class="pack-res">{{ plural(s.laps, 'lap') }}<template v-if="s.bestMs">, fastest {{ lapTime(s.bestMs) }}</template><span class="pack-where">{{ s.telemetry ? (s.extra ? 'telemetry and extra log' : 'telemetry') : 'lap times only' }}<template v-if="s.videos">, {{ plural(s.videos, 'lap video') }}</template></span></td>
               </tr>
             </table>
           </section>

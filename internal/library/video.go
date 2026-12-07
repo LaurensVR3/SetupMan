@@ -39,30 +39,31 @@ var videoPitStop = 30 * time.Second
 
 // VideoStatus is what the pages show about lap video.
 type VideoStatus struct {
-	Enabled   bool      `json:"enabled"`
-	Mode      string    `json:"mode"`
-	Connected bool      `json:"connected"`
-	Error     string    `json:"error,omitempty"`
-	OBS       string    `json:"obs,omitempty"`
-	Format    string    `json:"format,omitempty"`
-	Playable  bool      `json:"playable"`              // the browser can play OBS's recording format
-	Chapters  bool      `json:"chapters"`              // OBS puts lap chapters in the file (Hybrid MP4, OBS 30.2+)
-	SetDir    bool      `json:"setDir"`                // OBS can be told where to record
-	TooOld    bool      `json:"tooOld"`                // OBS older than 30: recording works, folder and chapters don't
-	Streaming bool      `json:"streaming"`             // OBS is streaming (recording does not touch the stream)
-	Recording bool      `json:"recording"`             // OBS records right now
-	Owned     bool      `json:"owned"`                 // … a recording SetupMan started
-	Since     time.Time `json:"since"`                 // when the recording started
-	Game      string    `json:"game,omitempty"`        // game the recording belongs to
-	Laps      int       `json:"laps"`                  // laps placed in the current recording
-	Folder    string    `json:"folder"`                // where SetupMan's recordings go
-	FileID    int64     `json:"fileId,omitempty"`      // the current recording's library row
-	Warning   string    `json:"warning,omitempty"`     // e.g. a recording format the browser can't play
-	Busy      string    `json:"busy,omitempty"`        // what is being done right now
-	InputErr  string    `json:"inputError,omitempty"`  // the hotkey cannot be used (another program has it)
-	UsedBytes int64     `json:"usedBytes"`             // the lap videos SetupMan made, on disk
-	KeepWarn  string    `json:"keepWarning,omitempty"` // the kept videos need more than the disk limit
-	Version   string    `json:"wsVersion,omitempty"`   // obs-websocket version
+	Enabled     bool      `json:"enabled"`
+	Mode        string    `json:"mode"`
+	Connected   bool      `json:"connected"`
+	Error       string    `json:"error,omitempty"`
+	OBS         string    `json:"obs,omitempty"`
+	Format      string    `json:"format,omitempty"`
+	Playable    bool      `json:"playable"`              // the browser can play OBS's recording format
+	Chapters    bool      `json:"chapters"`              // OBS puts lap chapters in the file (Hybrid MP4, OBS 30.2+)
+	SetDir      bool      `json:"setDir"`                // OBS can be told where to record
+	TooOld      bool      `json:"tooOld"`                // OBS older than 30: recording works, folder and chapters don't
+	Streaming   bool      `json:"streaming"`             // OBS is streaming (recording does not touch the stream)
+	Recording   bool      `json:"recording"`             // OBS records right now
+	Owned       bool      `json:"owned"`                 // … a recording SetupMan started
+	Since       time.Time `json:"since"`                 // when the recording started
+	Game        string    `json:"game,omitempty"`        // game the recording belongs to
+	Laps        int       `json:"laps"`                  // laps placed in the current recording
+	Folder      string    `json:"folder"`                // where SetupMan's recordings go
+	FileID      int64     `json:"fileId,omitempty"`      // the current recording's library row
+	Warning     string    `json:"warning,omitempty"`     // e.g. a recording format the browser can't play
+	Busy        string    `json:"busy,omitempty"`        // what is being done right now
+	InputErr    string    `json:"inputError,omitempty"`  // the hotkey cannot be used (another program has it)
+	UsedBytes   int64     `json:"usedBytes"`             // the lap videos SetupMan made, on disk
+	KeepWarn    string    `json:"keepWarning,omitempty"` // the kept videos need more than the disk limit
+	PictureNote string    `json:"pictureNote,omitempty"` // why the last recording shows what OBS shows, not the game only
+	Version     string    `json:"wsVersion,omitempty"`   // obs-websocket version
 }
 
 // videoSnap is one live-loop tick of one game, handed to the controller.
@@ -94,7 +95,8 @@ type videoMsg struct {
 	test   bool                // connect now (Settings: Test connection)
 	toggle bool                // hotkey or controller button: start or stop
 	watch  chan *input.Watcher // hand out the input watcher (learning a button)
-	reply  chan error          // for record, obsFix and test
+	fn     func() error        // run on the controller (game-only picture set-up, OBS lists)
+	reply  chan error          // for record, obsFix, test and fn
 }
 
 // videoCtl is the lap video controller.
@@ -128,6 +130,8 @@ type videoCtl struct {
 type videoRec struct {
 	file    store.VideoFile
 	owned   bool
+	mode    string // recMain (OBS's recording), recSource (Source Record plugin), recScene (OBS's recording of the game-only scene)
+	scene   string // recScene: the scene to show again afterwards
 	game    string
 	started time.Time // when SetupMan saw it start
 	anchors int       // recording-status readings used for the time of the first frame
@@ -349,6 +353,8 @@ func (v *videoCtl) handle(m videoMsg) {
 		if err := v.userRecord(on); err != nil {
 			log.Printf("lap video: start/stop by hotkey or button: %v", err)
 		}
+	case m.fn != nil:
+		err = m.fn()
 	case m.watch != nil:
 		w, err := v.watcher()
 		m.watch <- w
@@ -541,6 +547,19 @@ func (l *Library) runningSession() (string, int64) {
 func (v *videoCtl) start(gameID string, session int64) error {
 	ctx, cancel := v.ctx()
 	defer cancel()
+	dir := v.folder()
+	how := v.pictureNow(ctx)
+	if how.note != "" {
+		log.Printf("lap video: %s", how.note)
+	}
+	v.setStatus(func(s *VideoStatus) { s.PictureNote = how.note })
+	if how.mode == recSource { // the game only, beside whatever OBS records or streams
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			v.setStatus(func(s *VideoStatus) { s.Error = "the video folder can't be created: " + err.Error() })
+			return err
+		}
+		return v.startSource(ctx, gameID, session, dir)
+	}
 	st, err := v.cli.RecordStatus(ctx)
 	if err != nil {
 		return err
@@ -549,10 +568,17 @@ func (v *videoCtl) start(gameID string, session int64) error {
 		v.attach(ctx, st, nil)
 		return nil
 	}
-	dir := v.folder()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		v.setStatus(func(s *VideoStatus) { s.Error = "the video folder can't be created: " + err.Error() })
 		return err
+	}
+	scene := ""
+	if how.mode == recScene {
+		if cur, _, err := v.cli.Scenes(ctx); err == nil && cur != v.cfg.GameScene {
+			if err := v.cli.SetScene(ctx, v.cfg.GameScene); err == nil {
+				scene = cur
+			}
+		}
 	}
 	v.restoreTo = ""
 	if v.ver.Has("SetRecordDirectory") {
@@ -565,6 +591,9 @@ func (v *videoCtl) start(gameID string, session int64) error {
 	format, _ := v.cli.RecordFormat(ctx)
 	if err := v.cli.StartRecord(ctx); err != nil {
 		v.putBackDir()
+		if scene != "" {
+			v.cli.SetScene(ctx, scene)
+		}
 		v.setStatus(func(s *VideoStatus) { s.Error = err.Error() })
 		return err
 	}
@@ -573,7 +602,7 @@ func (v *videoCtl) start(gameID string, session int64) error {
 	if err := v.l.db.InsertVideoFile(&f); err != nil {
 		log.Printf("lap video: %v", err)
 	}
-	v.cur = &videoRec{file: f, owned: true, game: gameID, started: now, pathAt: now.Add(3 * time.Second)}
+	v.cur = &videoRec{file: f, owned: true, mode: how.mode, scene: scene, game: gameID, started: now, pathAt: now.Add(3 * time.Second)}
 	what := "no game running"
 	if gameID != "" {
 		what = fmt.Sprintf("%s, session %d", gameID, session)
@@ -630,7 +659,7 @@ func (v *videoCtl) showRec() {
 // would make the duration fall behind the clock).
 func (v *videoCtl) anchor() {
 	c := v.cur
-	if c == nil || v.cli == nil {
+	if c == nil || v.cli == nil || c.mode == recSource { // Source Record has no status to read
 		return
 	}
 	ctx, cancel := v.ctx()
@@ -684,9 +713,14 @@ func (v *videoCtl) placeLap(s *videoSnap, lp videoLap) {
 	}
 	c.laps++
 	v.showRec()
-	if v.ver.Has("CreateRecordChapter") && c.file.Format == "hybrid_mp4" {
+	if c.file.Format == "hybrid_mp4" {
 		ctx, cancel := v.ctx()
-		_ = v.cli.RecordChapter(ctx, fmt.Sprintf("Lap %d", s.completed+1))
+		name := fmt.Sprintf("Lap %d", s.completed+1)
+		if c.mode == recSource {
+			v.cli.Vendor(ctx, "source-record", "record_add_chapter", map[string]any{"source": v.cfg.GameSource, "filter": srFilter, "chapter_name": name})
+		} else if v.ver.Has("CreateRecordChapter") {
+			_ = v.cli.RecordChapter(ctx, name)
+		}
 		cancel()
 	}
 }
@@ -698,6 +732,10 @@ func (v *videoCtl) stop(why string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
+	if v.cur.mode == recSource {
+		v.stopSource(ctx, why)
+		return
+	}
 	path, err := v.cli.StopRecord(ctx)
 	if err != nil {
 		log.Printf("lap video: stopping the recording: %v", err)
@@ -733,6 +771,7 @@ func (v *videoCtl) finish(path, why string) {
 	}
 	log.Printf("lap video: recording %d ended (%s): %d laps, %s", c.file.ID, why, c.laps, path)
 	v.putBackDir()
+	v.sceneBack(c)
 	v.showRec()
 	v.l.publish(Event{Type: "video-file"})
 	v.tidy()
@@ -814,7 +853,7 @@ func (v *videoCtl) event(e obs.Event) {
 				cancel()
 			}
 		case obs.StateStopped:
-			if v.cur != nil {
+			if v.cur != nil && v.cur.mode != recSource {
 				v.finish(st.Path, "stopped in OBS")
 			}
 		case obs.StatePaused:
@@ -822,7 +861,7 @@ func (v *videoCtl) event(e obs.Event) {
 		}
 		return
 	}
-	if p, ok := obs.ParseRecordFile(e); ok && v.cur != nil {
+	if p, ok := obs.ParseRecordFile(e); ok && v.cur != nil && v.cur.mode != recSource {
 		// OBS split the recording: the laps from here on are in a new file that starts now
 		old := v.cur
 		v.finish("", "OBS split the file")
@@ -831,6 +870,15 @@ func (v *videoCtl) event(e obs.Event) {
 			v.cur = &videoRec{file: f, owned: old.owned, game: old.game, started: time.Now(), anchors: videoAnchorN}
 		}
 		v.showRec()
+		return
+	}
+	if on, ok := obs.ParseStreamActive(e); ok {
+		v.setStatus(func(s *VideoStatus) { s.Streaming = on })
+		if on && v.cur != nil && v.cur.mode == recScene {
+			// viewers must see the usual scene: the rest of this recording shows what the stream shows
+			v.sceneBack(v.cur)
+			log.Printf("lap video: streaming started: the usual scene is shown again (the recording goes on with it)")
+		}
 		return
 	}
 	if e.Type == "ExitStarted" {
@@ -961,7 +1009,11 @@ func (l *Library) LapVideos(lapIDs []int64) (map[int64]LapVideo, error) {
 	}
 	delay := l.Settings().Video.DelayMs
 	for id, v := range vs {
-		out[id] = LapVideo{LapID: id, FileID: v.FileID, StartMs: v.StartMs + int64(delay+v.File.Delay), LapMs: v.LapMs, Starred: v.Starred,
+		d := delay
+		if v.File.Kind == "pack" {
+			d = 0 // the sender's correction is in the pack's lap start already
+		}
+		out[id] = LapVideo{LapID: id, FileID: v.FileID, StartMs: v.StartMs + int64(d+v.File.Delay), LapMs: v.LapMs, Starred: v.Starred,
 			DelayMs: v.File.Delay, Ready: v.File.Status == store.VideoDone && v.File.Path != "", Format: v.File.Format}
 	}
 	return out, nil

@@ -7,6 +7,7 @@
 //	setups/<n>/<v><ext>       setup files, exact bytes (version v of setup n, oldest first)
 //	telemetry/<n>.ld, .ldx    the chosen laps cut out of the game's MoTeC log (motec.Cut)
 //	extra/<n>.smx.gz          the same laps of SetupMan's extra log (telemetry.ExtraLog.Cut)
+//	video/<n>.mp4             a lap's video, cut out of the recording (mp4cut, D-291; optional)
 //
 // The manifest names the sender only by initials (D-135): no folder paths, computer name or
 // settings. This package only reads and writes the ZIP; the library decides what goes in and
@@ -21,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -40,7 +42,9 @@ const (
 	maxEntries   = 20000
 	maxManifest  = 32 << 20  // 32 MB
 	maxFile      = 512 << 20 // one file inside the pack
-	maxTotal     = 4 << 30   // everything inside, unpacked
+	maxTotal     = 4 << 30   // everything inside, unpacked (lap videos apart)
+	maxVideo     = 4 << 30   // one lap video (stored as it is: a video does not get smaller in a ZIP)
+	maxVideos    = 64 << 30  // every lap video together
 	maxNameBytes = 200
 )
 
@@ -115,6 +119,10 @@ type Lap struct {
 	SetupV string  `json:"setupV,omitempty"` // Version.Key
 	Note   string  `json:"note,omitempty"`
 	LogLap int     `json:"logLap,omitempty"` // the lap's number in the session's log (motec.Lap.N); 0 = no telemetry
+	// Video is the lap's video (path inside the pack, D-291); VideoMs is where the lap starts in it
+	// (the sender's sync correction included). Older SetupMan versions ignore both.
+	Video   string `json:"video,omitempty"`
+	VideoMs int64  `json:"videoMs,omitempty"`
 }
 
 // Log is the cut telemetry of a session.
@@ -150,7 +158,7 @@ func (w *Writer) Create(name string) (io.Writer, error) {
 	}
 	w.names[name] = true
 	method := zip.Deflate
-	if strings.HasSuffix(name, ".gz") {
+	if strings.HasSuffix(name, ".gz") || isVideo(name) {
 		method = zip.Store
 	}
 	return w.z.CreateHeader(&zip.FileHeader{Name: name, Method: method, Modified: time.Now()})
@@ -198,8 +206,23 @@ func (m Manifest) files() []string {
 				}
 			}
 		}
+		for _, l := range s.Laps {
+			if l.Video != "" {
+				out = append(out, l.Video)
+			}
+		}
 	}
 	return out
+}
+
+// isVideo: lap videos live in video/ and have their own size limits.
+func isVideo(name string) bool { return strings.HasPrefix(name, "video/") }
+
+func limitOf(name string) int64 {
+	if isVideo(name) {
+		return maxVideo
+	}
+	return maxFile
 }
 
 // Errors for packs that can't be opened, in words for the import window.
@@ -226,18 +249,22 @@ func Open(r io.ReaderAt, size int64) (*Pack, error) {
 		return nil, ErrDamaged
 	}
 	p := &Pack{files: map[string]*zip.File{}}
-	var total uint64
+	var total, videos uint64
 	for _, f := range z.File {
 		if strings.HasSuffix(f.Name, "/") {
 			continue // a folder entry
 		}
-		if checkName(f.Name) != nil || p.files[f.Name] != nil || f.UncompressedSize64 > maxFile {
+		if checkName(f.Name) != nil || p.files[f.Name] != nil || f.UncompressedSize64 > uint64(limitOf(f.Name)) {
 			return nil, ErrDamaged
 		}
-		total += f.UncompressedSize64
+		if isVideo(f.Name) {
+			videos += f.UncompressedSize64
+		} else {
+			total += f.UncompressedSize64
+		}
 		p.files[f.Name] = f
 	}
-	if total > maxTotal {
+	if total > maxTotal || videos > maxVideos {
 		return nil, ErrDamaged
 	}
 	mf := p.files[ManifestName]
@@ -271,7 +298,7 @@ func Open(r io.ReaderAt, size int64) (*Pack, error) {
 			return nil, ErrDamaged
 		}
 		for _, l := range s.Laps {
-			if l.LogLap < 0 || (l.LogLap > 0 && s.Log == nil) {
+			if l.LogLap < 0 || (l.LogLap > 0 && s.Log == nil) || (l.Video != "" && (!isVideo(l.Video) || l.VideoMs < 0)) {
 				return nil, ErrDamaged
 			}
 		}
@@ -286,6 +313,37 @@ func (p *Pack) ReadFile(name string) ([]byte, error) {
 		return nil, fmt.Errorf("datapack: %s is not in the pack", name)
 	}
 	return p.read(f, maxFile)
+}
+
+// Extract unpacks a file of the pack (a name from the manifest) into a new file dst, without
+// holding it in memory (lap videos are large).
+func (p *Pack) Extract(name, dst string) (int64, error) {
+	f := p.files[name]
+	if f == nil {
+		return 0, fmt.Errorf("datapack: %s is not in the pack", name)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return 0, err
+	}
+	defer rc.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return 0, err
+	}
+	limit := limitOf(name)
+	n, err := io.Copy(out, io.LimitReader(rc, limit+1))
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && n > limit {
+		err = ErrDamaged
+	}
+	if err != nil {
+		os.Remove(dst)
+		return 0, err
+	}
+	return n, nil
 }
 
 // read unpacks a file, never more than limit bytes (whatever its header claims).

@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +15,8 @@ import (
 	"setupman/internal/datapack"
 	"setupman/internal/game"
 	"setupman/internal/games/acc"
+	"setupman/internal/mp4cut"
+	"setupman/internal/settings"
 	"setupman/internal/store"
 	"setupman/internal/telemetry"
 )
@@ -345,4 +348,100 @@ func mustReadPack(t *testing.T, p *datapack.Pack, name string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// A lap's video goes along in the pack when asked, keeps its place, and goes again with the pack.
+func TestDataPackVideo(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	l, id := senderWithLaps(t)
+	vp := filepath.Join(t.TempDir(), "rec.mp4")
+	if out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=30:duration=20",
+		"-c:v", "libx264", "-preset", "veryfast", "-g", "30", "-pix_fmt", "yuv420p", vp).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	fi, _ := os.Stat(vp)
+	sessions, _ := l.db.SessionsBetween("acc", "ferrari_296_gt3", "spa", time.Time{}, time.Now().Add(time.Hour))
+	laps, _ := l.db.LapsForSession(sessions[0].ID)
+	lap3 := laps[2]
+	zero := time.Now().Add(-time.Hour)
+	vf := &store.VideoFile{Game: "acc", SessionID: sessions[0].ID, Path: vp, Owned: true, Zero: zero, EndedAt: zero.Add(20 * time.Second),
+		Status: store.VideoDone, Bytes: fi.Size(), Format: "hybrid_mp4", Delay: 40}
+	if err := l.db.InsertVideoFile(vf); err != nil {
+		t.Fatal(err)
+	}
+	l.db.InsertVideoLap(store.VideoLap{LapID: lap3.ID, FileID: vf.ID, StartMs: 9_500, LapMs: lap3.LapMs})
+
+	req := PackRequest{Setups: []PackSetupReq{{ID: id, Telemetry: PackTeleAll}}}
+	pv, err := l.PreviewPack(req)
+	if err != nil || pv.VideoLaps != 1 || pv.VideoBytes <= 0 {
+		t.Fatalf("preview: %+v %v", pv, err)
+	}
+	var plain bytes.Buffer
+	l.WritePack(req, &plain)
+	req.Video = true
+	var buf bytes.Buffer
+	if _, err := l.WritePack(req, &buf); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() <= plain.Len() {
+		t.Fatalf("pack with video %d bytes, without %d", buf.Len(), plain.Len())
+	}
+	p, err := datapack.Open(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var withVideo *datapack.Lap
+	for _, s := range p.Manifest.Sessions {
+		for i := range s.Laps {
+			if s.Laps[i].Video != "" {
+				withVideo = &s.Laps[i]
+			}
+		}
+	}
+	// cut from the keyframe at 7 s (9.5 s − 2 s, keyframes every second): the lap starts 2.5 s in, plus the 40 ms correction
+	if withVideo == nil || withVideo.TimeMs != 3200 || withVideo.VideoMs != 2540 {
+		t.Fatalf("lap with video: %+v", withVideo)
+	}
+
+	r := receiver(t)
+	res := importPack(t, r, buf.Bytes())
+	rows, _ := r.db.TelemetryTrackLaps("acc", "", "spa")
+	var three *store.TeleLapRow
+	for i := range rows {
+		if rows[i].LapMs == 3200 {
+			three = &rows[i]
+		}
+	}
+	if three == nil || three.LapID == 0 {
+		t.Fatalf("lap 3 on the receiver: %+v", three)
+	}
+	lv, err := r.LapVideos([]int64{three.LapID})
+	got, ok := lv[three.LapID]
+	if err != nil || !ok || !got.Ready || got.StartMs != 2540 {
+		t.Fatalf("receiver's lap video: %+v %v", got, err)
+	}
+	path, err := r.VideoPath(got.FileID)
+	if err != nil || !strings.HasPrefix(path, r.PacksDir()) {
+		t.Fatalf("video at %q (%v), want it in %s", path, err, r.PacksDir())
+	}
+	if in, err := mp4cut.Probe(path); err != nil || in.Duration < 4*time.Second {
+		t.Fatalf("imported video: %+v %v", in, err)
+	}
+	// the receiver's disk limit never touches it
+	if tr := r.tidyTo(settings.VideoDefaults(), 1, nil); tr.removed != 0 {
+		t.Errorf("a pack's video was removed by the disk limit: %+v", tr)
+	}
+	packs, _ := r.Packs()
+	if _, err := r.RemovePack(packs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Error("the pack's video is still there")
+	}
+	if _, err := r.VideoPath(got.FileID); err == nil {
+		t.Error("the removed video is still listed")
+	}
+	_ = res
 }
