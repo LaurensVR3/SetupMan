@@ -12,8 +12,8 @@ import (
 
 // Button is a button on a game controller.
 type Button struct {
-	Device string `json:"device"` // readable name, e.g. "Simucube 2 Pro"
-	ID     string `json:"id"`     // vendor and product, e.g. "VID_16D0&PID_0D61"
+	Device string `json:"device"` // readable name as the device reports it, e.g. "Wheel Base"
+	ID     string `json:"id"`     // vendor and product, e.g. "VID_1234&PID_5678"
 	Button int    `json:"button"` // button number as the device numbers them (from 1)
 }
 

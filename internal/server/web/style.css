@@ -1392,6 +1392,15 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .video-button-name { min-width: 190px; padding: 5px 10px; border-radius: 6px; background: var(--surface-2); font-size: 13px; }
 .video-button-name.is-none { color: var(--ink-3); }
 .video-input-error { margin: 0; color: var(--bad); font-size: 13px; }
+.video-keep { display: grid; gap: 10px; }
+.video-usage { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.video-usage-bar { flex: 1 1 200px; height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.video-usage-bar i { display: block; height: 100%; background: var(--ok); border-radius: inherit; transition: width .3s; }
+.video-usage-bar i.is-full { background: var(--bad); }
+.video-usage-text { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.video-keep-n { width: 70px; margin: 0 4px; }
+.video-check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.video-check input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--focus); }
 /* overlay: the telemetry stays fully visible above the see-through second lap */
 .lv-ghost .lv-frame:not(.lv-top) .lv-hud { z-index: 2; }
 .lv-ghost-hud { grid-area: a; position: relative; z-index: 3; pointer-events: none; }

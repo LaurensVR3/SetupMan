@@ -231,3 +231,44 @@ func (q Q) VideoLapsOfFile(fileID int64) ([]VideoLap, error) {
 	}
 	return out, rows.Err()
 }
+
+// VideoKeepLap is a lap with video and what the keep rules need to know about it.
+type VideoKeepLap struct {
+	VideoLap
+	Valid     bool
+	Pit       bool
+	At        time.Time
+	SessionID int64
+	Kind      string // session kind: practice, qualifying, race, …
+	Game      string
+	Car       string
+	Track     string
+}
+
+// VideoKeepLaps lists every lap placed in a video file that is on disk.
+func (q Q) VideoKeepLaps() ([]VideoKeepLap, error) {
+	rows, err := q.ex.Query(`SELECT v.lap_id, v.file_id, v.start_ms, v.lap_ms, v.starred, l.valid, l.pit, l.at, l.session_id, s.kind, s.game, s.car, s.track
+		FROM video_laps v JOIN video_files f ON f.id = v.file_id JOIN laps l ON l.id = v.lap_id JOIN sessions s ON s.id = l.session_id
+		WHERE f.status = 'done' ORDER BY l.at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []VideoKeepLap
+	for rows.Next() {
+		var k VideoKeepLap
+		var at int64
+		if err := rows.Scan(&k.LapID, &k.FileID, &k.StartMs, &k.LapMs, &k.Starred, &k.Valid, &k.Pit, &at, &k.SessionID, &k.Kind, &k.Game, &k.Car, &k.Track); err != nil {
+			return nil, err
+		}
+		k.At = fromMS(at)
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// SetVideoStatus changes a file's status and size (e.g. deleted by the disk limit, or missing).
+func (q Q) SetVideoStatus(id int64, status string, bytes int64) error {
+	_, err := q.ex.Exec(`UPDATE video_files SET status = ?, bytes = ? WHERE id = ?`, status, bytes, id)
+	return err
+}

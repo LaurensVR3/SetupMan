@@ -85,8 +85,25 @@ export const VideoSettings = {
       finally { learning.value = false; }
     }
     const clearButton = () => setVideo((x) => { x.button = null; });
+    // Keep rules and disk limit (D-290)
+    const limit = ref(s.value.limitGB || 100);
+    const keepLast = ref(s.value.keepLast ?? 5);
+    watch(() => store.settings.video, (n) => { limit.value = n?.limitGB || 100; keepLast.value = n?.keepLast ?? 5; });
+    const saveLimit = () => {
+      const gb = Math.round(Number(limit.value) || 0);
+      if (gb < 1 || gb > 100000) { showToast("The disk limit must be between 1 and 100000 GB."); limit.value = s.value.limitGB || 100; return; }
+      setVideo((x) => { x.limitGB = gb; });
+    };
+    const saveKeepLast = () => {
+      const n = Math.round(Number(keepLast.value));
+      if (!(n >= 0 && n <= 1000)) { showToast("The number of recent laps must be between 0 and 1000."); keepLast.value = s.value.keepLast ?? 5; return; }
+      setVideo((x) => { x.keepLast = n; });
+    };
+    const setKeep = (key, on) => setVideo((x) => { x[key] = on; });
+    const gb = (b) => (b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + " GB" : Math.round(b / (1 << 20)) + " MB");
+    const usedPct = computed(() => Math.min(100, ((v.value?.usedBytes || 0) / ((s.value.limitGB || 100) * (1 << 30))) * 100));
     const formatName = (f) => ({ hybrid_mp4: "Hybrid MP4", mp4: "MP4", fragmented_mp4: "Fragmented MP4", mkv: "MKV", mov: "MOV", flv: "FLV" }[f] || (f || "").toUpperCase());
-    return { s, v, address, password, showPw, delay, testing, fixing, confirmFix, picker, setEnabled, setMode, saveConnection, connDirty, saveDelay, useFolder, defaultFolder, test, fixOBS, formatName, capturing, learning, onShortcutKey, clearHotkey, learnButton, clearButton };
+    return { s, v, address, password, showPw, delay, testing, fixing, confirmFix, picker, setEnabled, setMode, saveConnection, connDirty, saveDelay, useFolder, defaultFolder, test, fixOBS, formatName, capturing, learning, onShortcutKey, clearHotkey, learnButton, clearButton, limit, keepLast, saveLimit, saveKeepLast, setKeep, gb, usedPct };
   },
   template: `
     <section class="settings-section">
@@ -180,6 +197,25 @@ export const VideoSettings = {
             <code class="video-folder">{{ v ? v.folder : (s.folder || 'Videos\\\\SetupMan') }}</code>
             <button type="button" class="btn btn-sm" @click="picker = true">Change</button>
             <button v-if="s.folder" type="button" class="btn btn-sm btn-quiet" @click="defaultFolder">Use default</button>
+          </div>
+        </div>
+
+        <div class="setting setting-stack">
+          <div class="setting-text">
+            <h3>Disk limit and kept laps</h3>
+            <p>Recordings are kept until SetupMan's lap videos use more than the disk limit. Then the oldest recordings are deleted, except the laps chosen below: those are first cut out into short clips (a few seconds before and after the lap). Starred laps (☆ Keep video in Lap analysis) are always kept. Recordings started in OBS itself are never deleted.</p>
+          </div>
+          <div class="video-keep">
+            <div class="video-usage">
+              <label class="inline-number">Disk limit <input type="number" min="1" max="100000" step="10" v-model="limit" @change="saveLimit" aria-label="Disk limit in GB"> GB</label>
+              <div class="video-usage-bar" role="img" :aria-label="'In use: ' + gb(v ? v.usedBytes || 0 : 0) + ' of ' + (s.limitGB || 100) + ' GB'"><i :style="{ width: usedPct + '%' }" :class="{ 'is-full': usedPct >= 100 }"></i></div>
+              <span class="video-usage-text">{{ gb(v ? v.usedBytes || 0 : 0) }} in use</span>
+            </div>
+            <p v-if="v && v.keepWarning" class="video-input-error" role="alert">{{ v.keepWarning }}</p>
+            <label class="video-check"><input type="checkbox" :checked="!!s.keepSessionBest" @change="setKeep('keepSessionBest', $event.target.checked)"> Keep the fastest lap of every session</label>
+            <label class="video-check"><input type="checkbox" :checked="!!s.keepPB" @change="setKeep('keepPB', $event.target.checked)"> Keep the fastest lap on video for every car and track</label>
+            <label class="video-check"><input type="checkbox" :checked="!!s.keepRaces" @change="setKeep('keepRaces', $event.target.checked)"> Keep race recordings complete</label>
+            <label class="video-check">Keep the last <input type="number" min="0" max="1000" class="video-keep-n" v-model="keepLast" @change="saveKeepLast" aria-label="Number of recent laps to keep"> laps</label>
           </div>
         </div>
 

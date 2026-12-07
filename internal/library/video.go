@@ -45,22 +45,24 @@ type VideoStatus struct {
 	Error     string    `json:"error,omitempty"`
 	OBS       string    `json:"obs,omitempty"`
 	Format    string    `json:"format,omitempty"`
-	Playable  bool      `json:"playable"`             // the browser can play OBS's recording format
-	Chapters  bool      `json:"chapters"`             // OBS puts lap chapters in the file (Hybrid MP4, OBS 30.2+)
-	SetDir    bool      `json:"setDir"`               // OBS can be told where to record
-	TooOld    bool      `json:"tooOld"`               // OBS older than 30: recording works, folder and chapters don't
-	Streaming bool      `json:"streaming"`            // OBS is streaming (recording does not touch the stream)
-	Recording bool      `json:"recording"`            // OBS records right now
-	Owned     bool      `json:"owned"`                // … a recording SetupMan started
-	Since     time.Time `json:"since"`                // when the recording started
-	Game      string    `json:"game,omitempty"`       // game the recording belongs to
-	Laps      int       `json:"laps"`                 // laps placed in the current recording
-	Folder    string    `json:"folder"`               // where SetupMan's recordings go
-	FileID    int64     `json:"fileId,omitempty"`     // the current recording's library row
-	Warning   string    `json:"warning,omitempty"`    // e.g. a recording format the browser can't play
-	Busy      string    `json:"busy,omitempty"`       // what is being done right now
-	InputErr  string    `json:"inputError,omitempty"` // the hotkey cannot be used (another program has it)
-	Version   string    `json:"wsVersion,omitempty"`  // obs-websocket version
+	Playable  bool      `json:"playable"`              // the browser can play OBS's recording format
+	Chapters  bool      `json:"chapters"`              // OBS puts lap chapters in the file (Hybrid MP4, OBS 30.2+)
+	SetDir    bool      `json:"setDir"`                // OBS can be told where to record
+	TooOld    bool      `json:"tooOld"`                // OBS older than 30: recording works, folder and chapters don't
+	Streaming bool      `json:"streaming"`             // OBS is streaming (recording does not touch the stream)
+	Recording bool      `json:"recording"`             // OBS records right now
+	Owned     bool      `json:"owned"`                 // … a recording SetupMan started
+	Since     time.Time `json:"since"`                 // when the recording started
+	Game      string    `json:"game,omitempty"`        // game the recording belongs to
+	Laps      int       `json:"laps"`                  // laps placed in the current recording
+	Folder    string    `json:"folder"`                // where SetupMan's recordings go
+	FileID    int64     `json:"fileId,omitempty"`      // the current recording's library row
+	Warning   string    `json:"warning,omitempty"`     // e.g. a recording format the browser can't play
+	Busy      string    `json:"busy,omitempty"`        // what is being done right now
+	InputErr  string    `json:"inputError,omitempty"`  // the hotkey cannot be used (another program has it)
+	UsedBytes int64     `json:"usedBytes"`             // the lap videos SetupMan made, on disk
+	KeepWarn  string    `json:"keepWarning,omitempty"` // the kept videos need more than the disk limit
+	Version   string    `json:"wsVersion,omitempty"`   // obs-websocket version
 }
 
 // videoSnap is one live-loop tick of one game, handed to the controller.
@@ -117,6 +119,9 @@ type videoCtl struct {
 	inp       *input.Watcher
 	inpKey    string    // hotkey and button the watcher has
 	lastPress time.Time // hotkey/button presses closer together than a second count once
+	tidyOnce  sync.Once
+	tidyCh    chan struct{}
+	stopped   chan struct{} // closed when the controller ends
 }
 
 // videoRec is the recording in progress.
@@ -135,7 +140,7 @@ func (l *Library) video() *videoCtl {
 	l.vidMu.Lock()
 	defer l.vidMu.Unlock()
 	if l.vid == nil {
-		l.vid = &videoCtl{l: l, in: make(chan videoMsg, 64), quit: make(chan chan struct{}), sessions: map[string]int64{}}
+		l.vid = &videoCtl{l: l, in: make(chan videoMsg, 64), quit: make(chan chan struct{}), sessions: map[string]int64{}, stopped: make(chan struct{})}
 		go l.vid.run()
 	}
 	return l.vid
@@ -258,6 +263,7 @@ func (v *videoCtl) run() {
 		v.connect(true)
 	}
 	v.updateInput()
+	v.tidy()
 	retry := time.NewTicker(videoRetry)
 	defer retry.Stop()
 	for {
@@ -287,6 +293,7 @@ func (v *videoCtl) run() {
 			if v.inp != nil {
 				v.inp.Close()
 			}
+			close(v.stopped)
 			close(reply)
 			return
 		}
@@ -320,6 +327,10 @@ func (v *videoCtl) handle(m videoMsg) {
 			v.wantRec = false
 		}
 		v.updateInput()
+		if old.LimitGB != v.cfg.LimitGB || old.KeepLast != v.cfg.KeepLast || old.KeepPB != v.cfg.KeepPB ||
+			old.KeepSessionBest != v.cfg.KeepSessionBest || old.KeepRaces != v.cfg.KeepRaces || !old.Enabled {
+			v.tidy()
+		}
 	case m.test:
 		v.disconnect("")
 		err = v.connect(true)
@@ -724,6 +735,40 @@ func (v *videoCtl) finish(path, why string) {
 	v.putBackDir()
 	v.showRec()
 	v.l.publish(Event{Type: "video-file"})
+	v.tidy()
+}
+
+// tidy applies the keep rules and the disk limit in the background (a cut can take a while).
+func (v *videoCtl) tidy() {
+	v.tidyOnce.Do(func() {
+		v.tidyCh = make(chan struct{}, 1)
+		go v.tidyLoop()
+	})
+	select {
+	case v.tidyCh <- struct{}{}:
+	default:
+	}
+}
+
+func (v *videoCtl) tidyLoop() {
+	defer guard("lap video keep rules")
+	for {
+		select {
+		case <-v.stopped:
+			return
+		case <-v.tidyCh:
+		}
+		cfg := v.l.Settings().Video
+		if !cfg.Enabled || v.l.db == nil {
+			continue
+		}
+		r := v.l.videoTidy(cfg, v.stopped)
+		if r.removed > 0 || r.clips > 0 {
+			log.Printf("lap video: disk limit: %d recordings removed (%s), %d clips of kept laps made; %s in use", r.removed, sizeText(r.freed), r.clips, sizeText(r.used))
+			v.l.publish(Event{Type: "video-file"})
+		}
+		v.setStatus(func(s *VideoStatus) { s.UsedBytes, s.KeepWarn = r.used, r.warn })
+	}
 }
 
 // putBackDir gives OBS its own recording folder back.
