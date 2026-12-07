@@ -198,7 +198,7 @@ func (g *Game) ParseSetup(content []byte) ([]setup.Field, error) {
 
 // group is the part of a setup file's name that its car and track decide: the game names files
 // "ts" + 18 characters, of which the 7 after "ts" and the last 4 are the same for every setup of one car at one
-// track (seen in shared setups; rig check R-xx). "" = a name of another form.
+// track (seen in shared setups; rig check R-107). "" = a name of another form.
 func group(stem string) string {
 	s := strings.ToLower(stem)
 	if len(s) != 20 || !strings.HasPrefix(s, "ts") {
