@@ -17,7 +17,7 @@ Everything is in `%APPDATA%\SetupMan` on your own PC:
 | `telemetry\` | Extra telemetry logs, recorded AC, AC Rally, LMU, iRacing, RaceRoom and AMS2 sessions, kept laps and data pack telemetry |
 | `learned-iracing.json`, `learned-ams2.json` | What SetupMan learned from these games: setup values iRacing showed, the cars and tracks of AMS2's setup files, car and track names |
 | `maps\` | Terrain and offline aerial photos for the 3D track view |
-| `logos\` | Logos of cars (Wikimedia Commons) and games (also copied from Steam on your PC), cached |
+| `logos\` | Logos of cars (Wikimedia Commons) and games (also copied from Steam on your PC, or iRacing's own logo download), cached |
 | `setupman.log` | The log: what SetupMan saw of your games. Your Windows user name, computer name, network addresses and network folders are left out; setup names, the folders of your games and a 3D location you entered are in it |
 
 Nothing is sent anywhere automatically. The log only leaves your PC if you attach it to a report yourself.
@@ -51,6 +51,7 @@ MapTiler key are never copied.
 | What | Goes to | When | What is sent |
 |---|---|---|---|
 | Brand logos | Wikimedia Commons | The first time a car brand is shown; cached afterwards | The logo's file name |
+| iRacing logo | iracing.com (iRacing's logo download) | Once, when iRacing is shown and Steam has no copy of its logo; cached afterwards | Nothing |
 | LFM next race | Low Fuel Motorsport | Only if you enter your LFM ID (Settings, External platforms) or a race number (Race prep) | Your LFM ID or a race number |
 | LFM car list | Low Fuel Motorsport | At most once a day, when an AC race with you in its entry list is shown, to name your car | Nothing |
 | 3D terrain | Mapzen terrain tiles (Amazon S3) | The first time you open a track in 3D; kept | The map tiles around the circuit |

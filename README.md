@@ -215,5 +215,6 @@ Questions, or want to share how you use SetupMan? Join the [Discussions](https:/
 - Program names of iRacing, RaceRoom and AMS2, and how their live data behaves in practice: from [CrewChief](https://gitlab.com/mr_belowski/CrewChiefV4).
 - AC Rally's live data: established by the community projects named in `internal/games/acr/stage.go`; AC EVO's was checked against acevo-shared-memory (MIT).
 - [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) (pure Go SQLite), [fyne.io/systray](https://github.com/fyne-io/systray) and [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys).
-- Brand logos are downloaded from [Wikimedia Commons](https://commons.wikimedia.org) when SetupMan runs. They are trademarks of
-  their owners and are only used to identify the cars.
+- Brand logos are downloaded from [Wikimedia Commons](https://commons.wikimedia.org) when SetupMan runs, the iRacing logo from
+  [iRacing's logo page](https://www.iracing.com/resources/logos/). They are trademarks of their owners and are only used to
+  identify the cars and games.

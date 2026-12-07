@@ -1155,7 +1155,7 @@ export const SettingsPage = {
           <div class="setting">
             <div class="setting-text">
               <h3>Download brand logos</h3>
-              <p>Car-brand logos come from Wikimedia Commons. Each one is downloaded once and kept on this PC. When this is off, tiles show the brand's initials.</p>
+              <p>Car-brand logos come from Wikimedia Commons, the iRacing logo from iRacing's own logo page. Each one is downloaded once and kept on this PC. When this is off, tiles show the brand's initials.</p>
             </div>
             <label class="switch switch-lg"><input type="checkbox" :checked="s.downloadLogos" @change="setLogos($event.target.checked)"><span></span><span class="sr">Download brand logos</span></label>
           </div>
@@ -1217,7 +1217,7 @@ export const SettingsPage = {
 
         <section v-if="tab === 'about'" class="settings-section about">
           <h2>Credits</h2>
-          <p>Brand logos: Wikimedia Commons. Logos are trademarks of their owners and are only used to identify the cars.</p>
+          <p>Brand logos: Wikimedia Commons; iRacing logo: iRacing's logo page. Logos are trademarks of their owners and are only used to identify the cars and games.</p>
           <p>Live data of iRacing, RaceRoom and AMS2: the games' official shared memory descriptions (iRacing SDK, Sector3's r3e-api, Reiza's SharedMemory.h), checked against the open-source CrewChief project.</p>
           <p>Real values and limits for ACC cars: the open-source Race Element project. Limits of AC EVO, AC Rally and AC cars: the numbers in the games' own data.</p>
           <p>3D track view: three.js (MIT licence).</p>

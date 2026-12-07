@@ -52,6 +52,14 @@ var commonsFiles = map[string]string{
 	"Porsche":      "Porsche Wortmarke.svg",
 }
 
+// officialFiles are game logos that are not on Wikimedia Commons and often not in Steam either
+// (iRacing is mostly bought outside Steam): the game maker's own logo download, which invites fans
+// to use it (D-285). Used only when Steam has no copy, and only with "Download brand logos" on.
+var officialFiles = map[string]string{
+	// iRacing's logo page (iracing.com/resources/logos): the white logo, made for dark backgrounds like the game tiles.
+	"game:iracing": "https://s100.iracing.com/wp-content/themes/iRacing2015/shared/images/logos/iracing-logo-white.svg",
+}
+
 // ErrNoLogo means there is no logo for this brand (unknown, switched off, or download failed).
 var ErrNoLogo = errors.New("no logo")
 
@@ -85,11 +93,21 @@ func Known(brand string) bool { _, ok := commonsFiles[brand]; return ok }
 // Get returns the cached logo file for a brand, downloading it first if allowed.
 func (s *Store) Get(brand string, allowDownload bool) (path, contentType string, err error) {
 	file, ok := commonsFiles[brand]
+	src := ""
 	if id, isGame := strings.CutPrefix(brand, "game:"); isGame && !ok {
-		return s.local(id, safeName(brand)+".png")
-	}
-	if !ok {
+		path, contentType, err = s.local(id, safeName(brand)+".png")
+		official, has := officialFiles[brand]
+		if err == nil || !has {
+			return path, contentType, err
+		}
+		src, file = official, official
+	} else if !ok {
 		return "", "", ErrNoLogo
+	} else {
+		src = s.baseURL + url.PathEscape(file)
+		if strings.EqualFold(filepath.Ext(file), ".png") {
+			src += "?width=400" // big photos/PNGs: ask Commons for a small version
+		}
 	}
 	ext := strings.ToLower(filepath.Ext(file))
 	contentType = map[string]string{".svg": "image/svg+xml", ".png": "image/png"}[ext]
@@ -112,7 +130,7 @@ func (s *Store) Get(brand string, allowDownload bool) (path, contentType string,
 	if failed && time.Since(failedAt) < 24*time.Hour {
 		return "", "", ErrNoLogo
 	}
-	if err := s.fetch(file, ext, path); err != nil {
+	if err := s.fetch(src, ext, path); err != nil {
 		s.mu.Lock()
 		s.failed[brand] = time.Now()
 		s.mu.Unlock()
@@ -147,11 +165,7 @@ func (s *Store) local(id, name string) (path, contentType string, err error) {
 	return path, "image/png", os.Rename(path+".tmp", path)
 }
 
-func (s *Store) fetch(file, ext, path string) error {
-	u := s.baseURL + url.PathEscape(file)
-	if ext == ".png" {
-		u += "?width=400" // big photos/PNGs: ask Commons for a small version
-	}
+func (s *Store) fetch(u, ext, path string) error {
 	req, err := http.NewRequest(http.MethodGet, u, nil)
 	if err != nil {
 		return err

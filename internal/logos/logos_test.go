@@ -88,3 +88,36 @@ func TestGameLogoFromSteam(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A game in neither Commons nor Steam (iRacing bought outside Steam) gets the maker's own download,
+// only with downloads on; Steam's copy still comes first (D-285).
+func TestGameLogoOfficial(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Write([]byte(`<?xml version="1.0"?><svg viewBox="0 0 10 2"></svg>`))
+	}))
+	defer srv.Close()
+	old := officialFiles["game:iracing"]
+	officialFiles["game:iracing"] = srv.URL + "/iracing-logo-white.svg"
+	defer func() { officialFiles["game:iracing"] = old }()
+
+	s := New(t.TempDir())
+	if _, _, err := s.Get("game:iracing", false); !errors.Is(err, ErrNoLogo) {
+		t.Error("downloads off:", err)
+	}
+	p, ct, err := s.Get("game:iracing", true)
+	if err != nil || ct != "image/svg+xml" || !strings.HasSuffix(p, ".svg") {
+		t.Fatal(p, ct, err)
+	}
+	if _, _, err := s.Get("game:iracing", false); err != nil || calls != 1 {
+		t.Error("kept once downloaded:", err, calls)
+	}
+	steam := t.TempDir() + "/logo.png"
+	os.WriteFile(steam, []byte("\x89PNG\r\n\x1a\n..."), 0o644)
+	s2 := New(t.TempDir())
+	s2.Local = func(string) string { return steam }
+	if _, ct, err := s2.Get("game:iracing", true); err != nil || ct != "image/png" || calls != 1 {
+		t.Error("Steam's copy first:", ct, err, calls)
+	}
+}
