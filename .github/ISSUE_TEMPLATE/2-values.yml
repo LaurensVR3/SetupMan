@@ -16,6 +16,9 @@ body:
         - Assetto Corsa EVO (AC EVO)
         - Assetto Corsa Rally (AC Rally)
         - Le Mans Ultimate (LMU)
+        - iRacing
+        - RaceRoom Racing Experience
+        - Automobilista 2 (AMS2)
     validations:
       required: true
   - type: dropdown

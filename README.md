@@ -26,6 +26,17 @@
   <a href="https://github.com/LaurensVR3/SetupMan/discussions"><b>Discussions</b></a>
 </p>
 
+> [!IMPORTANT]
+> **Do you drive Le Mans Ultimate, iRacing, RaceRoom or Automobilista 2? Your feedback is wanted most.**
+> SetupMan is made by one sim racer, on one sim rig. LMU has only been driven a little, and iRacing, RaceRoom and AMS2
+> have never been driven with SetupMan at all: they were built from the games' documentation and open-source tools.
+> I'd love to hear what works, what doesn't and what you would use SetupMan for in your game, so it grows into the tool
+> *you* need. A short [test report](https://github.com/LaurensVR3/SetupMan/issues/new?template=3-test-report.yml)
+> ("everything worked" counts too), a [problem](https://github.com/LaurensVR3/SetupMan/issues/new?template=1-problem.yml),
+> an [idea](https://github.com/LaurensVR3/SetupMan/issues/new?template=4-idea.yml) or a post in the
+> [Discussions](https://github.com/LaurensVR3/SetupMan/discussions) all help. What to try first:
+> [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
+
 ![Lap analysis in 3D: two laps on the real track at Watkins Glen, with the graphs below](docs/images/lap-analysis-3d.jpg)
 
 <p align="center"><a href="https://youtube.com/shorts/Vt2xNsNmqpQ"><b>▶ Watch SetupMan in a short video</b></a></p>
@@ -180,8 +191,10 @@ checksum next to the download.
 
 ## Feedback
 
-SetupMan 1.0 is tested on one sim rig, with all five games. Your PC, cars, tracks and mods are different, so reports from
-players make it better quickly. What helps most right now is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
+SetupMan is made by one sim racer and tested on one sim rig. ACC, AC, AC EVO and AC Rally are driven there regularly; **Le Mans
+Ultimate only a little, and iRacing, RaceRoom and AMS2 not at all**. For those four games, players decide what SetupMan
+becomes: tell what works, what doesn't, and what you would want it to do for you. Your PC, cars, tracks and mods are
+different too, so reports from players make it better quickly. What helps most right now is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
 The easiest way to report: in SetupMan, **Settings → About → Feedback**. Each button opens a short form with your version filled in:
 
 - **Report a problem**: something is wrong, missing or doesn't start;

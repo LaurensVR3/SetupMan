@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        All four games were driven on one sim rig. Your PC, cars, tracks and mods are different, so every report helps. Tick what you tried and worked; about ten minutes of driving is enough. What to test first is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
+        ACC, AC, AC EVO and AC Rally were driven on one sim rig, Le Mans Ultimate only a little, and iRacing, RaceRoom and AMS2 not at all yet. Your PC, cars, tracks and mods are different, so every report helps, most of all for those last four games. Tick what you tried and worked; about ten minutes of driving is enough. What to test first is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
   - type: dropdown
     id: game
     attributes:
@@ -16,6 +16,9 @@ body:
         - Assetto Corsa EVO (AC EVO)
         - Assetto Corsa Rally (AC Rally)
         - Le Mans Ultimate (LMU)
+        - iRacing
+        - RaceRoom Racing Experience
+        - Automobilista 2 (AMS2)
     validations:
       required: true
   - type: dropdown
@@ -55,6 +58,12 @@ body:
     attributes:
       label: What was off, or what was good?
       description: For anything that didn't work, what you saw. Car and track or stage help, and for a mod its name.
+  - type: input
+    id: program
+    attributes:
+      label: Program name (iRacing, RaceRoom, AMS2)
+      description: "While the game runs: Task Manager → Details. SetupMan looks for iRacingSim64DX11.exe, RRRE64.exe and AMS2AVX.exe; these names are not confirmed yet."
+      placeholder: "RRRE64.exe"
   - type: input
     id: gameversion
     attributes:

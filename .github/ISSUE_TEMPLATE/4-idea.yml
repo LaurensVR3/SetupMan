@@ -29,6 +29,9 @@ body:
         - Assetto Corsa EVO (AC EVO)
         - Assetto Corsa Rally (AC Rally)
         - Le Mans Ultimate (LMU)
+        - iRacing
+        - RaceRoom Racing Experience
+        - Automobilista 2 (AMS2)
         - A game or platform SetupMan doesn't support yet (say which above)
   - type: input
     id: version
