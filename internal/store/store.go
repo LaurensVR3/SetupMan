@@ -152,6 +152,9 @@ func migrate(db *sql.DB) error {
 	if err := ensurePacks(db); err != nil { // data packs (D-201)
 		return err
 	}
+	if err := ensureVideo(db); err != nil { // lap video (D-287)
+		return err
+	}
 	if v < 12 || added { // a table or column was missing: what was indexed without it is incomplete
 		if err := telemetryReindex(db); err != nil {
 			return err

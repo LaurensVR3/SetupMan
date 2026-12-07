@@ -1342,3 +1342,95 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .t3d-place p { margin: 0; }
 .t3d-place form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .t3d-place label { display: grid; gap: 4px; flex: 1 1 100%; }
+
+/* lap video in the top bar (D-287): a red REC pill while OBS records, otherwise a quiet button */
+.video-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+.video-btn:hover:not(:disabled) { border-color: var(--kerb); color: var(--kerb); }
+.video-btn i { background: var(--kerb); }
+.video-btn.is-rec { background: var(--kerb); border-color: var(--kerb); color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.video-btn.is-rec i { background: #fff; animation: rec 1.6s ease-in-out infinite; }
+.video-btn.is-theirs { opacity: 1; cursor: default; }
+.video-off { color: var(--ink-3, var(--ink-2)); background: var(--surface-2); text-decoration: none; }
+.video-off i { background: transparent; border: 1.5px solid currentColor; }
+@media (prefers-reduced-motion: reduce) { .video-btn.is-rec i { animation: none; } }
+
+/* Settings → Lap video (D-287) */
+.video-conn { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line); margin: 4px 0 12px; }
+.video-conn.is-ok { background: var(--ok-bg); border-color: transparent; }
+.video-conn.is-off { background: var(--surface-2); }
+.video-conn-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--ink-3); }
+.video-conn.is-ok .video-conn-dot { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 22%, transparent); }
+.video-conn-text { display: grid; gap: 2px; flex: 1; min-width: 0; font-size: 14px; }
+.video-conn-text b { font-size: 15px; }
+.video-conn.is-ok .video-conn-text b { color: var(--ok); }
+.video-conn-text span { color: var(--ink-2); overflow-wrap: anywhere; }
+.video-warn { display: grid; gap: 10px; background: var(--dup-bg); color: var(--dup); margin-bottom: 12px; }
+.video-warn .btn { justify-self: start; }
+.video-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink); }
+.video-folder { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 6px 10px; background: var(--surface-2); border-radius: 6px; font-size: 13px; }
+.inline-number { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.inline-number input { width: 6.5em; }
+
+/* Lap analysis → Video (D-287): a dark stage like a broadcast monitor; SetupMan's own overlay on it */
+.lv-card { display: grid; gap: 12px; outline: none; }
+.lv-head { flex-wrap: wrap; gap: 10px; }
+.lv-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); margin-left: auto; cursor: pointer; }
+.lv-stage { display: grid; gap: 6px; background: #0b0d10; border-radius: 10px; padding: 6px; }
+.lv-side { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.lv-ghost { grid-template-areas: "a"; }
+.lv-ghost .lv-frame { grid-area: a; }
+.lv-frame { position: relative; margin: 0; min-width: 0; border-radius: 6px; overflow: hidden; background: #000; box-shadow: inset 0 0 0 2px var(--c); }
+.lv-ghost .lv-frame { box-shadow: none; }
+.lv-top { opacity: var(--ghost); pointer-events: none; }
+.lv-diff { opacity: 1; mix-blend-mode: difference; }
+.video-inputs { display: grid; gap: 10px; }
+.video-input-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.video-input-label { min-width: 140px; font-weight: 600; font-size: 13px; }
+.video-shortcut { width: 190px; font-family: var(--display); text-align: center; cursor: pointer; caret-color: transparent; }
+.video-shortcut:focus { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); }
+.video-input-hint { font-size: 12px; color: var(--ink-3); }
+.video-button-name { min-width: 190px; padding: 5px 10px; border-radius: 6px; background: var(--surface-2); font-size: 13px; }
+.video-button-name.is-none { color: var(--ink-3); }
+.video-input-error { margin: 0; color: var(--bad); font-size: 13px; }
+/* overlay: the telemetry stays fully visible above the see-through second lap */
+.lv-ghost .lv-frame:not(.lv-top) .lv-hud { z-index: 2; }
+.lv-ghost-hud { grid-area: a; position: relative; z-index: 3; pointer-events: none; }
+.lv-frame video { display: block; width: 100%; height: auto; max-height: 72vh; background: #000; cursor: pointer; }
+.lv-failed { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; margin: 0; color: #fff; background: rgb(0 0 0 / .7); text-align: center; font-size: 14px; }
+.lv-hud { position: absolute; inset: 0; pointer-events: none; color: #fff; font-family: var(--display); }
+.lv-hud > * { position: absolute; background: rgb(8 10 14 / .72); backdrop-filter: blur(4px); border-radius: 6px; line-height: 1; }
+.lv-tag { top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; font-size: 14px; letter-spacing: .02em; }
+.lv-tag i { width: 9px; height: 9px; border-radius: 50%; }
+.lv-clock { top: 10px; left: 50%; transform: translateX(-50%); padding: 6px 12px; font-size: 22px; font-variant-numeric: tabular-nums; }
+.lv-gap { top: 10px; right: 10px; padding: 6px 10px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.lv-gap.is-gain { background: #0f6b3a; color: #fff; }
+.lv-gap.is-loss { background: #b3261e; color: #fff; }
+.lv-gauges { bottom: 10px; left: 10px; display: flex; align-items: flex-end; gap: 10px; padding: 8px 12px; }
+.lv-speed { display: grid; justify-items: end; gap: 3px; min-width: 3.2em; }
+.lv-speed b { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lv-speed small { font-size: 11px; opacity: .7; }
+.lv-gear { font-size: 30px; font-weight: 600; min-width: 1em; text-align: center; color: #ffd166; }
+.lv-pedals { display: flex; gap: 4px; height: 38px; }
+.lv-pedal { position: relative; width: 9px; background: rgb(255 255 255 / .14); border-radius: 3px; overflow: hidden; }
+.lv-pedal i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 3px; }
+.lv-br i { background: #ff4d5a; }
+.lv-th i { background: #3ddc84; }
+.lv-wheel { width: 38px; height: 38px; border-radius: 50%; border: 3px solid rgb(255 255 255 / .8); display: grid; place-items: center; }
+.lv-wheel i { width: 100%; height: 3px; background: rgb(255 255 255 / .8); }
+.lv-hud-ghost .lv-tag { top: auto; bottom: 10px; left: auto; right: 10px; }
+.lv-hud-ghost .lv-gap { top: auto; bottom: 46px; }
+@media (max-width: 600px) {
+  .lv-clock { font-size: 16px; } .lv-speed b, .lv-gear { font-size: 22px; } .lv-gap { font-size: 14px; }
+  .lv-pedals, .lv-wheel { height: 28px; } .lv-wheel { width: 28px; }
+}
+.lv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lv-play { min-width: 5.5em; }
+.lv-range { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.lv-hint { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+.lv-laps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.lv-laps li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; padding: 4px 0; border-top: 1px solid var(--line); }
+.lv-lap-name { font-weight: 600; min-width: 4.5em; }
+.lv-sync { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
+.lv-delay { font-variant-numeric: tabular-nums; color: var(--ink); }
+.lv-laps .btn-link.on { color: var(--dup); font-weight: 600; }
+.lv-missing { margin: 0; font-size: 13px; color: var(--ink-3); }

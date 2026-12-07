@@ -4,9 +4,10 @@ import { useRoute } from "vue-router";
 import { store } from "../store.js";
 import { get } from "../api.js";
 import { SetupSelect } from "./SetupSelect.js";
+import { VideoControl } from "./VideoControl.js";
 
 export const TopBar = {
-  components: { SetupSelect },
+  components: { SetupSelect, VideoControl },
   setup() {
     const live = computed(() => store.live);
     // What is being recorded (laps per setup, D-44); refreshed whenever something changes.
@@ -39,6 +40,7 @@ export const TopBar = {
         <router-link v-if="rec.active" :to="rec.setupId ? '/setup/' + rec.setupId : '/'" class="live live-rec" :title="rec.setupName ? 'Lap times are recorded for ' + rec.setupName : 'Lap times are recorded; SetupMan is not sure which setup you are using'">
           <i></i><span class="live-text">Recording laps<template v-if="rec.setupName">: {{ rec.setupName }}</template><template v-else> (setup unknown)</template></span>
         </router-link>
+        <VideoControl />
         <span v-if="live === 'driving'" class="live live-driving" :title="'You are driving in ' + (store.liveGame || 'the game') + '. SetupMan waits with changes until you stop.'">
           <i></i><span class="live-text">Driving in {{ store.liveGame || 'the game' }}</span>
         </span>

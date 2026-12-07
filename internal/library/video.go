@@ -1,0 +1,1021 @@
+package library
+
+// Lap video (spec D-287, D-288): SetupMan drives OBS Studio over its WebSocket server. It starts and
+// stops recordings (automatically from leaving the pits, or by the user), asks OBS how far the
+// recording is to know the video time of every lap line crossing, and puts lap chapters in the file.
+// Everything runs in one goroutine (videoCtl.run); the live loop only hands it a snapshot every tick.
+// Nothing here writes to a game folder. Recordings go to SetupMan's own video folder; OBS's own
+// recording folder is put back right after the recording started.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"setupman/internal/game"
+	"setupman/internal/games/gamekit"
+	"setupman/internal/input"
+	"setupman/internal/obs"
+	"setupman/internal/settings"
+	"setupman/internal/store"
+)
+
+const (
+	videoRetry    = 15 * time.Second // try to reach OBS again this often while lap video is enabled
+	videoReqWait  = 3 * time.Second  // one OBS request
+	videoAnchorN  = 5                // first recording-status readings used to place the video in time
+	videoAnchorOK = 150 * time.Millisecond
+)
+
+// videoPitStop: auto mode stops a recording after the car stood this long in the pits (outside races).
+var videoPitStop = 30 * time.Second
+
+// VideoStatus is what the pages show about lap video.
+type VideoStatus struct {
+	Enabled   bool      `json:"enabled"`
+	Mode      string    `json:"mode"`
+	Connected bool      `json:"connected"`
+	Error     string    `json:"error,omitempty"`
+	OBS       string    `json:"obs,omitempty"`
+	Format    string    `json:"format,omitempty"`
+	Playable  bool      `json:"playable"`             // the browser can play OBS's recording format
+	Chapters  bool      `json:"chapters"`             // OBS puts lap chapters in the file (Hybrid MP4, OBS 30.2+)
+	SetDir    bool      `json:"setDir"`               // OBS can be told where to record
+	TooOld    bool      `json:"tooOld"`               // OBS older than 30: recording works, folder and chapters don't
+	Streaming bool      `json:"streaming"`            // OBS is streaming (recording does not touch the stream)
+	Recording bool      `json:"recording"`            // OBS records right now
+	Owned     bool      `json:"owned"`                // … a recording SetupMan started
+	Since     time.Time `json:"since"`                // when the recording started
+	Game      string    `json:"game,omitempty"`       // game the recording belongs to
+	Laps      int       `json:"laps"`                 // laps placed in the current recording
+	Folder    string    `json:"folder"`               // where SetupMan's recordings go
+	FileID    int64     `json:"fileId,omitempty"`     // the current recording's library row
+	Warning   string    `json:"warning,omitempty"`    // e.g. a recording format the browser can't play
+	Busy      string    `json:"busy,omitempty"`       // what is being done right now
+	InputErr  string    `json:"inputError,omitempty"` // the hotkey cannot be used (another program has it)
+	Version   string    `json:"wsVersion,omitempty"`  // obs-websocket version
+}
+
+// videoSnap is one live-loop tick of one game, handed to the controller.
+type videoSnap struct {
+	game      string
+	running   bool // the game runs
+	session   int64
+	kind      string
+	live      bool // driving (not paused, not in a menu or replay)
+	inPits    bool
+	at        time.Time // when the telemetry was read
+	lapMs     int       // the game's current lap clock, ms
+	lapKnown  bool
+	completed int        // laps completed in the session
+	laps      []videoLap // laps the recorder stored in this tick
+}
+
+type videoLap struct {
+	id    int64
+	ms    int
+	start time.Time // wall clock of the lap's start line crossing (zero = unknown)
+}
+
+type videoMsg struct {
+	snap   *videoSnap
+	apply  bool                // settings changed
+	record *bool               // the user starts (true) or stops (false) a recording
+	obsFix bool                // apply the recommended OBS settings
+	test   bool                // connect now (Settings: Test connection)
+	toggle bool                // hotkey or controller button: start or stop
+	watch  chan *input.Watcher // hand out the input watcher (learning a button)
+	reply  chan error          // for record, obsFix and test
+}
+
+// videoCtl is the lap video controller.
+type videoCtl struct {
+	l    *Library
+	in   chan videoMsg
+	quit chan chan struct{}
+
+	mu     sync.Mutex
+	status VideoStatus
+
+	// owned by the run goroutine
+	cfg       settings.Video
+	cli       *obs.Client
+	ver       obs.Version
+	lastTry   time.Time
+	cur       *videoRec
+	lastOut   time.Time // auto mode: when the car was last out of the pits
+	wantRec   bool      // manual mode: the user wants a recording
+	sessions  map[string]int64
+	restoreTo string // OBS's own recording folder, to put back once the recording started
+	inp       *input.Watcher
+	inpKey    string    // hotkey and button the watcher has
+	lastPress time.Time // hotkey/button presses closer together than a second count once
+}
+
+// videoRec is the recording in progress.
+type videoRec struct {
+	file    store.VideoFile
+	owned   bool
+	game    string
+	started time.Time // when SetupMan saw it start
+	anchors int       // recording-status readings used for the time of the first frame
+	bestRTT time.Duration
+	laps    int
+	pathAt  time.Time // when to look for the file in the video folder
+}
+
+func (l *Library) video() *videoCtl {
+	l.vidMu.Lock()
+	defer l.vidMu.Unlock()
+	if l.vid == nil {
+		l.vid = &videoCtl{l: l, in: make(chan videoMsg, 64), quit: make(chan chan struct{}), sessions: map[string]int64{}}
+		go l.vid.run()
+	}
+	return l.vid
+}
+
+// videoStarted reports whether the controller runs (it starts once lap video is enabled or used).
+func (l *Library) videoStarted() bool {
+	l.vidMu.Lock()
+	defer l.vidMu.Unlock()
+	return l.vid != nil
+}
+
+// VideoStatus returns the lap video state.
+func (l *Library) VideoStatus() VideoStatus {
+	v := l.video()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.status
+}
+
+// VideoRecord starts (on) or stops a recording by the user's hand (hotkey, wheel button, web page).
+func (l *Library) VideoRecord(on bool) error { return l.video().ask(videoMsg{record: &on}) }
+
+// VideoFixOBS applies the recommended OBS settings (recording format) after the user confirmed.
+func (l *Library) VideoFixOBS() error { return l.video().ask(videoMsg{obsFix: true}) }
+
+// VideoTest connects to OBS now and reports why it can't.
+func (l *Library) VideoTest() error { return l.video().ask(videoMsg{test: true}) }
+
+func (v *videoCtl) ask(m videoMsg) error {
+	m.reply = make(chan error, 1)
+	select {
+	case v.in <- m:
+	case <-time.After(5 * time.Second):
+		return errors.New("lap video is busy, try again")
+	}
+	select {
+	case err := <-m.reply:
+		return err
+	case <-time.After(20 * time.Second):
+		return errors.New("OBS did not answer in time")
+	}
+}
+
+// videoApply tells the controller the settings changed.
+func (l *Library) videoApply() {
+	if !l.Settings().Video.Enabled && !l.videoStarted() {
+		return
+	}
+	select {
+	case l.video().in <- videoMsg{apply: true}:
+	default:
+	}
+}
+
+// videoStop stops a recording SetupMan started (SetupMan quits) and ends the controller.
+func (l *Library) videoStop() {
+	if !l.videoStarted() {
+		return
+	}
+	done := make(chan struct{})
+	select {
+	case l.video().quit <- done:
+		select {
+		case <-done:
+		case <-time.After(8 * time.Second):
+		}
+	case <-time.After(2 * time.Second):
+	}
+}
+
+// videoFeed hands one tick of one game to the controller (from the live loop).
+func (l *Library) videoFeed(g game.Game, t game.Telemetry, running bool, at time.Time) {
+	if !l.Settings().Video.Enabled && !l.videoStarted() {
+		return
+	}
+	s := &videoSnap{game: g.ID(), running: running, at: at, live: running && t.Live && !t.Off, inPits: inPits(t),
+		lapMs: t.CurrentLapMs, lapKnown: t.CurrentKnown, completed: t.CompletedLaps}
+	l.recMu.Lock()
+	if r := l.recs[g.ID()]; r != nil {
+		s.session, s.kind = r.sessionID, r.kind
+		s.laps, r.newLaps = r.newLaps, nil
+	}
+	l.recMu.Unlock()
+	select {
+	case l.video().in <- videoMsg{snap: s}:
+	default:
+		log.Printf("lap video: busy, a tick of %s was skipped", g.ID())
+	}
+}
+
+// folder is where SetupMan's recordings go.
+func (v *videoCtl) folder() string {
+	if v.cfg.Folder != "" {
+		return v.cfg.Folder
+	}
+	if d := gamekit.Videos(); d != "" {
+		return filepath.Join(d, "SetupMan")
+	}
+	return filepath.Join(filepath.Dir(v.l.TelemetryDir), "video")
+}
+
+func (v *videoCtl) setStatus(fn func(s *VideoStatus)) {
+	v.mu.Lock()
+	before := v.status
+	fn(&v.status)
+	changed := before != v.status
+	v.mu.Unlock()
+	if changed {
+		v.l.publish(Event{Type: "video"})
+	}
+}
+
+func (v *videoCtl) run() {
+	defer guard("lap video")
+	v.cfg = v.l.Settings().Video
+	v.recover()
+	v.showConfig()
+	if v.cfg.Enabled {
+		v.connect(true)
+	}
+	v.updateInput()
+	retry := time.NewTicker(videoRetry)
+	defer retry.Stop()
+	for {
+		var events <-chan obs.Event
+		var done <-chan struct{}
+		if v.cli != nil {
+			events, done = v.cli.Events(), v.cli.Done()
+		}
+		select {
+		case m := <-v.in:
+			v.handle(m)
+		case e, ok := <-events:
+			if ok {
+				v.event(e)
+			}
+		case <-done:
+			v.lost(v.cli.Err())
+		case <-retry.C:
+			v.connect(false)
+		case reply := <-v.quit:
+			if v.cur != nil && v.cur.owned && v.cli != nil {
+				v.stop("SetupMan quits")
+			}
+			if v.cli != nil {
+				v.cli.Close()
+			}
+			if v.inp != nil {
+				v.inp.Close()
+			}
+			close(reply)
+			return
+		}
+	}
+}
+
+func (v *videoCtl) showConfig() {
+	f := v.folder()
+	v.setStatus(func(s *VideoStatus) { s.Enabled, s.Mode, s.Folder = v.cfg.Enabled, v.cfg.Mode, f })
+}
+
+func (v *videoCtl) handle(m videoMsg) {
+	var err error
+	switch {
+	case m.apply:
+		old := v.cfg
+		v.cfg = v.l.Settings().Video
+		v.showConfig()
+		if !v.cfg.Enabled {
+			if v.cur != nil && v.cur.owned {
+				v.stop("lap video disabled")
+			}
+			v.disconnect("")
+		} else if old.Address != v.cfg.Address || old.Password != v.cfg.Password || !old.Enabled {
+			v.disconnect("")
+			v.connect(true)
+		} else if v.cli == nil {
+			v.connect(true)
+		}
+		if v.cfg.Mode != settings.VideoManual {
+			v.wantRec = false
+		}
+		v.updateInput()
+	case m.test:
+		v.disconnect("")
+		err = v.connect(true)
+	case m.record != nil:
+		err = v.userRecord(*m.record)
+	case m.obsFix:
+		err = v.fixOBS()
+	case m.snap != nil:
+		v.tick(m.snap)
+	case m.toggle:
+		if time.Since(v.lastPress) < time.Second {
+			break
+		}
+		v.lastPress = time.Now()
+		on := v.cur == nil
+		if err := v.userRecord(on); err != nil {
+			log.Printf("lap video: start/stop by hotkey or button: %v", err)
+		}
+	case m.watch != nil:
+		w, err := v.watcher()
+		m.watch <- w
+		if err != nil {
+			log.Printf("lap video: %v", err)
+		}
+	}
+	if m.reply != nil {
+		m.reply <- err
+	}
+}
+
+// connect reaches OBS when lap video is enabled (now = also right after a failed try).
+func (v *videoCtl) connect(now bool) error {
+	if !v.cfg.Enabled {
+		return errors.New("lap video is disabled in Settings")
+	}
+	if v.cli != nil {
+		return nil
+	}
+	if !now && time.Since(v.lastTry) < videoRetry-time.Second {
+		return nil
+	}
+	v.lastTry = time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	c, err := obs.Dial(ctx, v.cfg.Address, v.cfg.Password)
+	if err != nil {
+		v.setStatus(func(s *VideoStatus) { s.Connected, s.Error = false, err.Error() })
+		return err
+	}
+	ver, err := c.Version(ctx)
+	if err != nil {
+		c.Close()
+		v.setStatus(func(s *VideoStatus) { s.Connected, s.Error = false, err.Error() })
+		return err
+	}
+	v.cli, v.ver = c, ver
+	log.Printf("lap video: connected to OBS %s (obs-websocket %s)", ver.OBS, ver.WebSocket)
+	v.refresh(ctx)
+	// a recording that is already going: SetupMan's own (it restarted) or the user's
+	if st, err := c.RecordStatus(ctx); err == nil && v.cur == nil {
+		own := v.ownOpenFile()
+		switch {
+		case st.Active:
+			v.attach(ctx, st, own)
+		case own != nil:
+			v.closeOld(*own) // OBS stopped while SetupMan was not running
+		}
+	}
+	return nil
+}
+
+// refresh reads OBS's version, recording format and streaming state for the status.
+func (v *videoCtl) refresh(ctx context.Context) {
+	if v.cli == nil {
+		return
+	}
+	format, _ := v.cli.RecordFormat(ctx)
+	streaming, _ := v.cli.StreamActive(ctx)
+	ver := v.ver
+	warn := ""
+	switch {
+	case format != "" && !obs.Playable(format):
+		warn = fmt.Sprintf("OBS records in %s, which the browser can't play. Apply the recommended OBS settings to record in MP4.", strings.ToUpper(format))
+	case !ver.AtLeast(30, 0):
+		warn = "OBS " + ver.OBS + " is older than version 30: SetupMan can't choose the recording folder or add lap chapters. Update OBS for the full lap video."
+	}
+	v.setStatus(func(s *VideoStatus) {
+		s.Connected, s.Error, s.OBS, s.Version, s.Format = true, "", ver.OBS, ver.WebSocket, format
+		s.Playable = obs.Playable(format)
+		s.Chapters = ver.Has("CreateRecordChapter") && format == "hybrid_mp4"
+		s.SetDir = ver.Has("SetRecordDirectory")
+		s.TooOld = !ver.AtLeast(30, 0)
+		s.Streaming, s.Warning = streaming, warn
+	})
+}
+
+func (v *videoCtl) disconnect(why string) {
+	if v.cli != nil {
+		v.cli.Close()
+		v.cli = nil
+	}
+	v.setStatus(func(s *VideoStatus) { s.Connected, s.Error = false, why })
+}
+
+// lost: the connection to OBS ended (OBS closed). A recording in progress is finished as far as known.
+func (v *videoCtl) lost(err error) {
+	v.cli = nil
+	msg := "OBS closed the connection"
+	if err != nil && !errors.Is(err, obs.ErrClosed) {
+		msg = err.Error()
+	}
+	log.Printf("lap video: %s", msg)
+	if v.cur != nil {
+		v.finish("", "the connection to OBS ended")
+	}
+	v.setStatus(func(s *VideoStatus) { s.Connected, s.Error = false, msg })
+}
+
+func (v *videoCtl) ctx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), videoReqWait)
+}
+
+// tick follows the game: starts and stops recordings in auto mode and places completed laps.
+func (v *videoCtl) tick(s *videoSnap) {
+	if !v.cfg.Enabled {
+		return
+	}
+	if s.running && v.cli == nil {
+		v.connect(false)
+	}
+	if v.cur != nil && v.cli != nil && s.running && (v.cur.game == "" || v.cur.game == s.game) {
+		v.anchor()
+		for _, lp := range s.laps {
+			v.placeLap(s, lp)
+		}
+		if v.cur.file.Path == "" && !v.cur.pathAt.IsZero() && time.Now().After(v.cur.pathAt) {
+			v.findPath()
+		}
+	}
+	if s.session != 0 {
+		v.sessions[s.game] = s.session
+	}
+	if v.cfg.Mode == settings.VideoManual || v.cli == nil {
+		return
+	}
+	// auto mode (D-287): from leaving the pits until back in the pits, or the session or game ends
+	switch {
+	case !s.running || s.session == 0:
+		if v.cur != nil && v.cur.owned && v.cur.game == s.game {
+			v.stop("the session ended")
+		}
+	case !s.live:
+		// pause, replay, menus: keep things as they are
+	case !s.inPits:
+		v.lastOut = time.Now()
+		if v.cur == nil {
+			v.start(s.game, s.session)
+		}
+	case v.cur != nil && v.cur.owned && v.cur.game == s.game && s.kind != "race" && time.Since(v.lastOut) >= videoPitStop:
+		v.stop("back in the pits")
+	}
+}
+
+// userRecord: the user starts or stops a recording (any mode).
+func (v *videoCtl) userRecord(on bool) error {
+	if !v.cfg.Enabled {
+		return errors.New("lap video is disabled in Settings")
+	}
+	if err := v.connect(true); err != nil {
+		return err
+	}
+	v.wantRec = on
+	if on {
+		if v.cur != nil {
+			return nil
+		}
+		g, sess := v.l.runningSession()
+		return v.start(g, sess)
+	}
+	if v.cur == nil {
+		return nil
+	}
+	if !v.cur.owned {
+		return errors.New("this recording was started in OBS: stop it in OBS")
+	}
+	v.stop("stopped by the user")
+	return nil
+}
+
+// runningSession is the game with a session SetupMan records, if any.
+func (l *Library) runningSession() (string, int64) {
+	l.recMu.Lock()
+	defer l.recMu.Unlock()
+	ids := make([]string, 0, len(l.recs))
+	for id, r := range l.recs {
+		if r != nil && r.sessionID != 0 {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	if len(ids) == 0 {
+		return "", 0
+	}
+	return ids[0], l.recs[ids[0]].sessionID
+}
+
+// start begins a recording in SetupMan's video folder.
+func (v *videoCtl) start(gameID string, session int64) error {
+	ctx, cancel := v.ctx()
+	defer cancel()
+	st, err := v.cli.RecordStatus(ctx)
+	if err != nil {
+		return err
+	}
+	if st.Active { // the user records already: use their recording, never stop it
+		v.attach(ctx, st, nil)
+		return nil
+	}
+	dir := v.folder()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		v.setStatus(func(s *VideoStatus) { s.Error = "the video folder can't be created: " + err.Error() })
+		return err
+	}
+	v.restoreTo = ""
+	if v.ver.Has("SetRecordDirectory") {
+		if prev, err := v.cli.RecordDirectory(ctx); err == nil && !samePath(prev, dir) {
+			if err := v.cli.SetRecordDirectory(ctx, dir); err == nil {
+				v.restoreTo = prev
+			}
+		}
+	}
+	format, _ := v.cli.RecordFormat(ctx)
+	if err := v.cli.StartRecord(ctx); err != nil {
+		v.putBackDir()
+		v.setStatus(func(s *VideoStatus) { s.Error = err.Error() })
+		return err
+	}
+	now := time.Now()
+	f := store.VideoFile{Game: gameID, SessionID: session, Owned: true, Zero: now, Status: store.VideoRecording, Format: format, OBS: v.ver.OBS}
+	if err := v.l.db.InsertVideoFile(&f); err != nil {
+		log.Printf("lap video: %v", err)
+	}
+	v.cur = &videoRec{file: f, owned: true, game: gameID, started: now, pathAt: now.Add(3 * time.Second)}
+	what := "no game running"
+	if gameID != "" {
+		what = fmt.Sprintf("%s, session %d", gameID, session)
+	}
+	log.Printf("lap video: recording started (%s, folder %s)", what, dir)
+	v.anchor()
+	v.showRec()
+	return nil
+}
+
+// attach follows a recording that was already going (started in OBS, or by SetupMan before a restart).
+func (v *videoCtl) attach(ctx context.Context, st obs.RecordStatus, own *store.VideoFile) {
+	now := time.Now()
+	if own != nil {
+		v.cur = &videoRec{file: *own, owned: own.Owned, game: own.Game, started: own.Zero}
+		log.Printf("lap video: continuing recording %d after a restart", own.ID)
+	} else {
+		g, sess := v.l.runningSession()
+		format, _ := v.cli.RecordFormat(ctx)
+		f := store.VideoFile{Game: g, SessionID: sess, Zero: now.Add(-time.Duration(st.DurationMs) * time.Millisecond), Status: store.VideoRecording, Format: format, OBS: v.ver.OBS}
+		if err := v.l.db.InsertVideoFile(&f); err != nil {
+			log.Printf("lap video: %v", err)
+		}
+		v.cur = &videoRec{file: f, game: g, started: now}
+		log.Printf("lap video: OBS records already (started in OBS): laps are placed in that recording, SetupMan won't stop it")
+	}
+	v.anchor()
+	v.showRec()
+}
+
+// ownOpenFile is a recording SetupMan started and did not see finish (it restarted while OBS recorded).
+func (v *videoCtl) ownOpenFile() *store.VideoFile {
+	fs, err := v.l.db.VideoFilesByStatus(store.VideoRecording)
+	if err != nil || len(fs) == 0 {
+		return nil
+	}
+	f := fs[len(fs)-1]
+	return &f
+}
+
+func (v *videoCtl) showRec() {
+	c := v.cur
+	v.setStatus(func(s *VideoStatus) {
+		if c == nil {
+			s.Recording, s.Owned, s.Since, s.Game, s.Laps, s.FileID = false, false, time.Time{}, "", 0, 0
+			return
+		}
+		s.Recording, s.Owned, s.Since, s.Game, s.Laps, s.FileID = true, c.owned, c.started, c.game, c.laps, c.file.ID
+	})
+}
+
+// anchor reads how far the recording is: the time of its first frame is the reading time minus the
+// recorded duration. The first readings with a quick answer set it (later on, frames OBS skipped
+// would make the duration fall behind the clock).
+func (v *videoCtl) anchor() {
+	c := v.cur
+	if c == nil || v.cli == nil {
+		return
+	}
+	ctx, cancel := v.ctx()
+	defer cancel()
+	t0 := time.Now()
+	st, err := v.cli.RecordStatus(ctx)
+	t1 := time.Now()
+	if err != nil {
+		return
+	}
+	if !st.Active {
+		v.finish("", "OBS stopped recording")
+		return
+	}
+	rtt := t1.Sub(t0)
+	zero := t0.Add(rtt / 2).Add(-time.Duration(st.DurationMs) * time.Millisecond)
+	if c.anchors < videoAnchorN && rtt <= videoAnchorOK && (c.anchors == 0 || rtt < c.bestRTT) {
+		c.anchors++
+		c.bestRTT = rtt
+		c.file.Zero = zero
+		if err := v.l.db.SetVideoZero(c.file.ID, zero); err != nil {
+			log.Printf("lap video: %v", err)
+		}
+	} else if c.anchors >= videoAnchorN {
+		if d := zero.Sub(c.file.Zero); d > 250*time.Millisecond || d < -250*time.Millisecond {
+			log.Printf("lap video: recording %d is %v off the clock (OBS skipped or dropped frames?)", c.file.ID, d.Round(time.Millisecond))
+		}
+	} else if rtt <= videoAnchorOK {
+		c.anchors++
+	}
+}
+
+// placeLap records where a completed lap is in the recording, and puts a chapter at the new lap.
+func (v *videoCtl) placeLap(s *videoSnap, lp videoLap) {
+	c := v.cur
+	end := lp.start.Add(time.Duration(lp.ms) * time.Millisecond)
+	if lp.start.IsZero() {
+		end = s.at
+		if s.lapKnown && s.lapMs >= 0 && s.lapMs < 60000 {
+			end = s.at.Add(-time.Duration(s.lapMs) * time.Millisecond) // the new lap's clock started at the line
+		}
+	}
+	start := end.Add(-time.Duration(lp.ms) * time.Millisecond)
+	startMs := start.Sub(c.file.Zero).Milliseconds()
+	if startMs < 0 {
+		return // the lap began before the recording
+	}
+	if err := v.l.db.InsertVideoLap(store.VideoLap{LapID: lp.id, FileID: c.file.ID, StartMs: startMs, LapMs: lp.ms}); err != nil {
+		log.Printf("lap video: %v", err)
+		return
+	}
+	c.laps++
+	v.showRec()
+	if v.ver.Has("CreateRecordChapter") && c.file.Format == "hybrid_mp4" {
+		ctx, cancel := v.ctx()
+		_ = v.cli.RecordChapter(ctx, fmt.Sprintf("Lap %d", s.completed+1))
+		cancel()
+	}
+}
+
+// stop ends a recording SetupMan started.
+func (v *videoCtl) stop(why string) {
+	if v.cur == nil || !v.cur.owned || v.cli == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	path, err := v.cli.StopRecord(ctx)
+	if err != nil {
+		log.Printf("lap video: stopping the recording: %v", err)
+	}
+	v.finish(path, why)
+}
+
+// finish records a recording as ended.
+func (v *videoCtl) finish(path, why string) {
+	c := v.cur
+	if c == nil {
+		return
+	}
+	v.cur = nil
+	if path == "" {
+		path = c.file.Path
+	}
+	if path == "" && c.owned {
+		path = newestVideo(v.folder(), c.started)
+	}
+	status, size := store.VideoDone, int64(0)
+	if path != "" {
+		if fi, err := os.Stat(path); err == nil {
+			size = fi.Size()
+		} else if v.cli != nil {
+			status = store.VideoMissing // OBS may be on another PC: the file is not here
+		}
+	} else {
+		status = store.VideoMissing
+	}
+	if err := v.l.db.FinishVideoFile(c.file.ID, path, time.Now(), status, size); err != nil {
+		log.Printf("lap video: %v", err)
+	}
+	log.Printf("lap video: recording %d ended (%s): %d laps, %s", c.file.ID, why, c.laps, path)
+	v.putBackDir()
+	v.showRec()
+	v.l.publish(Event{Type: "video-file"})
+}
+
+// putBackDir gives OBS its own recording folder back.
+func (v *videoCtl) putBackDir() {
+	if v.restoreTo == "" || v.cli == nil {
+		return
+	}
+	ctx, cancel := v.ctx()
+	defer cancel()
+	if err := v.cli.SetRecordDirectory(ctx, v.restoreTo); err != nil {
+		log.Printf("lap video: putting OBS's recording folder back: %v", err)
+		return
+	}
+	v.restoreTo = ""
+}
+
+// findPath looks up the file of the recording in progress (OBS names it only when it stops).
+func (v *videoCtl) findPath() {
+	c := v.cur
+	c.pathAt = time.Time{}
+	if !c.owned {
+		return
+	}
+	if p := newestVideo(v.folder(), c.started.Add(-2*time.Second)); p != "" {
+		c.file.Path = p
+		if err := v.l.db.SetVideoPath(c.file.ID, p); err != nil {
+			log.Printf("lap video: %v", err)
+		}
+	}
+}
+
+// event handles what OBS reports by itself.
+func (v *videoCtl) event(e obs.Event) {
+	if st, ok := obs.ParseRecordState(e); ok {
+		switch st.State {
+		case obs.StateStarted:
+			v.putBackDir() // the file is open: OBS's own recordings go to its own folder again
+			if v.cur == nil && v.cfg.Enabled {
+				ctx, cancel := v.ctx()
+				if rs, err := v.cli.RecordStatus(ctx); err == nil {
+					v.attach(ctx, rs, nil) // started in OBS by the user
+				}
+				cancel()
+			}
+		case obs.StateStopped:
+			if v.cur != nil {
+				v.finish(st.Path, "stopped in OBS")
+			}
+		case obs.StatePaused:
+			log.Printf("lap video: the recording was paused in OBS: laps after the pause will be placed too late")
+		}
+		return
+	}
+	if p, ok := obs.ParseRecordFile(e); ok && v.cur != nil {
+		// OBS split the recording: the laps from here on are in a new file that starts now
+		old := v.cur
+		v.finish("", "OBS split the file")
+		f := store.VideoFile{Game: old.game, SessionID: old.file.SessionID, Owned: old.owned, Zero: time.Now(), Path: p, Status: store.VideoRecording, Format: old.file.Format, OBS: v.ver.OBS}
+		if err := v.l.db.InsertVideoFile(&f); err == nil {
+			v.cur = &videoRec{file: f, owned: old.owned, game: old.game, started: time.Now(), anchors: videoAnchorN}
+		}
+		v.showRec()
+		return
+	}
+	if e.Type == "ExitStarted" {
+		v.lost(nil)
+	}
+}
+
+// fixOBS sets OBS's recording format to one the browser plays (only after the user confirmed).
+func (v *videoCtl) fixOBS() error {
+	if err := v.connect(true); err != nil {
+		return err
+	}
+	if v.cur != nil {
+		return errors.New("OBS is recording: stop the recording first")
+	}
+	ctx, cancel := v.ctx()
+	defer cancel()
+	format := "mp4"
+	switch {
+	case v.ver.AtLeast(30, 2):
+		format = "hybrid_mp4"
+	case v.ver.AtLeast(30, 0):
+		format = "fragmented_mp4"
+	}
+	mode, err := v.cli.ProfileParameter(ctx, "Output", "Mode")
+	if err != nil {
+		return err
+	}
+	cat := "SimpleOutput"
+	if strings.EqualFold(mode, "Advanced") {
+		cat = "AdvOut"
+	}
+	key := "RecFormat2"
+	if !v.ver.AtLeast(30, 0) {
+		key = "RecFormat"
+	}
+	if err := v.cli.SetProfileParameter(ctx, cat, key, format); err != nil {
+		return err
+	}
+	log.Printf("lap video: OBS recording format set to %s (%s)", format, cat)
+	v.refresh(ctx)
+	return nil
+}
+
+// recover finishes recordings left open when SetupMan stopped unexpectedly; the connection picks up
+// one OBS still records.
+func (v *videoCtl) recover() {
+	if v.l.db == nil {
+		return
+	}
+	fs, err := v.l.db.VideoFilesByStatus(store.VideoRecording)
+	if err != nil {
+		return
+	}
+	for i, f := range fs {
+		if i == len(fs)-1 && time.Since(f.Zero) < 12*time.Hour {
+			continue // may still be recording: decided once OBS answers (attach or below)
+		}
+		v.closeOld(f)
+	}
+}
+
+// closeOld marks a recording SetupMan lost track of as done (when its file is found) or missing.
+func (v *videoCtl) closeOld(f store.VideoFile) {
+	p := f.Path
+	if p == "" && f.Owned {
+		p = newestVideo(v.folder(), f.Zero.Add(-2*time.Second))
+	}
+	status, size := store.VideoMissing, int64(0)
+	if fi, err := os.Stat(p); p != "" && err == nil {
+		status, size = store.VideoDone, fi.Size()
+	}
+	_ = v.l.db.FinishVideoFile(f.ID, p, f.Zero, status, size)
+}
+
+// newestVideo is the newest video file in dir changed after since ("" = none).
+func newestVideo(dir string, since time.Time) string {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	best, bestT := "", time.Time{}
+	for _, e := range ents {
+		if e.IsDir() {
+			continue
+		}
+		switch strings.ToLower(filepath.Ext(e.Name())) {
+		case ".mp4", ".mkv", ".mov", ".flv", ".ts", ".m3u8", ".webm":
+		default:
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil || fi.ModTime().Before(since) {
+			continue
+		}
+		if fi.ModTime().After(bestT) {
+			best, bestT = filepath.Join(dir, e.Name()), fi.ModTime()
+		}
+	}
+	return best
+}
+
+func samePath(a, b string) bool {
+	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+}
+
+// LapVideo is where a lap can be watched (for the lap analysis page).
+type LapVideo struct {
+	LapID   int64  `json:"lapId"`
+	FileID  int64  `json:"fileId"`
+	StartMs int64  `json:"startMs"` // video time of the lap's start line crossing, the user's delay included
+	LapMs   int    `json:"lapMs"`
+	Starred bool   `json:"starred"`
+	DelayMs int    `json:"delayMs"` // the file's own sync correction (already in StartMs)
+	Ready   bool   `json:"ready"`   // the recording is finished and can be played
+	Format  string `json:"format"`
+}
+
+// LapVideos returns the video of each lap that has one (lap ids from the laps table).
+func (l *Library) LapVideos(lapIDs []int64) (map[int64]LapVideo, error) {
+	out := map[int64]LapVideo{}
+	if l.db == nil {
+		return out, nil
+	}
+	vs, err := l.db.VideosOfLaps(lapIDs)
+	if err != nil {
+		return nil, err
+	}
+	delay := l.Settings().Video.DelayMs
+	for id, v := range vs {
+		out[id] = LapVideo{LapID: id, FileID: v.FileID, StartMs: v.StartMs + int64(delay+v.File.Delay), LapMs: v.LapMs, Starred: v.Starred,
+			DelayMs: v.File.Delay, Ready: v.File.Status == store.VideoDone && v.File.Path != "", Format: v.File.Format}
+	}
+	return out, nil
+}
+
+// VideoPath returns the file of a finished recording, to be played.
+func (l *Library) VideoPath(fileID int64) (string, error) {
+	if l.db == nil {
+		return "", os.ErrNotExist
+	}
+	f, err := l.db.VideoFile(fileID)
+	if err != nil || f.Status != store.VideoDone || f.Path == "" {
+		return "", os.ErrNotExist
+	}
+	return f.Path, nil
+}
+
+// StarLapVideo keeps a lap's video for good (or no longer).
+func (l *Library) StarLapVideo(lapID int64, on bool) error {
+	if l.db == nil {
+		return os.ErrNotExist
+	}
+	return l.db.StarVideoLap(lapID, on)
+}
+
+// SetVideoDelay stores the sync correction of one recording (ms, + = the picture comes later).
+func (l *Library) SetVideoDelay(fileID int64, ms int) error {
+	if l.db == nil {
+		return os.ErrNotExist
+	}
+	if ms < -5000 || ms > 5000 {
+		return errors.New("the correction must be between -5000 and 5000 ms")
+	}
+	return l.db.SetVideoDelay(fileID, ms)
+}
+
+// watcher returns the hotkey and controller watcher, started when first needed.
+func (v *videoCtl) watcher() (*input.Watcher, error) {
+	if v.inp != nil {
+		return v.inp, nil
+	}
+	w, err := input.Start(func(string) {
+		select {
+		case v.in <- videoMsg{toggle: true}:
+		default:
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	v.inp = w
+	return w, nil
+}
+
+// updateInput gives the watcher the hotkey and button from the settings (none while lap video is disabled).
+func (v *videoCtl) updateInput() {
+	hot, btn := "", (*input.Button)(nil)
+	if v.cfg.Enabled {
+		hot = v.cfg.Hotkey
+		if b := v.cfg.Button; b != nil {
+			btn = &input.Button{Device: b.Device, ID: b.ID, Button: b.Button}
+		}
+	}
+	key := hot
+	if btn != nil {
+		key += fmt.Sprintf("|%s|%d", btn.ID, btn.Button)
+	}
+	if key == v.inpKey {
+		return
+	}
+	v.inpKey = key
+	if key == "" && v.inp == nil {
+		v.setStatus(func(s *VideoStatus) { s.InputErr = "" })
+		return
+	}
+	w, err := v.watcher()
+	if err != nil {
+		v.setStatus(func(s *VideoStatus) { s.InputErr = err.Error() })
+		return
+	}
+	msg := ""
+	if err := w.SetHotkey(hot); err != nil {
+		msg = err.Error()
+	}
+	w.SetButton(btn)
+	v.setStatus(func(s *VideoStatus) { s.InputErr = msg })
+}
+
+// VideoLearn waits for the next button pressed on a wheel, button box or gamepad (Settings: learn).
+func (l *Library) VideoLearn(timeout time.Duration) (input.Button, error) {
+	ch := make(chan *input.Watcher, 1)
+	select {
+	case l.video().in <- videoMsg{watch: ch}:
+	case <-time.After(5 * time.Second):
+		return input.Button{}, errors.New("lap video is busy, try again")
+	}
+	w := <-ch
+	if w == nil {
+		return input.Button{}, input.ErrUnsupported
+	}
+	return w.Learn(timeout)
+}

@@ -15,7 +15,15 @@ export const store = reactive({
   toast: "",      // short message at the bottom of the screen
   crumbs: [], // set by each page: [{ label, to }]
   dropHint: "", // shown full-page while files are dragged over a page that accepts them
+  video: null, // lap video status (D-287), loaded while lap video is enabled
+  videoVersion: 0, // goes up when a recording finishes (lap videos may have become ready)
 });
+
+// Lap video (D-287): the OBS connection and recording state, refreshed on every "video" event.
+export async function loadVideo() {
+  if (!store.settings?.video?.enabled && !store.video) return;
+  try { store.video = await get("/api/video"); } catch { /* shown again with the next event */ }
+}
 
 let toastTimer;
 export function showToast(msg, ms = 4500) {
@@ -40,6 +48,7 @@ export function applyTheme(theme) {
 export async function loadSettings() {
   store.settings = await get("/api/settings");
   applyTheme(store.settings.theme);
+  loadVideo();
 }
 
 // Server-Sent Events: the server pushes changes; nothing polls.
@@ -61,6 +70,8 @@ export async function listen() {
     const e = JSON.parse(msg.data);
     if (e.type === "live") { store.live = e.live; store.liveGame = e.liveGame || ""; store.liveHint = e.liveHint || ""; }
     else if (e.type === "recording") store.lapVersion++;
+    else if (e.type === "video") loadVideo();
+    else if (e.type === "video-file") { store.videoVersion++; loadVideo(); }
     else store.version++;
   };
   es.onerror = () => { store.offline = true; };

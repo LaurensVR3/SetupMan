@@ -1,0 +1,196 @@
+// Settings → Lap video (D-287, D-288): OBS connection, when to record, where recordings go, sync.
+import { ref, computed, watch } from "vue";
+import { post } from "../api.js";
+import { store, showToast, loadVideo } from "../store.js";
+import { FolderPicker } from "./FolderPicker.js";
+
+export const VideoSettings = {
+  components: { FolderPicker },
+  props: { save: { type: Function, required: true } },
+  setup(props) {
+    const s = computed(() => store.settings.video || {});
+    const v = computed(() => store.video);
+    const address = ref(s.value.address || "");
+    const password = ref(s.value.password || "");
+    const showPw = ref(false);
+    const delay = ref(s.value.delayMs || 0);
+    watch(() => store.settings.video, (n) => { address.value = n?.address || ""; password.value = n?.password || ""; delay.value = n?.delayMs || 0; });
+    const testing = ref(false);
+    const fixing = ref(false);
+    const confirmFix = ref(false);
+    const picker = ref(false);
+
+    const setVideo = (fn) => props.save((n) => { n.video = { ...(n.video || {}) }; fn(n.video); }).then(loadVideo);
+    const setEnabled = (on) => setVideo((x) => { x.enabled = on; });
+    const setMode = (m) => setVideo((x) => { x.mode = m; });
+    const saveConnection = () => setVideo((x) => { x.address = address.value.trim(); x.password = password.value; });
+    const connDirty = computed(() => address.value.trim() !== (s.value.address || "") || password.value !== (s.value.password || ""));
+    const saveDelay = () => {
+      const ms = Math.round(Number(delay.value) || 0);
+      if (ms < -5000 || ms > 5000) { showToast("The video delay must be between -5000 and 5000 ms."); return; }
+      setVideo((x) => { x.delayMs = ms; });
+    };
+    const useFolder = (f) => { picker.value = false; setVideo((x) => { x.folder = f; }); };
+    const defaultFolder = () => setVideo((x) => { x.folder = ""; });
+
+    async function test() {
+      testing.value = true;
+      try {
+        if (connDirty.value) await saveConnection();
+        store.video = await post("/api/video/test", {});
+        showToast("Connected to OBS " + store.video.obs + ".");
+      } catch (e) { await loadVideo(); showToast(e.message, 8000); }
+      finally { testing.value = false; }
+    }
+    async function fixOBS() {
+      fixing.value = true;
+      try { store.video = await post("/api/video/obs-settings", {}); confirmFix.value = false; showToast("OBS now records in " + (store.video.format || "MP4").replace("_", " ").toUpperCase() + "."); }
+      catch (e) { showToast(e.message, 8000); }
+      finally { fixing.value = false; }
+    }
+    // Start/stop without leaving the game (D-288): a keyboard shortcut and/or a controller button.
+    const capturing = ref(false);
+    const learning = ref(false);
+    const keyName = (e) => {
+      const k = e.key;
+      if (/^F([1-9]|1[0-9]|2[0-4])$/.test(k)) return k;
+      if (/^[a-z0-9]$/i.test(k)) return k.toUpperCase();
+      if (e.code && /^Numpad[0-9]$/.test(e.code)) return e.code;
+      return { " ": "Space", PageUp: "PageUp", PageDown: "PageDown", Home: "Home", End: "End", Insert: "Insert", Delete: "Delete", Pause: "Pause", ScrollLock: "ScrollLock", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down" }[k] || "";
+    };
+    function onShortcutKey(e) {
+      if (e.key === "Tab") return;
+      e.preventDefault();
+      if (e.key === "Escape") { capturing.value = false; e.target.blur(); return; }
+      const key = keyName(e);
+      if (!key) return; // a modifier on its own: wait for the key
+      const parts = [];
+      if (e.ctrlKey) parts.push("Ctrl");
+      if (e.altKey) parts.push("Alt");
+      if (e.shiftKey) parts.push("Shift");
+      if (e.metaKey) parts.push("Win");
+      parts.push(key);
+      capturing.value = false;
+      e.target.blur();
+      setVideo((x) => { x.hotkey = parts.join("+"); });
+    }
+    const clearHotkey = () => setVideo((x) => { x.hotkey = ""; });
+    async function learnButton() {
+      learning.value = true;
+      try {
+        const b = await post("/api/video/learn", {});
+        await setVideo((x) => { x.button = b; });
+        showToast("Button " + b.button + " on " + b.device + " now starts and stops recording.");
+      } catch (e) { showToast(e.message, 8000); }
+      finally { learning.value = false; }
+    }
+    const clearButton = () => setVideo((x) => { x.button = null; });
+    const formatName = (f) => ({ hybrid_mp4: "Hybrid MP4", mp4: "MP4", fragmented_mp4: "Fragmented MP4", mkv: "MKV", mov: "MOV", flv: "FLV" }[f] || (f || "").toUpperCase());
+    return { s, v, address, password, showPw, delay, testing, fixing, confirmFix, picker, setEnabled, setMode, saveConnection, connDirty, saveDelay, useFolder, defaultFolder, test, fixOBS, formatName, capturing, learning, onShortcutKey, clearHotkey, learnButton, clearButton };
+  },
+  template: `
+    <section class="settings-section">
+      <h2>Lap video</h2>
+      <div class="setting">
+        <div class="setting-text">
+          <h3>Record lap video with OBS</h3>
+          <p>SetupMan starts and stops recording in OBS Studio and remembers where every lap is in the video. Lap analysis then plays each lap next to its telemetry. Requires OBS Studio 30.2 or newer with its WebSocket server enabled (OBS: Tools → WebSocket Server Settings). Streaming is not affected: OBS records and streams separately.</p>
+        </div>
+        <label class="switch switch-lg"><input type="checkbox" :checked="!!s.enabled" @change="setEnabled($event.target.checked)"><span></span><span class="sr">Record lap video with OBS</span></label>
+      </div>
+
+      <template v-if="s.enabled">
+        <div class="video-conn" :class="v && v.connected ? 'is-ok' : 'is-off'" role="status">
+          <span class="video-conn-dot" aria-hidden="true"></span>
+          <div class="video-conn-text">
+            <b v-if="v && v.connected">Connected to OBS {{ v.obs }}</b>
+            <b v-else>Not connected to OBS</b>
+            <span v-if="v && v.connected">Records in {{ formatName(v.format) }}<template v-if="v.chapters">, with a chapter at every lap</template><template v-if="v.streaming"> · streaming now (not affected)</template><template v-if="v.recording"> · recording</template></span>
+            <span v-else-if="v && v.error">{{ v.error }}</span>
+            <span v-else>SetupMan tries to reach OBS every 15 seconds while lap video is enabled.</span>
+          </div>
+          <button type="button" class="btn btn-sm" :disabled="testing" @click="test">{{ testing ? 'Connecting…' : 'Test connection' }}</button>
+        </div>
+
+        <div v-if="v && v.connected && v.warning" class="notice video-warn">
+          <p>{{ v.warning }}</p>
+          <template v-if="!v.playable">
+            <button v-if="!confirmFix" type="button" class="btn btn-sm" @click="confirmFix = true">Apply recommended OBS settings</button>
+            <span v-else class="video-confirm">
+              <span>Set OBS's recording format to {{ v.tooOld ? 'MP4' : 'Hybrid MP4' }}? No other OBS setting changes.</span>
+              <button type="button" class="btn btn-sm btn-primary" :disabled="fixing" @click="fixOBS">Set format</button>
+              <button type="button" class="btn btn-sm" @click="confirmFix = false">Cancel</button>
+            </span>
+          </template>
+        </div>
+
+        <div class="setting setting-stack">
+          <div class="setting-text">
+            <h3>OBS WebSocket server</h3>
+            <p>The address and password from OBS: Tools → WebSocket Server Settings → Show Connect Info. Leave the address empty for OBS on this PC (localhost:4455).</p>
+          </div>
+          <div class="folder-row">
+            <input v-model="address" placeholder="localhost:4455" spellcheck="false" autocomplete="off" aria-label="OBS WebSocket address">
+            <input :type="showPw ? 'text' : 'password'" v-model="password" placeholder="Password" spellcheck="false" autocomplete="new-password" aria-label="OBS WebSocket password" @keyup.enter="saveConnection">
+            <button type="button" class="btn btn-sm btn-quiet" @click="showPw = !showPw" :disabled="password.startsWith('•')">{{ showPw ? 'Hide' : 'Show' }}</button>
+            <button type="button" class="btn btn-sm" :disabled="!connDirty" @click="saveConnection">Save</button>
+          </div>
+        </div>
+
+        <div class="setting">
+          <div class="setting-text">
+            <h3>When to record</h3>
+            <p v-if="s.mode === 'manual'">Only when you start it: the Record video button at the top of every page (also on a phone or tablet on your network).</p>
+            <p v-else>From leaving the pits until 30 seconds back in the pits, or until the session ends. Races are recorded through the pit stops. The Record video button at the top of every page starts or stops a recording at any time.</p>
+          </div>
+          <div class="segmented" role="radiogroup" aria-label="When to record">
+            <button type="button" role="radio" :aria-checked="s.mode !== 'manual'" :class="{ on: s.mode !== 'manual' }" @click="setMode('auto')">Automatic</button>
+            <button type="button" role="radio" :aria-checked="s.mode === 'manual'" :class="{ on: s.mode === 'manual' }" @click="setMode('manual')">Manual</button>
+          </div>
+        </div>
+
+        <div class="setting setting-stack">
+          <div class="setting-text">
+            <h3>Start and stop from the rig</h3>
+            <p>A keyboard shortcut that works in every program, also while the game has the focus, and a button on your wheel, button box or gamepad. Each press starts or stops a recording, like the Record video button.</p>
+          </div>
+          <div class="video-inputs">
+            <div class="video-input-row">
+              <span class="video-input-label">Keyboard shortcut</span>
+              <input class="video-shortcut" readonly :value="capturing ? 'Press the keys…' : (s.hotkey || '')" placeholder="None" aria-label="Keyboard shortcut to start and stop recording" @focus="capturing = true" @blur="capturing = false" @keydown="onShortcutKey">
+              <button v-if="s.hotkey" type="button" class="btn btn-sm btn-quiet" @click="clearHotkey">Remove</button>
+              <span class="video-input-hint">Click the field and press the keys, e.g. Ctrl+Alt+R.</span>
+            </div>
+            <div class="video-input-row">
+              <span class="video-input-label">Controller button</span>
+              <span class="video-button-name" :class="{ 'is-none': !s.button }">{{ s.button ? 'Button ' + s.button.button + ' · ' + s.button.device : 'None' }}</span>
+              <button type="button" class="btn btn-sm" :disabled="learning" @click="learnButton">{{ learning ? 'Press the button now…' : (s.button ? 'Change button' : 'Choose button') }}</button>
+              <button v-if="s.button && !learning" type="button" class="btn btn-sm btn-quiet" @click="clearButton">Remove</button>
+            </div>
+            <p v-if="v && v.inputError" class="video-input-error" role="alert">{{ v.inputError }}</p>
+          </div>
+        </div>
+
+        <div class="setting setting-stack">
+          <div class="setting-text">
+            <h3>Video folder</h3>
+            <p>SetupMan's recordings go here. OBS's own recording folder is restored as soon as each recording has started, so recordings made in OBS itself keep going to their usual place.</p>
+          </div>
+          <div class="folder-row">
+            <code class="video-folder">{{ v ? v.folder : (s.folder || 'Videos\\\\SetupMan') }}</code>
+            <button type="button" class="btn btn-sm" @click="picker = true">Change</button>
+            <button v-if="s.folder" type="button" class="btn btn-sm btn-quiet" @click="defaultFolder">Use default</button>
+          </div>
+        </div>
+
+        <div class="setting">
+          <div class="setting-text">
+            <h3>Video delay</h3>
+            <p>Moves every video against its telemetry, for the time OBS takes to capture and encode a frame. Positive values show the picture later. Each recording can also be corrected on its own in Lap analysis.</p>
+          </div>
+          <label class="inline-number"><input type="number" min="-5000" max="5000" step="10" v-model="delay" @change="saveDelay" aria-label="Video delay in milliseconds"> ms</label>
+        </div>
+      </template>
+      <FolderPicker :open="picker" :start="s.folder || (v && v.folder) || ''" title="Choose the video folder" @pick="useFolder" @close="picker = false" />
+    </section>`,
+};

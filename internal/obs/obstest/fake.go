@@ -1,0 +1,311 @@
+// Package obstest is a stand-in OBS for tests: a WebSocket server that speaks enough of
+// obs-websocket 5 for SetupMan's lap video (spec D-287). It never records anything; it writes an
+// empty file where OBS would have written the recording.
+package obstest
+
+import (
+	"bufio"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+// Server is a fake OBS.
+type Server struct {
+	Password  string
+	OBS       string // reported OBS version, default "31.0.0"
+	Format    string // recording format, default "hybrid_mp4"
+	Streaming bool
+	// Template, when set, is copied to every new recording (a real video for checks in the browser).
+	Template string
+
+	ln        net.Listener
+	mu        sync.Mutex
+	conns     []net.Conn
+	listeners []*conn
+	rec       bool
+	started   time.Time
+	dir       string
+	file      string
+	// Log lists every request in the order it arrived; Chapters every chapter name.
+	Log      []string
+	Chapters []string
+	Files    []string // recordings written (paths)
+}
+
+// Start listens on a free local port.
+func Start(dir string) (*Server, error) { return StartOn("127.0.0.1:0", dir) }
+
+// StartOn listens on the given address.
+func StartOn(addr, dir string) (*Server, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{ln: ln, dir: dir, OBS: "31.0.0", Format: "hybrid_mp4"}
+	go s.accept()
+	return s, nil
+}
+
+// Addr is the address to connect to.
+func (s *Server) Addr() string { return s.ln.Addr().String() }
+
+// Close stops the server and ends every connection.
+func (s *Server) Close() {
+	s.ln.Close()
+	s.mu.Lock()
+	for _, c := range s.conns {
+		c.Close()
+	}
+	s.mu.Unlock()
+}
+
+// Recording reports whether the fake records.
+func (s *Server) Recording() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rec
+}
+
+// Requests returns a copy of the request log.
+func (s *Server) Requests() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.Log...)
+}
+
+// StartByUser starts a recording as if the user pressed Start Recording in OBS.
+func (s *Server) StartByUser() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.startLocked()
+}
+
+func (s *Server) accept() {
+	for {
+		c, err := s.ln.Accept()
+		if err != nil {
+			return
+		}
+		s.mu.Lock()
+		s.conns = append(s.conns, c)
+		s.mu.Unlock()
+		go s.serve(c)
+	}
+}
+
+type conn struct {
+	c   net.Conn
+	br  *bufio.Reader
+	wmu sync.Mutex
+}
+
+func (k *conn) write(op int, d any) {
+	b, _ := json.Marshal(map[string]any{"op": op, "d": d})
+	k.wmu.Lock()
+	defer k.wmu.Unlock()
+	hdr := []byte{0x81}
+	switch n := len(b); {
+	case n < 126:
+		hdr = append(hdr, byte(n))
+	case n <= 0xFFFF:
+		hdr = append(hdr, 126, byte(n>>8), byte(n))
+	default:
+		hdr = append(hdr, 127)
+		hdr = binary.BigEndian.AppendUint64(hdr, uint64(n))
+	}
+	k.c.Write(append(hdr, b...))
+}
+
+func (k *conn) read() ([]byte, error) {
+	var h [2]byte
+	if _, err := io.ReadFull(k.br, h[:]); err != nil {
+		return nil, err
+	}
+	n := uint64(h[1] & 0x7F)
+	switch n {
+	case 126:
+		var b [2]byte
+		io.ReadFull(k.br, b[:])
+		n = uint64(binary.BigEndian.Uint16(b[:]))
+	case 127:
+		var b [8]byte
+		io.ReadFull(k.br, b[:])
+		n = binary.BigEndian.Uint64(b[:])
+	}
+	var m [4]byte
+	if h[1]&0x80 != 0 {
+		io.ReadFull(k.br, m[:])
+	}
+	p := make([]byte, n)
+	if _, err := io.ReadFull(k.br, p); err != nil {
+		return nil, err
+	}
+	for i := range p {
+		p[i] ^= m[i&3]
+	}
+	if h[0]&0x0F == 0x8 {
+		return nil, io.EOF
+	}
+	return p, nil
+}
+
+func (s *Server) serve(c net.Conn) {
+	defer c.Close()
+	br := bufio.NewReader(c)
+	req, err := http.ReadRequest(br)
+	if err != nil {
+		return
+	}
+	h := sha1.Sum([]byte(req.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+	io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+
+		base64.StdEncoding.EncodeToString(h[:])+"\r\nSec-WebSocket-Protocol: obswebsocket.json\r\n\r\n")
+	k := &conn{c: c, br: br}
+	hello := map[string]any{"obsWebSocketVersion": "5.5.4", "rpcVersion": 1}
+	const salt, challenge = "c2FsdA==", "Y2hhbGxlbmdl"
+	if s.Password != "" {
+		hello["authentication"] = map[string]any{"salt": salt, "challenge": challenge}
+	}
+	k.write(0, hello)
+	b, err := k.read()
+	if err != nil {
+		return
+	}
+	var m struct {
+		Op int `json:"op"`
+		D  struct {
+			Auth string `json:"authentication"`
+		} `json:"d"`
+	}
+	if json.Unmarshal(b, &m) != nil || m.Op != 1 {
+		return
+	}
+	if s.Password != "" {
+		a := sha256.Sum256([]byte(s.Password + salt))
+		sec := base64.StdEncoding.EncodeToString(a[:])
+		a = sha256.Sum256([]byte(sec + challenge))
+		if m.D.Auth != base64.StdEncoding.EncodeToString(a[:]) {
+			k.wmu.Lock()
+			c.Write([]byte{0x88, 2, 0x0F, 0xA9}) // close 4009
+			k.wmu.Unlock()
+			return
+		}
+	}
+	k.write(2, map[string]any{"negotiatedRpcVersion": 1})
+	s.mu.Lock()
+	s.listeners = append(s.listeners, k)
+	s.mu.Unlock()
+	for {
+		b, err := k.read()
+		if err != nil {
+			return
+		}
+		var r struct {
+			Op int `json:"op"`
+			D  struct {
+				Type string          `json:"requestType"`
+				ID   string          `json:"requestId"`
+				Data json.RawMessage `json:"requestData"`
+			} `json:"d"`
+		}
+		if json.Unmarshal(b, &r) != nil || r.Op != 6 {
+			continue
+		}
+		data, code, comment := s.handle(r.D.Type, r.D.Data)
+		resp := map[string]any{"requestType": r.D.Type, "requestId": r.D.ID,
+			"requestStatus": map[string]any{"result": code == 100, "code": code, "comment": comment}}
+		if data != nil {
+			resp["responseData"] = data
+		}
+		k.write(7, resp)
+	}
+}
+
+func (s *Server) event(typ string, data any) {
+	for _, k := range s.listeners {
+		k.write(5, map[string]any{"eventType": typ, "eventIntent": 64, "eventData": data})
+	}
+}
+
+func (s *Server) startLocked() {
+	s.rec, s.started = true, time.Now()
+	s.file = filepath.Join(s.dir, time.Now().Format("2006-01-02 15-04-05.000")+".mp4")
+	var data []byte
+	if s.Template != "" {
+		data, _ = os.ReadFile(s.Template)
+	}
+	_ = os.WriteFile(s.file, data, 0o644)
+	s.Files = append(s.Files, s.file)
+	s.event("RecordStateChanged", map[string]any{"outputActive": true, "outputState": "OBS_WEBSOCKET_OUTPUT_STARTED", "outputPath": nil})
+}
+
+func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Log = append(s.Log, typ)
+	var in map[string]any
+	_ = json.Unmarshal(raw, &in)
+	switch typ {
+	case "GetVersion":
+		return map[string]any{"obsVersion": s.OBS, "obsWebSocketVersion": "5.5.4", "rpcVersion": 1, "platform": "windows",
+			"availableRequests": []string{"GetVersion", "GetRecordStatus", "StartRecord", "StopRecord", "CreateRecordChapter",
+				"GetRecordDirectory", "SetRecordDirectory", "GetProfileParameter", "SetProfileParameter", "GetStreamStatus"}}, 100, ""
+	case "GetRecordStatus":
+		var d int64
+		if s.rec {
+			d = time.Since(s.started).Milliseconds()
+		}
+		return map[string]any{"outputActive": s.rec, "outputPaused": false, "outputDuration": d, "outputBytes": d * 1000, "outputTimecode": ""}, 100, ""
+	case "GetStreamStatus":
+		return map[string]any{"outputActive": s.Streaming}, 100, ""
+	case "StartRecord":
+		if s.rec {
+			return nil, 500, "recording already active"
+		}
+		s.startLocked()
+		return nil, 100, ""
+	case "StopRecord":
+		if !s.rec {
+			return nil, 501, "recording not active"
+		}
+		s.rec = false
+		s.event("RecordStateChanged", map[string]any{"outputActive": false, "outputState": "OBS_WEBSOCKET_OUTPUT_STOPPED", "outputPath": s.file})
+		return map[string]any{"outputPath": s.file}, 100, ""
+	case "CreateRecordChapter":
+		name, _ := in["chapterName"].(string)
+		s.Chapters = append(s.Chapters, name)
+		return nil, 100, ""
+	case "GetRecordDirectory":
+		return map[string]any{"recordDirectory": s.dir}, 100, ""
+	case "SetRecordDirectory":
+		if d, _ := in["recordDirectory"].(string); d != "" {
+			s.dir = d
+		}
+		return nil, 100, ""
+	case "GetProfileParameter":
+		name, _ := in["parameterName"].(string)
+		cat, _ := in["parameterCategory"].(string)
+		switch {
+		case cat == "Output" && name == "Mode":
+			return map[string]any{"parameterValue": "Simple", "defaultParameterValue": "Simple"}, 100, ""
+		case cat == "SimpleOutput" && name == "RecFormat2":
+			return map[string]any{"parameterValue": s.Format, "defaultParameterValue": "hybrid_mp4"}, 100, ""
+		}
+		return map[string]any{"parameterValue": nil}, 100, ""
+	case "SetProfileParameter":
+		if in["parameterName"] == "RecFormat2" {
+			s.Format, _ = in["parameterValue"].(string)
+		}
+		return nil, 100, ""
+	}
+	return nil, 204, "unknown request"
+}

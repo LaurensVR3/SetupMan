@@ -88,6 +88,9 @@ type Library struct {
 	formations map[string]formationFound
 	teleOnce   sync.Once
 	teleD      *teleData
+	// lap video with OBS (D-287): the controller, started once lap video is enabled or used
+	vidMu sync.Mutex
+	vid   *videoCtl
 }
 
 type state struct {
@@ -207,6 +210,7 @@ func (l *Library) Apply() {
 		}
 	}
 	l.applyTelemetry() // telemetry folder watchers (D-160)
+	l.videoApply()     // lap video settings (D-287)
 	l.publish(Event{Type: "games-changed"})
 }
 
@@ -214,6 +218,7 @@ func (l *Library) Apply() {
 // so SetupMan never quits halfway through changing a game folder (D-72, D-138). Nothing touches a
 // game folder after Stop: call it only when SetupMan quits.
 func (l *Library) Stop() {
+	l.videoStop() // a recording SetupMan started ends with it (D-287)
 	var stops []func()
 	l.mu.Lock()
 	for _, s := range l.states {

@@ -12,8 +12,9 @@ import { LastOpenedNotice } from "../components/LastOpenedNotice.js";
 import { TeleLapsDialog } from "../components/TeleLaps.js";
 import { ExtBadge, openPackFile } from "../components/DataPack.js";
 import { lapTime } from "../components/LapTimes.js";
+import { VideoSettings } from "../components/VideoSettings.js";
 
-const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemetry"], ["compare", "Comparing & history"], ["backups", "Backups & bin"], ["packs", "Data packs"], ["platforms", "External platforms"], ["network", "Network"], ["about", "About"]];
+const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemetry"], ["video", "Lap video"], ["compare", "Comparing & history"], ["backups", "Backups & bin"], ["packs", "Data packs"], ["platforms", "External platforms"], ["network", "Network"], ["about", "About"]];
 
 // External platforms: key = its place in the settings. A new platform is one entry here and one field in settings.go.
 const PLATFORMS = [
@@ -43,7 +44,7 @@ const FEATURES = [
 ];
 
 export const SettingsPage = {
-  components: { FolderPicker, FamilyTree, LastOpenedNotice, TeleLapsDialog, ExtBadge },
+  components: { FolderPicker, FamilyTree, LastOpenedNotice, TeleLapsDialog, ExtBadge, VideoSettings },
   setup() {
     setCrumbs([{ label: "Settings", to: "/settings" }]);
     const games = ref([]);
@@ -546,7 +547,7 @@ export const SettingsPage = {
     const visLabel = { auto: "When installed", show: "Always", hide: "Never" };
     // GitHub issue forms (D-156); the forms read ?version= into their version field.
     const issueUrl = (form) => `https://github.com/LaurensVR3/SetupMan/issues/new?template=${form}&version=${encodeURIComponent(store.app?.number || "")}`;
-    return { issueUrl, PLATFORMS, platformIds, savePlatform, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
+    return { save, issueUrl, PLATFORMS, platformIds, savePlatform, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
       hist, preview, applyHistory, countNodes, setEndurance, autostart, setAutostart,
       manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, allBackups, backUpNow, downloadFull, plural, bfGame, setBfTele, teleBack, teleBackDlg, askTeleBack, doTeleBack, binGames, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
       teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, markThisPC, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, target, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
@@ -732,6 +733,8 @@ export const SettingsPage = {
             </div>
           </article>
         </section>
+
+        <VideoSettings v-if="tab === 'video'" :save="save" />
 
         <section v-if="tab === 'telemetry'" class="settings-section">
           <h2>3D track view</h2>

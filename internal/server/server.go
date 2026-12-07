@@ -83,6 +83,7 @@ func New(lib *library.Library, store *settings.Store, logoStore *logos.Store) *S
 	s.registerNaming()
 	s.registerTelemetry()
 	s.registerMaps3D()
+	s.registerVideo()
 	return s
 }
 

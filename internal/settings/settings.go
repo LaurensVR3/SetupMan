@@ -82,6 +82,52 @@ type Settings struct {
 	// MapTilerKey is the user's own free MapTiler key for sharp satellite photos in the 3D telemetry
 	// view (D-190). The browser loads the photos from MapTiler directly; they are never stored.
 	MapTilerKey string `json:"mapTilerKey,omitempty"`
+	// Video: lap video recorded with OBS (D-287, D-288; off until the user enables it).
+	Video Video `json:"video"`
+}
+
+// Video modes and pictures (D-287, D-288).
+const (
+	VideoAuto   = "auto"   // record from leaving the pits until back in the pits (or the session ends)
+	VideoManual = "manual" // record only when started by hotkey, wheel button or the web page
+	PictureOBS  = "obs"    // what OBS shows (its canvas, overlays included)
+	PictureGame = "game"   // the game picture only
+)
+
+// Video is the lap video setting (D-287, D-288).
+type Video struct {
+	Enabled  bool   `json:"enabled"`
+	Address  string `json:"address,omitempty"`  // OBS WebSocket server, "" = localhost:4455
+	Password string `json:"password,omitempty"` // OBS WebSocket password
+	Mode     string `json:"mode"`               // VideoAuto or VideoManual
+	Picture  string `json:"picture"`            // PictureOBS or PictureGame
+	// Folder is where the recordings go; "" = Videos\SetupMan.
+	Folder string `json:"folder,omitempty"`
+	// LimitGB: disk space the lap videos may use; over it the oldest laps no keep rule keeps go first.
+	LimitGB int `json:"limitGB"`
+	// Keep rules (each can be switched off); starred laps are always kept.
+	KeepSessionBest bool `json:"keepSessionBest"` // the fastest lap of each session
+	KeepPB          bool `json:"keepPB"`          // the all-time best lap per car and track
+	KeepLast        int  `json:"keepLast"`        // the last N laps (0 = off)
+	KeepRaces       bool `json:"keepRaces"`       // whole races
+	// Start/stop controls (D-288): a keyboard hotkey such as "Ctrl+Alt+R", and a wheel or button box button.
+	Hotkey string       `json:"hotkey,omitempty"`
+	Button *VideoButton `json:"button,omitempty"`
+	// DelayMs moves the video against the telemetry (+ = the picture comes later); for the user's
+	// capture and encoder delay.
+	DelayMs int `json:"delayMs,omitempty"`
+}
+
+// VideoButton is a button on a game controller (wheel, button box) chosen with "learn".
+type VideoButton struct {
+	Device string `json:"device"` // the device's name, as Windows reports it
+	ID     string `json:"id"`     // the device's id (vendor and product), to find it again
+	Button int    `json:"button"` // button number, from 1
+}
+
+// VideoDefaults are the lap video settings before the user changes them.
+func VideoDefaults() Video {
+	return Video{Mode: VideoAuto, Picture: PictureOBS, LimitGB: 100, KeepSessionBest: true, KeepPB: true, KeepLast: 5, KeepRaces: true}
 }
 
 // Network is access from other computers on the local network (spec D-100).
@@ -103,7 +149,7 @@ type Network struct {
 // Defaults returns the settings used before the user changes anything.
 func Defaults() Settings {
 	return Settings{Theme: "system", Threshold: 95, DownloadLogos: true, Games: map[string]Game{},
-		HistoryThreshold: 80, NameThreshold: 65}
+		HistoryThreshold: 80, NameThreshold: 65, Video: VideoDefaults()}
 }
 
 // GameOrDefault returns the settings for one game.
@@ -127,6 +173,9 @@ func (s Settings) Validate() error {
 	if s.HistoryThreshold < 50 || s.HistoryThreshold > 100 || s.NameThreshold < 40 || s.NameThreshold > 100 {
 		return errors.New("history thresholds must be between 50 and 100 (names: 40 and 100)")
 	}
+	if err := s.Video.Validate(); err != nil {
+		return err
+	}
 	for id, g := range s.Games {
 		switch g.Visibility {
 		case VisAuto, VisShow, VisHide:
@@ -144,6 +193,33 @@ func (s Settings) Validate() error {
 		if g.PitStillSeconds != 0 && (g.PitStillSeconds < 5 || g.PitStillSeconds > 300) {
 			return fmt.Errorf("game %s: standing time at a pit stop must be between 5 and 300 seconds", id)
 		}
+	}
+	return nil
+}
+
+// Validate checks the lap video settings.
+func (v Video) Validate() error {
+	switch v.Mode {
+	case VideoAuto, VideoManual:
+	default:
+		return fmt.Errorf("lap video: unknown mode %q", v.Mode)
+	}
+	switch v.Picture {
+	case PictureOBS, PictureGame:
+	default:
+		return fmt.Errorf("lap video: unknown picture %q", v.Picture)
+	}
+	if v.LimitGB < 1 || v.LimitGB > 100000 {
+		return errors.New("lap video: the disk limit must be between 1 and 100000 GB")
+	}
+	if v.KeepLast < 0 || v.KeepLast > 1000 {
+		return errors.New("lap video: the number of last laps kept must be between 0 and 1000")
+	}
+	if v.DelayMs < -5000 || v.DelayMs > 5000 {
+		return errors.New("lap video: the video delay must be between -5000 and 5000 ms")
+	}
+	if strings.ContainsAny(v.Address, " /\\") {
+		return errors.New("lap video: the OBS address must look like localhost:4455")
 	}
 	return nil
 }
@@ -222,6 +298,9 @@ func insideTestFolder(st Settings) Settings {
 		}
 		st.Games[id] = g
 	}
+	if !testmode.Allowed(st.Video.Folder) {
+		st.Video.Folder = ""
+	}
 	return st
 }
 
@@ -234,6 +313,9 @@ func (s *Store) Save(st Settings) error {
 		if !testmode.Allowed(g.Folder) || !testmode.Allowed(g.TelemetryFolder) {
 			return testmode.ErrOutside
 		}
+	}
+	if st.Video.Folder != "" && !testmode.Allowed(st.Video.Folder) {
+		return testmode.ErrOutside
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"setupman/internal/input"
 	"setupman/internal/lastopened"
 	"setupman/internal/lfm"
 	"setupman/internal/logos"
@@ -87,8 +88,14 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 // shown leaves the secrets out of the settings: the PIN is only shown via /api/network, on this PC.
 func shown(st settings.Settings) settings.Settings {
 	st.Network.PIN, st.Network.Token, st.Network.PCToken = "", "", ""
+	if st.Video.Password != "" {
+		st.Video.Password = passwordKept // the OBS password never leaves SetupMan once entered
+	}
 	return st
 }
+
+// passwordKept stands for the saved OBS password in the settings the page sees; sent back, it keeps it.
+const passwordKept = "••••••••"
 
 func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	st := settings.Defaults()
@@ -102,6 +109,26 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	// "Managed" can only change through the manage action, which makes a backup first (D-74).
 	current := s.lib.Settings()
 	st.Network = current.Network // network access only changes through POST /api/network, on this PC (D-100)
+	if st.Video.Password == passwordKept {
+		st.Video.Password = current.Video.Password
+	}
+	st.Video.Address, st.Video.Folder = strings.TrimSpace(st.Video.Address), strings.TrimSpace(st.Video.Folder)
+	if st.Video.Folder != "" {
+		abs, err := filepath.Abs(st.Video.Folder)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		st.Video.Folder = abs
+	}
+	if st.Video.Hotkey = strings.TrimSpace(st.Video.Hotkey); st.Video.Hotkey != "" {
+		h, err := input.ParseHotkey(st.Video.Hotkey)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Start/stop shortcut: "+err.Error()+".")
+			return
+		}
+		st.Video.Hotkey = h.Text
+	}
 	for id, g := range st.Games {
 		g.Managed, g.ManagedFolder = current.GameOrDefault(id).Managed, current.GameOrDefault(id).ManagedFolder
 		st.Games[id] = g

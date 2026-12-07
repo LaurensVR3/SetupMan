@@ -1,0 +1,174 @@
+package library
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"setupman/internal/game"
+	"setupman/internal/obs/obstest"
+	"setupman/internal/settings"
+	"setupman/internal/store"
+)
+
+// An auto-mode session: recording starts when the car leaves the pits, every lap is placed in the
+// video at its line crossing, lap chapters are added, and the recording stops when the session ends.
+func TestVideoAutoRecording(t *testing.T) {
+	folder := setupFolder(t)
+	g := &fakeGame{installed: true, folder: folder, live: game.LiveUnknown}
+	l, st := newLib(t, g)
+	obsDir, videoDir := t.TempDir(), t.TempDir()
+	fake, err := obstest.Start(obsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fake.Close()
+	fake.Password = "pw"
+	s := st.Load()
+	s.Video = settings.VideoDefaults()
+	s.Video.Enabled, s.Video.Address, s.Video.Password, s.Video.Folder = true, fake.Addr(), "pw", videoDir
+	if err := st.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	l.Apply()
+	waitFor(t, "the connection to OBS", func() bool { return l.VideoStatus().Connected })
+	if vs := l.VideoStatus(); !vs.Playable || !vs.Chapters || vs.Recording {
+		t.Fatalf("status %+v", vs)
+	}
+
+	tel := func(laps, lastMs, curMs int, inPit bool) game.Telemetry {
+		return game.Telemetry{Live: true, Session: "practice", Car: "ferrari_296_gt3", Track: "Spa", CompletedLaps: laps,
+			LastLapMs: lastMs, CurrentLapMs: curMs, CurrentKnown: true, InPit: inPit, PitLaneKnown: true, InPitLane: inPit,
+			Fuel: 30, TC: 4, ABS: 3, Map: 1}
+	}
+	feed := func(tl game.Telemetry, running bool) time.Time {
+		at := time.Now()
+		l.feedTelemetry(g, tl, running)
+		l.videoFeed(g, tl, running, at)
+		return at
+	}
+	feed(tel(0, 0, 0, true), true) // in the pit box: no recording yet
+	time.Sleep(50 * time.Millisecond)
+	if fake.Recording() {
+		t.Fatal("recording started in the pits")
+	}
+	feed(tel(0, 0, 100, false), true) // leaves the pits
+	waitFor(t, "the recording to start", func() bool { return l.VideoStatus().Recording })
+	if !l.VideoStatus().Owned {
+		t.Fatal("SetupMan's own recording is not marked as owned")
+	}
+	time.Sleep(400 * time.Millisecond)
+	feed(tel(1, 300, 40, false), true) // lap 1 (300 ms) ended 40 ms ago
+	time.Sleep(350 * time.Millisecond)
+	at2 := feed(tel(2, 320, 20, false), true) // lap 2 (320 ms) ended 20 ms ago
+	waitFor(t, "two laps placed", func() bool { return l.VideoStatus().Laps == 2 })
+
+	feed(tel(2, 320, 0, false), false) // the game closes
+	waitFor(t, "the recording to stop", func() bool { return !l.VideoStatus().Recording })
+	if fake.Recording() {
+		t.Fatal("OBS still records")
+	}
+	files, err := l.db.VideoFilesByStatus(store.VideoDone)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("finished recordings %v, %v", files, err)
+	}
+	f := files[0]
+	if filepath.Dir(f.Path) != videoDir || !f.Owned || f.Format != "hybrid_mp4" {
+		t.Fatalf("file %+v (want it in %s)", f, videoDir)
+	}
+	if _, err := os.Stat(f.Path); err != nil {
+		t.Fatal(err)
+	}
+	laps, _ := l.db.VideoLapsOfFile(f.ID)
+	if len(laps) != 2 {
+		t.Fatalf("laps %+v", laps)
+	}
+	// lap 2 started at at2 - 20 ms - 320 ms; its video time is that minus the first frame's time
+	want := at2.Add(-340 * time.Millisecond).Sub(f.Zero).Milliseconds()
+	if d := laps[1].StartMs - want; d < -60 || d > 60 {
+		t.Errorf("lap 2 at %d ms in the video, want about %d", laps[1].StartMs, want)
+	}
+	if d := laps[1].StartMs - laps[0].StartMs; d < 300 || d > 420 {
+		t.Errorf("lap 1 to lap 2: %d ms, want about 320", d)
+	}
+	if len(fake.Chapters) != 2 || fake.Chapters[0] != "Lap 2" || fake.Chapters[1] != "Lap 3" {
+		t.Errorf("chapters %v", fake.Chapters)
+	}
+	vids, err := l.LapVideos([]int64{laps[1].LapID})
+	if err != nil || !vids[laps[1].LapID].Ready {
+		t.Fatalf("lap videos %+v, %v", vids, err)
+	}
+	if p, err := l.VideoPath(f.ID); err != nil || p != f.Path {
+		t.Fatalf("video path %q, %v", p, err)
+	}
+}
+
+// A recording the user started in OBS is used for laps but never stopped by SetupMan.
+func TestVideoUsersRecordingIsLeftAlone(t *testing.T) {
+	folder := setupFolder(t)
+	g := &fakeGame{installed: true, folder: folder, live: game.LiveUnknown}
+	l, st := newLib(t, g)
+	fake, err := obstest.Start(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fake.Close()
+	fake.StartByUser()
+	s := st.Load()
+	s.Video.Enabled, s.Video.Address, s.Video.Folder = true, fake.Addr(), t.TempDir()
+	if err := st.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	l.Apply()
+	waitFor(t, "the user's recording to be seen", func() bool { vs := l.VideoStatus(); return vs.Recording && !vs.Owned })
+	tl := game.Telemetry{Live: true, Session: "practice", Car: "ferrari_296_gt3", Track: "Spa", Fuel: 30, CurrentKnown: true}
+	l.feedTelemetry(g, tl, true)
+	l.videoFeed(g, tl, true, time.Now())
+	l.feedTelemetry(g, tl, false)
+	l.videoFeed(g, tl, false, time.Now())
+	time.Sleep(100 * time.Millisecond)
+	if !fake.Recording() {
+		t.Fatal("SetupMan stopped the user's recording")
+	}
+	if err := l.VideoRecord(false); err == nil {
+		t.Fatal("stopping the user's recording by hand was not refused")
+	}
+}
+
+// Manual mode: nothing starts by itself; the web page button starts and stops the recording.
+func TestVideoManual(t *testing.T) {
+	folder := setupFolder(t)
+	g := &fakeGame{installed: true, folder: folder, live: game.LiveUnknown}
+	l, st := newLib(t, g)
+	fake, err := obstest.Start(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fake.Close()
+	s := st.Load()
+	s.Video.Enabled, s.Video.Mode, s.Video.Address, s.Video.Folder = true, settings.VideoManual, fake.Addr(), t.TempDir()
+	if err := st.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	l.Apply()
+	tl := game.Telemetry{Live: true, Session: "practice", Car: "ferrari_296_gt3", Track: "Spa", Fuel: 30}
+	l.feedTelemetry(g, tl, true)
+	l.videoFeed(g, tl, true, time.Now())
+	time.Sleep(100 * time.Millisecond)
+	if fake.Recording() {
+		t.Fatal("manual mode started a recording by itself")
+	}
+	if err := l.VideoRecord(true); err != nil {
+		t.Fatal(err)
+	}
+	if !fake.Recording() || !l.VideoStatus().Owned {
+		t.Fatal("the recording did not start")
+	}
+	if err := l.VideoRecord(false); err != nil {
+		t.Fatal(err)
+	}
+	if fake.Recording() {
+		t.Fatal("the recording did not stop")
+	}
+}

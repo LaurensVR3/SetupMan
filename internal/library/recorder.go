@@ -89,6 +89,8 @@ type recorder struct {
 	hotKnown  bool
 	// the setup driven has telemetry laps 0: the game saves no telemetry of these laps (D-206)
 	noTele bool
+	// laps stored since lap video last looked (D-287), at most a few
+	newLaps []videoLap
 }
 
 // Choice is one setup offered in manual setup select.
@@ -150,7 +152,9 @@ func (l *Library) recordTick() {
 			continue
 		}
 		t, running := src.Telemetry()
+		at := time.Now()
 		l.feedTelemetry(g, t, running)
+		l.videoFeed(g, t, running, at) // lap video (D-287)
 	}
 }
 
@@ -439,6 +443,11 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 		lap.Wet = r.wet
 		if err := l.db.InsertLap(lap); err != nil {
 			log.Printf("recording a lap: %v", err)
+		} else {
+			if len(r.newLaps) >= 8 {
+				r.newLaps = r.newLaps[1:]
+			}
+			r.newLaps = append(r.newLaps, videoLap{id: lap.ID, ms: lap.LapMs})
 		}
 		logLap(g, t.CompletedLaps, lap, t)
 		r.laps++

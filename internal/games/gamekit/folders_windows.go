@@ -182,3 +182,6 @@ func StartedAt(exes ...string) (time.Time, bool) {
 	}
 	return first, !first.IsZero()
 }
+
+// Videos is the user's Videos folder (lap video recordings, D-287).
+func Videos() string { return known(windows.FOLDERID_Videos, "Videos") }
