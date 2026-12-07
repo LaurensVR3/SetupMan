@@ -7,7 +7,8 @@ import { store, showToast } from "../store.js";
 export const VideoControl = {
   setup() {
     const v = computed(() => store.video);
-    const on = computed(() => !!store.settings?.video?.enabled && !!v.value);
+    // only while a game runs (D-299: no game, nothing to record), or while OBS records
+    const on = computed(() => !!store.settings?.video?.enabled && !!v.value && (!!store.liveGame || !!v.value.recording));
     const busy = ref(false);
     // recording time, counted in the browser (one-second ticks only while recording)
     const now = ref(Date.now());
@@ -31,7 +32,7 @@ export const VideoControl = {
       try {
         store.video = await post("/api/video/record", { on: start });
         showToast(start ? "Recording started in OBS." : "Recording stopped. The videos are ready in Lap analysis.");
-      } catch (e) { showToast(e.message, 7000); }
+      } catch (e) { showToast(e.message + " Details stay in Settings → Video telemetry.", 10000); }
       finally { busy.value = false; }
     }
     const title = computed(() => {
@@ -39,6 +40,7 @@ export const VideoControl = {
       if (!s) return "";
       if (!s.connected) return "OBS is not connected" + (s.error ? ": " + s.error : "") + ". Settings → Video telemetry.";
       if (s.recording && !s.owned) return "OBS records (started in OBS). Laps are placed in this recording; stop it in OBS.";
+      if (s.error && !s.recording) return "Last problem: " + s.error + ". Details in Settings → Video telemetry.";
       if (s.recording) return "OBS records" + (s.laps ? ", " + s.laps + (s.laps === 1 ? " lap" : " laps") + " placed" : "") + ". Click to stop the recording.";
       return s.mode === "auto" ? "OBS is ready. Recording starts when you leave the pits; click to start it now." : "OBS is ready. Click to start recording.";
     });
@@ -47,8 +49,8 @@ export const VideoControl = {
   template: `
     <template v-if="on">
       <router-link v-if="!v.connected" to="/settings?tab=video" class="live video-off" :title="title"><i></i><span class="live-text">OBS offline</span></router-link>
-      <button v-else type="button" class="live video-btn" :class="{ 'is-rec': v.recording, 'is-theirs': v.recording && !v.owned }" :disabled="busy || (v.recording && !v.owned)" :title="title" :aria-pressed="v.recording" @click="toggle">
-        <i></i><span class="live-text">{{ v.recording ? 'REC ' + elapsed : 'Record video' }}</span>
+      <button v-else type="button" class="live video-btn" :class="{ 'is-rec': v.recording, 'is-theirs': v.recording && !v.owned, 'is-problem': v.error && !v.recording }" :disabled="busy || (v.recording && !v.owned)" :title="title" :aria-pressed="v.recording" @click="toggle">
+        <i></i><span class="live-text">{{ v.recording ? 'REC ' + elapsed : v.error ? 'Record video ⚠' : 'Record video' }}</span>
       </button>
     </template>`,
 };

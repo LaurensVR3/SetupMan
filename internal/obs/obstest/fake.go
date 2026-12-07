@@ -30,10 +30,12 @@ type Server struct {
 	Template string
 	// SourceRecord: the Source Record plugin is installed (game-only recording).
 	SourceRecord bool
-	Scene        string            // the scene shown now (default "Stream")
-	SceneList    []string          // every scene (default Stream, Game only)
-	InputList    []string          // sources (default Game Capture, Webcam)
-	Filters      map[string]string // "source/filter" → kind
+	Scene        string              // the scene shown now (default "Stream")
+	SceneList    []string            // every scene (default Stream, Game only)
+	InputList    []string            // sources (default Game Capture, Webcam)
+	SceneItems   map[string][]string // scene → sources added to it over obs-websocket
+	Color        string              // Settings → Advanced → Video → Color Format ("" = NV12)
+	Filters      map[string]string   // "source/filter" → kind
 	FilterSet    map[string]map[string]any
 	SourceFiles  []string // Source Record recordings written
 	// StartDelay: StartRecord answers at once and the recording runs this much later (as real OBS,
@@ -335,6 +337,12 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		switch {
 		case cat == "Output" && name == "Mode":
 			return map[string]any{"parameterValue": "Simple", "defaultParameterValue": "Simple"}, 100, ""
+		case cat == "Video" && name == "ColorFormat":
+			c := s.Color
+			if c == "" {
+				c = "NV12"
+			}
+			return map[string]any{"parameterValue": c, "defaultParameterValue": "NV12"}, 100, ""
 		case cat == "SimpleOutput" && name == "RecFormat2":
 			return map[string]any{"parameterValue": s.Format, "defaultParameterValue": "hybrid_mp4"}, 100, ""
 		}
@@ -353,6 +361,30 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		return map[string]any{"currentProgramSceneName": s.Scene, "scenes": list}, 100, ""
 	case "SetCurrentProgramScene":
 		s.Scene, _ = in["sceneName"].(string)
+		return nil, 100, ""
+	case "CreateScene":
+		name, _ := in["sceneName"].(string)
+		if s.SceneList == nil {
+			s.SceneList = []string{"Stream", "Game only"}
+		}
+		for _, x := range s.SceneList {
+			if x == name {
+				return nil, 601, "a scene with that name already exists" // ResourceAlreadyExists
+			}
+		}
+		s.SceneList = append(s.SceneList, name)
+		return map[string]any{"sceneUuid": "fake"}, 100, ""
+	case "CreateSceneItem":
+		scene, _ := in["sceneName"].(string)
+		src, _ := in["sourceName"].(string)
+		if s.SceneItems == nil {
+			s.SceneItems = map[string][]string{}
+		}
+		s.SceneItems[scene] = append(s.SceneItems[scene], src)
+		return map[string]any{"sceneItemId": len(s.SceneItems[scene])}, 100, ""
+	case "GetVideoSettings":
+		return map[string]any{"baseWidth": 2560, "baseHeight": 1080, "outputWidth": 2560, "outputHeight": 1080, "fpsNumerator": 60, "fpsDenominator": 1}, 100, ""
+	case "SetSceneItemTransform":
 		return nil, 100, ""
 	case "GetInputList":
 		if s.InputList == nil {
@@ -450,6 +482,13 @@ func (s *Server) CurrentScene() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.Scene
+}
+
+// ItemsOf lists the sources SetupMan added to a scene.
+func (s *Server) ItemsOf(scene string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.SceneItems[scene]...)
 }
 
 // SourceRecording is the file Source Record writes now ("" = none).

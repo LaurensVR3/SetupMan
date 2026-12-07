@@ -2,7 +2,7 @@
 // Paused, the videos follow the cursor (point at a graph or the map). Playing, the first video leads:
 // its lap time moves the cursor, and the other videos keep to the same track position (or the same
 // lap time), nudging their speed to stay in step. The overlay is drawn by SetupMan, not burned in.
-import { ref, reactive, computed, watch, onBeforeUnmount, nextTick } from "vue";
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { showToast } from "../store.js";
 import { signed } from "../telemetry.js";
 
@@ -11,7 +11,7 @@ const PREF_KEY = "setupman.video.view";
 const HUD = [["clock", "Lap time"], ["gap", "Gap"], ["speed", "Speed"], ["gear", "Gear"], ["pedals", "Pedals"], ["steer", "Steering"]];
 const readPrefs = () => {
   const hud = Object.fromEntries(HUD.map((h) => [h[0], true]));
-  const def = { mode: "side", sync: "position", overlay: true, ghost: 0.5, blend: "normal", rate: 1, hud };
+  const def = { mode: "side", sync: "position", overlay: true, ghost: 0.5, blend: "normal", rate: 1, size: "fit", hud };
   try {
     const st = JSON.parse(localStorage.getItem(PREF_KEY)) || {};
     return { ...def, ...st, hud: { ...hud, ...(st.hud || {}) } };
@@ -36,6 +36,58 @@ export const LapVideo = {
       return list.slice(0, prefs.mode === "ghost" ? 2 : 4);
     });
     const mode = computed(() => (shown.value.length < 2 ? "single" : prefs.mode));
+
+    // Size (D-299): the pictures as large as the space allows. Side by side, above each other or
+    // 2 × 2, whichever gives the biggest pictures; Normal keeps the graphs in view below (half the
+    // window height on large screens), Large uses the whole window height, Full screen the screen.
+    const card = ref(null), main = ref(null), controls = ref(null);
+    const box = reactive({ w: 0, ctl: 0, vh: window.innerHeight, vw: window.innerWidth });
+    const aspect = ref(16 / 9); // of the first video, once known
+    const fullscreen = ref(false);
+    let ro = null;
+    const onResize = () => { box.vh = window.innerHeight; box.vw = window.innerWidth; };
+    const onFs = () => { fullscreen.value = !!card.value && document.fullscreenElement === card.value; };
+    onMounted(() => {
+      window.addEventListener("resize", onResize);
+      document.addEventListener("fullscreenchange", onFs);
+      if (window.ResizeObserver) {
+        ro = new ResizeObserver((es) => {
+          for (const e of es) {
+            if (e.target === main.value) box.w = e.contentRect.width;
+            else box.ctl = e.target.offsetHeight;
+          }
+        });
+        if (main.value) ro.observe(main.value);
+        if (controls.value) ro.observe(controls.value);
+      } else if (main.value) box.w = main.value.clientWidth;
+    });
+    onBeforeUnmount(() => {
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("fullscreenchange", onFs);
+      if (ro) ro.disconnect();
+    });
+    const onMeta = (ev, i) => { const v = ev.target; if (i === 0 && v.videoWidth && v.videoHeight) aspect.value = v.videoWidth / v.videoHeight; };
+    const fit = computed(() => {
+      const n = mode.value === "side" ? shown.value.length : 1;
+      const big = box.vw >= 1181 && box.vh >= 600; // the card stays in view above the graphs (style.css)
+      // Large and full screen: the controls are a row above the videos (style.css), so their height counts
+      const budget = fullscreen.value ? box.vh - 40 - box.ctl : prefs.size === "large" ? box.vh - 100 - box.ctl : big ? box.vh * 0.5 : box.vh * 0.72;
+      const W = Math.max(0, box.w - 12), H = Math.max(120, budget - 12), a = aspect.value, g = 6;
+      let best = { cols: 1, h: 0 };
+      for (let c = 1; c <= n; c++) {
+        const r = Math.ceil(n / c);
+        const h = Math.min((H - (r - 1) * g) / r, (W - (c - 1) * g) / c / a);
+        if (h > best.h + 0.5) best = { cols: c, h };
+      }
+      return { cols: best.cols, h: Math.max(60, Math.floor(best.h)), w: Math.max(60, Math.floor(best.h * a)) };
+    });
+    const stageStyle = computed(() => ({ "--ghost": prefs.ghost, ...(mode.value === "side" ? { gridTemplateColumns: `repeat(${fit.value.cols}, auto)` } : {}) }));
+    const videoStyle = computed(() => (box.w ? { width: fit.value.w + "px", height: fit.value.h + "px", maxWidth: "100%", maxHeight: "none" } : {}));
+    function toggleFullscreen() {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else if (card.value && card.value.requestFullscreen) card.value.requestFullscreen().catch((e) => showToast("Full screen is not possible here: " + e.message));
+    }
+    const canFullscreen = !!document.fullscreenEnabled;
     const url = (l) => `/api/video/files/${l.video.fileId}`;
     const start = (l) => l.video.startMs / 1000; // video time of the lap's start line crossing
 
@@ -70,20 +122,39 @@ export const LapVideo = {
 
     // playing: the first video leads
     let raf = 0;
+    const jumped = new WeakMap(); // video -> when it was last made to jump while playing
+    let holding = false;          // a video is still loading: the others wait for it
+    const loadingNow = (v) => v.seeking || v.readyState < 3;
     function frame() {
       const lead = els.value[0], l0 = shown.value[0];
       if (!lead || !l0 || !playing.value) return;
+      const vs = els.value.slice(0, shown.value.length).filter(Boolean);
+      // Keep together (D-299): while any video loads (after a jump, or a slow network or decoder), the
+      // others pause. A recording with keyframes seconds apart takes a while to show a new place, and
+      // jumping again before it got there kept the second lap frozen.
+      if (vs.some(loadingNow)) {
+        if (!holding) { holding = true; for (const v of vs) if (!loadingNow(v) && !v.paused) v.pause(); }
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      if (holding) { holding = false; for (const v of vs) if (v.paused && !v.ended) v.play().catch(() => {}); }
       const t = lead.currentTime - start(l0);
       if (t > l0.lapS + 1 || lead.ended) { pause(); return; }
       const x = l0.refAt(Math.max(0, Math.min(l0.lapS, t)));
       props.view.cursor = x;
       const tg = targets(x, t);
+      const now = performance.now();
       for (let i = 1; i < shown.value.length; i++) {
         const v = els.value[i];
         if (!v) continue;
+        if (v.paused && !v.ended) v.play().catch(() => {});
         const diff = tg[i] - v.currentTime;
-        if (Math.abs(diff) > 0.4) { v.currentTime = tg[i]; v.playbackRate = prefs.rate; }
-        else v.playbackRate = prefs.rate * Math.min(1.15, Math.max(0.85, 1 + diff * 1.5));
+        // far off (more than 3 s): one jump, then wait for it; otherwise catch up by playing faster or slower
+        if (Math.abs(diff) > 3 * Math.max(1, prefs.rate) && now - (jumped.get(v) || 0) > 4000) {
+          jumped.set(v, now);
+          v.currentTime = tg[i];
+          v.playbackRate = prefs.rate;
+        } else v.playbackRate = prefs.rate * Math.min(1.4, Math.max(0.7, 1 + diff * 1.5));
       }
       raf = requestAnimationFrame(frame);
     }
@@ -102,6 +173,7 @@ export const LapVideo = {
     }
     function pause() {
       playing.value = false;
+      holding = false;
       cancelAnimationFrame(raf);
       for (const v of els.value) if (v && !v.paused) v.pause();
     }
@@ -151,13 +223,19 @@ export const LapVideo = {
       return { transform: `rotate(${deg}deg)` };
     };
 
-    const onError = (l) => { failed[l.key] = "The video file can't be played (removed, moved, or a format the browser can't play)."; };
+    const onError = (l, ev) => {
+      const code = ev && ev.target && ev.target.error ? ev.target.error.code : 0;
+      failed[l.key] = code === 3 || code === 4
+        ? "This browser can't play the video. Either the file was removed or moved, or this device can't decode OBS's picture format (often the case on phones and tablets). Settings → Video telemetry shows how to record so every device can play it."
+        : "The video file can't be played (removed, moved, or a format the browser can't play).";
+    };
     const recordingNow = computed(() => props.laps.filter((l) => !l.video.ready).map((l) => l.label));
-    return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, onError, recordingNow, signed, HUD };
+    return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, onError, recordingNow, signed, HUD,
+      card, main, controls, onMeta, stageStyle, videoStyle, fullscreen, toggleFullscreen, canFullscreen };
   },
   template: `
-    <section class="ta-card lv-card" aria-label="Video" tabindex="-1" @keydown="onKey">
-      <div class="lv-controls">
+    <section ref="card" class="ta-card lv-card" :class="{ 'lv-large': prefs.size === 'large', 'lv-fs': fullscreen }" aria-label="Video" tabindex="-1" @keydown="onKey">
+      <div ref="controls" class="lv-controls">
         <div class="lv-lead"><slot name="lead"><h2 class="ta-card-title">Video</h2></slot></div>
         <div v-if="ready.length > 1" class="lv-group">
           <span class="lv-label">Layout</span>
@@ -189,6 +267,16 @@ export const LapVideo = {
             <button v-for="h in HUD" :key="h[0]" type="button" class="lv-chip" :class="{ on: prefs.hud[h[0]] }" :aria-pressed="!!prefs.hud[h[0]]" @click="prefs.hud[h[0]] = !prefs.hud[h[0]]">{{ h[1] }}</button>
           </div>
         </div>
+        <div v-if="shown.length" class="lv-group">
+          <span class="lv-label">Size</span>
+          <div class="lv-buttons">
+            <div class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Video size">
+              <button type="button" role="radio" :aria-checked="prefs.size !== 'large'" :class="{ on: prefs.size !== 'large' }" @click="prefs.size = 'fit'" title="The graphs stay in view below the video">Normal</button>
+              <button type="button" role="radio" :aria-checked="prefs.size === 'large'" :class="{ on: prefs.size === 'large' }" @click="prefs.size = 'large'" title="The video uses the whole window height; scroll down for the graphs">Large</button>
+            </div>
+            <button v-if="canFullscreen" type="button" class="btn btn-sm" @click="toggleFullscreen" :title="fullscreen ? 'Back to the page (Esc)' : 'The videos and their controls on the whole screen (Esc to leave)'">{{ fullscreen ? 'Exit full screen' : 'Full screen' }}</button>
+          </div>
+        </div>
         <div v-if="shown.length" class="lv-group lv-transport">
           <span class="lv-label">Playback</span>
           <div class="lv-buttons">
@@ -197,16 +285,16 @@ export const LapVideo = {
             <button type="button" class="btn btn-sm" @click="step(1)" title="One frame on (→)" aria-label="One frame on">›</button>
           </div>
           <div class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Playback speed">
-            <button v-for="r in [0.25, 0.5, 1]" :key="r" type="button" role="radio" :aria-checked="prefs.rate === r" :class="{ on: prefs.rate === r }" @click="setRate(r)">{{ r === 1 ? '1×' : r + '×' }}</button>
+            <button v-for="r in [0.25, 0.5, 1, 2, 4]" :key="r" type="button" role="radio" :aria-checked="prefs.rate === r" :class="{ on: prefs.rate === r }" @click="setRate(r)">{{ r + '×' }}</button>
           </div>
         </div>
       </div>
 
-      <div class="lv-main">
+      <div ref="main" class="lv-main">
         <p v-if="recordingNow.length && !ready.length" class="panel-hint">{{ recordingNow.join(', ') }}: still being recorded. The video can be watched once the recording stops.</p>
-        <div v-if="shown.length" class="lv-stage" :class="'lv-' + mode" :style="{ '--ghost': prefs.ghost }">
+        <div v-if="shown.length" class="lv-stage" :class="'lv-' + mode" :style="stageStyle">
           <figure v-for="(l, i) in shown" :key="l.key" class="lv-frame" :class="{ 'lv-top': mode === 'ghost' && i === 1, 'lv-diff': mode === 'ghost' && i === 1 && prefs.blend === 'difference' }" :style="{ '--c': l.color }">
-            <video :ref="(el) => { els[i] = el; }" :src="url(l)" preload="auto" playsinline :muted="i > 0" @seeked="onSeeked" @error="onError(l)" @click="toggle"></video>
+            <video :ref="(el) => { els[i] = el; }" :src="url(l)" preload="auto" playsinline :muted="i > 0" :style="videoStyle" @loadedmetadata="onMeta($event, i)" @seeked="onSeeked" @error="onError(l, $event)" @click="toggle"></video>
             <p v-if="failed[l.key]" class="lv-failed">{{ failed[l.key] }}</p>
             <figcaption v-if="prefs.overlay && at[i] && !(mode === 'ghost' && i === 1)" class="lv-hud">
               <span class="lv-tag"><i :style="{ background: l.color }"></i>{{ l.label }}</span>

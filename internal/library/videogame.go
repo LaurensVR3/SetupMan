@@ -189,6 +189,62 @@ func (v *videoCtl) hasSourceRecord(ctx context.Context) bool {
 	return !errors.As(err, &re)
 }
 
+// GameSceneName is the game-only scene SetupMan makes in OBS on request (D-299).
+const GameSceneName = "SetupMan game only"
+
+// VideoMakeGameScene makes the game-only scene in OBS for the user (D-299; they confirmed it on the
+// page, it changes the OBS scene collection): a new scene with only the chosen source in it,
+// scaled to fill OBS's picture. The source is the same one as in the user's own scenes, not a copy.
+// An existing scene of that name is used as it is. Returns the scene's name.
+func (l *Library) VideoMakeGameScene(source string) (string, error) {
+	v := l.video()
+	err := v.ask(videoMsg{fn: func() error {
+		if err := v.connect(true); err != nil {
+			return err
+		}
+		ctx, cancel := v.ctx()
+		defer cancel()
+		inputs, err := v.cli.Inputs(ctx)
+		if err != nil {
+			return err
+		}
+		found := false
+		for _, in := range inputs {
+			found = found || in.Name == source
+		}
+		if !found {
+			return fmt.Errorf("OBS has no source named %q", source)
+		}
+		_, scenes, err := v.cli.Scenes(ctx)
+		if err != nil {
+			return err
+		}
+		for _, s := range scenes {
+			if s == GameSceneName {
+				return nil // made before (or by the user): leave it as it is
+			}
+		}
+		if err := v.cli.CreateScene(ctx, GameSceneName); err != nil {
+			return fmt.Errorf("making the scene: %w", err)
+		}
+		item, err := v.cli.AddToScene(ctx, GameSceneName, source)
+		if err != nil {
+			return fmt.Errorf("adding %q to the scene: %w", source, err)
+		}
+		if w, h, err := v.cli.Canvas(ctx); err == nil && w > 0 && h > 0 {
+			if err := v.cli.FitToCanvas(ctx, GameSceneName, item, w, h); err != nil {
+				log.Printf("lap video: fitting %q into the game-only scene: %v", source, err)
+			}
+		}
+		log.Printf("lap video: OBS scene %q made with source %q", GameSceneName, source)
+		return nil
+	}})
+	if err != nil {
+		return "", err
+	}
+	return GameSceneName, nil
+}
+
 // VideoSetupGame adds SetupMan's Source Record filter to an OBS source (the user confirmed it on the
 // page); without the plugin it says so.
 func (l *Library) VideoSetupGame(source string) error {

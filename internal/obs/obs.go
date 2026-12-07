@@ -520,6 +520,38 @@ func (c *Client) SetScene(ctx context.Context, name string) error {
 	return c.Request(ctx, "SetCurrentProgramScene", map[string]any{"sceneName": name}, nil)
 }
 
+// CreateScene adds an empty scene.
+func (c *Client) CreateScene(ctx context.Context, name string) error {
+	return c.Request(ctx, "CreateScene", map[string]any{"sceneName": name}, nil)
+}
+
+// AddToScene shows an existing source in a scene (the same source, not a copy) and returns the
+// scene item's id.
+func (c *Client) AddToScene(ctx context.Context, scene, source string) (int, error) {
+	var r struct {
+		ID int `json:"sceneItemId"`
+	}
+	err := c.Request(ctx, "CreateSceneItem", map[string]any{"sceneName": scene, "sourceName": source, "sceneItemEnabled": true}, &r)
+	return r.ID, err
+}
+
+// Canvas returns the size of OBS's picture (Settings → Video → Base (Canvas) Resolution).
+func (c *Client) Canvas(ctx context.Context) (int, int, error) {
+	var r struct {
+		W int `json:"baseWidth"`
+		H int `json:"baseHeight"`
+	}
+	err := c.Request(ctx, "GetVideoSettings", nil, &r)
+	return r.W, r.H, err
+}
+
+// FitToCanvas scales a scene item to fill a w × h picture, keeping its shape (centred).
+func (c *Client) FitToCanvas(ctx context.Context, scene string, item, w, h int) error {
+	return c.Request(ctx, "SetSceneItemTransform", map[string]any{"sceneName": scene, "sceneItemId": item,
+		"sceneItemTransform": map[string]any{"boundsType": "OBS_BOUNDS_SCALE_INNER", "boundsWidth": float64(w), "boundsHeight": float64(h),
+			"boundsAlignment": 0, "alignment": 5, "positionX": 0.0, "positionY": 0.0}}, nil) // alignment 5 = top left
+}
+
 // Input is one of OBS's sources (game capture, window capture, camera, …).
 type Input struct {
 	Name string `json:"inputName"`

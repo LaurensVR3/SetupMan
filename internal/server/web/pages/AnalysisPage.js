@@ -305,6 +305,16 @@ export const AnalysisPage = {
         for (const o of Object.values(videos.value)) if (o.fileId === v.fileId) { o.startMs += ms; o.delayMs = next; }
       } catch (e) { showToast(e.message); }
     }
+    // the correction typed in (D-299): the value in ms, not a step
+    function setVideoOffset(v, ev) {
+      const want = Math.round(Number(String(ev.target.value).replace(",", ".").replace("−", "-")));
+      if (!isFinite(want) || want < -5000 || want > 5000) {
+        showToast("The video sync must be between −5000 and +5000 ms.");
+        ev.target.value = v.delayMs || 0;
+        return;
+      }
+      if (want !== (v.delayMs || 0)) nudgeVideo(v, want - (v.delayMs || 0));
+    }
     async function starVideo(l, v) {
       const on = !v.starred;
       try { await put(`/api/video/laps/${v.lapId}/star`, { on }); v.starred = on; showToast(on ? `${l.label}: video kept for good` : `${l.label}: video follows the keep rules again`); }
@@ -553,7 +563,7 @@ export const AnalysisPage = {
 
     return { resetText, resetsOf, marks, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
       picker, pickQ, groups, shownChannels, toggleChannel, removeChart, zoomTo, wholeLap, makeFirst, removeLap, finalDelta, backTo,
-      facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d, videoLaps, trackView, trackViews, videos, nudgeVideo, starVideo, syncing, autoSyncVideo };
+      facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d, videoLaps, trackView, trackViews, videos, nudgeVideo, setVideoOffset, starVideo, syncing, autoSyncVideo };
   },
   template: `
     <main class="page page-wide ta-page">
@@ -589,13 +599,13 @@ export const AnalysisPage = {
             </span>
             <span v-if="trackView === 'video'" class="ta-lap-video">
               <template v-if="videos[l.meta.lapId]">
-                <span class="ta-lap-sync" :title="'Moves this recording against its telemetry when the picture is early or late. Now ' + (videos[l.meta.lapId].delayMs || 0) + ' ms.'">Video sync
-                  <button type="button" class="btn btn-sm btn-quiet" @click="nudgeVideo(videos[l.meta.lapId], -50)" :aria-label="'Picture 50 ms earlier, ' + l.label">−50 ms</button>
-                  <button type="button" class="btn btn-sm btn-quiet" @click="nudgeVideo(videos[l.meta.lapId], 50)" :aria-label="'Picture 50 ms later, ' + l.label">+50 ms</button>
+                <span class="ta-lap-sync" title="Moves this recording against its telemetry when the picture is early or late. To set it by hand: pause where the game's own lap timer is easy to read on the picture and compare it with SetupMan's lap time on the picture. If the game's timer is ahead (shows more), lower the value by the difference; if it is behind, raise it. Positive values show the picture later.">Video sync
+                  <button type="button" class="btn btn-sm btn-quiet" @click="nudgeVideo(videos[l.meta.lapId], -50)" :aria-label="'Picture 50 ms earlier, ' + l.label">−50</button>
+                  <input type="number" class="ta-sync-ms" step="10" min="-5000" max="5000" :value="videos[l.meta.lapId].delayMs || 0" @change="setVideoOffset(videos[l.meta.lapId], $event)" @keydown.enter="$event.target.blur()" :aria-label="'Video sync in milliseconds, ' + l.label">
+                  <span class="ta-sync-unit">ms</span>
+                  <button type="button" class="btn btn-sm btn-quiet" @click="nudgeVideo(videos[l.meta.lapId], 50)" :aria-label="'Picture 50 ms later, ' + l.label">+50</button>
                   <button type="button" class="btn btn-sm btn-quiet" :disabled="syncing[videos[l.meta.lapId].fileId] !== undefined" @click="autoSyncVideo(l, videos[l.meta.lapId])"
-                    title="Finds the offset by itself: from the game's lap timer on the picture (it jumps to zero at every line crossing), else from the car's motion. Takes a few seconds per lap.">{{ syncing[videos[l.meta.lapId].fileId] !== undefined ? 'Syncing ' + Math.round(syncing[videos[l.meta.lapId].fileId] * 100) + '%' : 'Auto sync' }}</button>
-                  <b v-if="videos[l.meta.lapId].delayMs">{{ videos[l.meta.lapId].delayMs > 0 ? '+' : '' }}{{ videos[l.meta.lapId].delayMs }} ms</b>
-                </span>
+                    title="Finds the offset by itself: from the game's lap timer on the picture (it jumps to zero at every line crossing), else from the car's motion. Takes a few seconds per lap.">{{ syncing[videos[l.meta.lapId].fileId] !== undefined ? 'Syncing ' + Math.round(syncing[videos[l.meta.lapId].fileId] * 100) + '%' : 'Auto sync' }}</button>                </span>
                 <button type="button" class="btn-link ta-keep" :class="{ on: videos[l.meta.lapId].starred }" :aria-pressed="!!videos[l.meta.lapId].starred" @click="starVideo(l, videos[l.meta.lapId])"
                   title="Kept videos are never removed by the disk limit">{{ videos[l.meta.lapId].starred ? '★ Video kept' : '☆ Keep video' }}</button>
               </template>

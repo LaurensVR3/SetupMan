@@ -34,8 +34,9 @@ const (
 	videoAnchorOK = 150 * time.Millisecond
 )
 
-// videoPitStop: auto mode stops a recording after the car stood this long in the pits (outside races).
-var videoPitStop = 30 * time.Second
+// videoPitStop: auto mode stops a recording after the car was this long in the pits or the menus
+// (outside races), or this long after a stage run is over (D-299, was 30 s).
+var videoPitStop = 10 * time.Second
 
 // videoConfirm: a recording SetupMan started must be running in OBS within this time (a variable for tests).
 var videoConfirm = 10 * time.Second
@@ -66,6 +67,8 @@ type VideoStatus struct {
 	UsedBytes   int64     `json:"usedBytes"`             // the lap videos SetupMan made, on disk
 	KeepWarn    string    `json:"keepWarning,omitempty"` // the kept videos need more than the disk limit
 	PictureNote string    `json:"pictureNote,omitempty"` // why the last recording shows what OBS shows, not the game only
+	ColorNote   string    `json:"colorNote,omitempty"`   // OBS's colour format makes videos many devices can't play (D-299)
+	RateNote    string    `json:"rateNote,omitempty"`    // the last recording's data rate is very high (D-299)
 	Version     string    `json:"wsVersion,omitempty"`   // obs-websocket version
 }
 
@@ -174,6 +177,9 @@ type videoRec struct {
 	// confirmed: OBS reported it running (a recording SetupMan just asked for may not be yet)
 	confirmed bool
 	asked     bool // SetupMan asked OBS to stop it
+	// wentOut: the car was driven out of the pits during this recording; only then do the pits and
+	// the menus stop it (a recording started by hand in the garage stays on until then)
+	wentOut bool
 }
 
 func (l *Library) video() *videoCtl {
@@ -482,6 +488,7 @@ func (v *videoCtl) refresh(ctx context.Context) {
 	}
 	format, _ := v.cli.RecordFormat(ctx)
 	streaming, _ := v.cli.StreamActive(ctx)
+	color, _ := v.cli.ProfileParameter(ctx, "Video", "ColorFormat")
 	ver := v.ver
 	warn := ""
 	switch {
@@ -497,7 +504,37 @@ func (v *videoCtl) refresh(ctx context.Context) {
 		s.SetDir = ver.Has("SetRecordDirectory")
 		s.TooOld = !ver.AtLeast(30, 0)
 		s.Streaming, s.Warning = streaming, warn
+		s.ColorNote = colorNote(color)
 	})
+}
+
+// colorNote warns about an OBS colour format that phones, tablets and many browsers can't decode
+// (D-299; found on the rig: I444 made H.264 "High 4:4:4", which played only on the PC itself).
+// NV12 and I420 (8-bit 4:2:0) play everywhere; "" means OBS did not say.
+func colorNote(format string) string {
+	f := strings.ToUpper(strings.TrimSpace(format))
+	switch f {
+	case "", "NV12", "I420":
+		return ""
+	case "I444", "P416":
+		return "OBS records in colour format " + f + " (4:4:4). Phones, tablets and many browsers can't play such videos, and two laps side by side may stutter. In OBS: Settings → Advanced → Video → Color Format: NV12. Videos then play everywhere and the files get much smaller."
+	case "P010", "I010", "P216":
+		return "OBS records in colour format " + f + " (10-bit). Many phones and browsers can't play 10-bit H.264 videos. In OBS: Settings → Advanced → Video → Color Format: NV12, unless you record in HEVC or AV1 on purpose."
+	default:
+		return "OBS records in colour format " + f + ". For videos every device can play, choose NV12 in OBS: Settings → Advanced → Video → Color Format."
+	}
+}
+
+// rateNote warns when a recording's data rate is so high that it fills the disk limit quickly and
+// struggles over the network (D-299; the rig's first recording was about 237 Mbit/s).
+func rateNote(bytes int64, secs float64) string {
+	mbit := float64(bytes) * 8 / secs / 1e6
+	if mbit < 120 {
+		return ""
+	}
+	return fmt.Sprintf("The last recording used %.0f Mbit/s (%.0f GB per hour). That fills the disk limit quickly and is too much for a phone or another PC over Wi-Fi. "+
+		"In OBS: Settings → Output → Recording, choose a lower quality (Simple mode: High Quality, Medium File Size; Advanced mode: CQP or CRF around 20). 40 to 80 Mbit/s is plenty for lap videos.",
+		mbit, float64(bytes)/secs*3600/1e9)
 }
 
 func (v *videoCtl) disconnect(why string) {
@@ -552,6 +589,9 @@ func (v *videoCtl) tick(s *videoSnap) {
 	}
 	if s.session != 0 {
 		v.sessions[s.game] = s.session
+		if c := v.cur; c != nil && c.owned && c.game == "" && s.running {
+			c.game = s.game // started by hand before the session was known: now it belongs to this game (D-299)
+		}
 	}
 	if v.cfg.Mode == settings.VideoManual || v.cli == nil {
 		return
@@ -580,7 +620,11 @@ func (v *videoCtl) tick(s *videoSnap) {
 			v.stop("the stage run is over")
 		}
 	case !s.live:
-		// pause, replay, menus: keep things as they are
+		// pause, replay, menus: outside races (recorded through the stops) and stage runs (a pause
+		// keeps the run's video going, D-293) the recording stops after a short while (D-299)
+		if !s.stage && s.kind != "race" && v.autoStoppable(s.game) && time.Since(v.lastOut) >= videoPitStop {
+			v.stop("in the menus")
+		}
 	case !s.inPits:
 		v.lastOut = time.Now()
 		if v.cur == nil && v.heldFor == 0 && time.Since(v.startFail) >= v.retryWait() {
@@ -589,9 +633,18 @@ func (v *videoCtl) tick(s *videoSnap) {
 				log.Printf("lap video: starting the recording: %v (next try in %v)", err, v.retryWait())
 			}
 		}
-	case v.cur != nil && v.cur.owned && v.cur.game == s.game && s.kind != "race" && time.Since(v.lastOut) >= videoPitStop:
+		if v.cur != nil && v.cur.game == s.game {
+			v.cur.wentOut = true
+		}
+	case s.kind != "race" && v.autoStoppable(s.game) && time.Since(v.lastOut) >= videoPitStop:
 		v.stop("back in the pits")
 	}
+}
+
+// autoStoppable: the recording is SetupMan's own, of this game, and the car has been out on track
+// since it started, so the pits or the menus may end it.
+func (v *videoCtl) autoStoppable(game string) bool {
+	return v.cur != nil && v.cur.owned && v.cur.game == game && v.cur.wentOut
 }
 
 // userRecord: the user starts or stops a recording (any mode).
@@ -754,6 +807,9 @@ func (v *videoCtl) showRec() {
 			return
 		}
 		s.Recording, s.Owned, s.Since, s.Game, s.Laps, s.FileID = true, c.owned, c.started, c.game, c.laps, c.file.ID
+		if s.Connected {
+			s.Error = "" // a problem shown until it is solved (D-299): recording works again
+		}
 	})
 }
 
@@ -904,6 +960,9 @@ func (v *videoCtl) end(path, why string, final bool) {
 		log.Printf("lap video: %v", err)
 	}
 	log.Printf("lap video: recording %d ended (%s): %d laps, %s", c.file.ID, why, c.laps, path)
+	if secs := time.Since(c.started).Seconds(); size > 0 && secs >= 30 {
+		v.setStatus(func(s *VideoStatus) { s.RateNote = rateNote(size, secs) })
+	}
 	if final && c.owned && c.mode != recSource {
 		switch {
 		case !c.asked && (!c.confirmed || time.Since(c.started) < videoConfirm):

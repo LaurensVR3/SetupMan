@@ -23,6 +23,7 @@ func (s *Server) registerVideo() {
 	s.mux.HandleFunc("POST /api/video/learn", s.handleVideoLearn)
 	s.mux.HandleFunc("GET /api/video/obs-lists", s.handleVideoOBSLists)
 	s.mux.HandleFunc("POST /api/video/game-setup", s.handleVideoGameSetup)
+	s.mux.HandleFunc("POST /api/video/game-scene", s.handleVideoGameScene)
 	s.mux.HandleFunc("GET /api/video/laps", s.handleLapVideos)
 	s.mux.HandleFunc("PUT /api/video/laps/{id}/star", s.handleStarLapVideo)
 	s.mux.HandleFunc("PUT /api/video/files/{id}/delay", s.handleVideoDelay)
@@ -152,7 +153,9 @@ func (s *Server) handleVideoFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	// not kept in the browser's cache: two laps of one recording play from the same file, and
+	// Chrome lets a second request for a cached file wait for the first one (the second lap froze)
+	w.Header().Set("Cache-Control", "no-store")
 	http.ServeContent(w, r, "", fi.ModTime(), f)
 }
 
@@ -196,6 +199,24 @@ func (s *Server) handleVideoGameSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	lists, _ := s.lib.VideoOBSLists()
 	writeJSON(w, http.StatusOK, lists)
+}
+
+// handleVideoGameScene makes the game-only scene in OBS from one source (confirmed on the page, D-299).
+func (s *Server) handleVideoGameScene(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Source string `json:"source"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Source) == "" {
+		writeError(w, http.StatusBadRequest, "Choose the OBS source of the game first.")
+		return
+	}
+	scene, err := s.lib.VideoMakeGameScene(req.Source)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	lists, _ := s.lib.VideoOBSLists()
+	writeJSON(w, http.StatusOK, map[string]any{"scene": scene, "lists": lists})
 }
 
 // handleVideoFileLaps lists every lap placed in one recording (auto sync, D-296).

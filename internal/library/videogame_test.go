@@ -121,3 +121,63 @@ func TestVideoGameOnlyScene(t *testing.T) {
 	}
 	l.VideoRecord(false)
 }
+
+// Without the plugin SetupMan makes the game-only scene on request (D-299): one new scene with
+// only the chosen source; asking again leaves it as it is; an unknown source is refused.
+func TestVideoMakeGameScene(t *testing.T) {
+	l, _, fake, _ := gameOnlyLib(t, false)
+	if _, err := l.VideoMakeGameScene("No such source"); err == nil {
+		t.Error("a scene was made from a source OBS doesn't have")
+	}
+	name, err := l.VideoMakeGameScene("Game Capture")
+	if err != nil || name != GameSceneName {
+		t.Fatalf("scene %q, %v", name, err)
+	}
+	if items := fake.ItemsOf(GameSceneName); len(items) != 1 || items[0] != "Game Capture" {
+		t.Fatalf("scene holds %v", items)
+	}
+	lists, err := l.VideoOBSLists()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, s := range lists.Scenes {
+		found = found || s == GameSceneName
+	}
+	if !found {
+		t.Fatalf("scenes %v", lists.Scenes)
+	}
+	if _, err := l.VideoMakeGameScene("Game Capture"); err != nil {
+		t.Fatal(err)
+	}
+	if items := fake.ItemsOf(GameSceneName); len(items) != 1 {
+		t.Fatalf("asking again changed the scene: %v", items)
+	}
+}
+
+// OBS's colour format and a recording's data rate (D-299): only formats many devices can't play
+// and very high rates are mentioned.
+func TestVideoFormatNotes(t *testing.T) {
+	for f, warn := range map[string]bool{"": false, "NV12": false, "i420": false, "I444": true, "P010": true, "BGRA": true} {
+		if got := colorNote(f) != ""; got != warn {
+			t.Errorf("colour format %q: warning %v, want %v", f, got, warn)
+		}
+	}
+	if rateNote(14_504_628_643, 490) == "" { // the rig's first recording: about 237 Mbit/s
+		t.Error("no note for 237 Mbit/s")
+	}
+	if n := rateNote(3_000_000_000, 490); n != "" { // about 49 Mbit/s
+		t.Errorf("note for 49 Mbit/s: %s", n)
+	}
+	l, _, fake, _ := gameOnlyLib(t, false)
+	if vs := l.VideoStatus(); vs.ColorNote != "" {
+		t.Fatalf("NV12 gives a note: %s", vs.ColorNote)
+	}
+	fake.Color = "I444"
+	if err := l.VideoTest(); err != nil {
+		t.Fatal(err)
+	}
+	if vs := l.VideoStatus(); vs.ColorNote == "" {
+		t.Fatal("no note for I444")
+	}
+}

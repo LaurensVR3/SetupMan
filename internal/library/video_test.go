@@ -237,3 +237,59 @@ func TestVideoRallyStage(t *testing.T) {
 		t.Fatalf("stage run in the video: %+v", laps)
 	}
 }
+
+// Auto mode (D-299): back in the menus for a short while stops a practice recording, and a
+// recording started by hand in the garage is not stopped before the car has been out.
+func TestVideoMenuStop(t *testing.T) {
+	old := videoPitStop
+	videoPitStop = 300 * time.Millisecond
+	defer func() { videoPitStop = old }()
+	g := &fakeGame{installed: true, folder: setupFolder(t), live: game.LiveUnknown}
+	l, st := newLib(t, g)
+	fake, err := obstest.Start(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fake.Close()
+	s := st.Load()
+	s.Video = settings.VideoDefaults()
+	s.Video.Enabled, s.Video.Address, s.Video.Folder = true, fake.Addr(), t.TempDir()
+	st.Save(s)
+	l.Apply()
+	waitFor(t, "the connection to OBS", func() bool { return l.VideoStatus().Connected })
+
+	tel := func(live, inPit bool, curMs int) game.Telemetry {
+		return game.Telemetry{Live: live, Session: "practice", Car: "ferrari_296_gt3", Track: "Spa", CurrentLapMs: curMs, CurrentKnown: true,
+			InPit: inPit, PitLaneKnown: true, InPitLane: inPit, Fuel: 30, TC: 4, ABS: 3, Map: 1}
+	}
+	feed := func(tl game.Telemetry) {
+		l.feedTelemetry(g, tl, true)
+		l.videoFeed(g, tl, true, time.Now())
+		time.Sleep(20 * time.Millisecond)
+	}
+	// started by hand in the garage menu: stays on (the car has not been out yet)
+	feed(tel(false, true, 0))
+	if err := l.VideoRecord(true); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 25; i++ {
+		feed(tel(false, true, 0))
+	}
+	if !l.VideoStatus().Recording {
+		t.Fatal("a recording started by hand in the garage was stopped before the car went out")
+	}
+	feed(tel(true, false, 100)) // out on track
+	for i := 0; i < 5; i++ {
+		feed(tel(true, false, 200+i*20))
+	}
+	feed(tel(false, false, 400)) // back to the menus
+	if !l.VideoStatus().Recording {
+		t.Fatal("stopped at once in the menus")
+	}
+	for i := 0; i < 25 && l.VideoStatus().Recording; i++ {
+		feed(tel(false, false, 400))
+	}
+	if l.VideoStatus().Recording || fake.Recording() {
+		t.Fatal("the recording went on in the menus")
+	}
+}

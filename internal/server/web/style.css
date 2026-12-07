@@ -194,6 +194,7 @@ a.game-tile:hover { box-shadow: var(--shadow-hover); transform: translateY(-2px)
 
 /* ---------- track page ---------- */
 .page-wide { max-width: 1400px; }
+.page-wide.ta-page { max-width: 2560px; } /* Lap analysis uses wide screens (D-299): bigger videos, longer graphs */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; min-width: 0; }
 .panel-title { font: 600 20px var(--display); margin: 0 0 4px; font-stretch: 87.5%; }
 .panel-title .vs { color: var(--ink-3); font-weight: 400; margin: 0 6px; }
@@ -1130,8 +1131,15 @@ th.tt-num { text-align: right; }
 .ta-video-card .lv-ghost, .ta-video-card .lv-single { justify-self: center; width: fit-content; max-width: 100%; } /* one picture: the stage around it, the overlay labels on it */
 @media (min-width: 1181px) and (min-height: 600px) {
   .ta-video-card { position: sticky; top: 64px; z-index: 6; box-shadow: 0 8px 18px -12px rgba(0,0,0,.35); }
-  .ta-video-card .lv-frame video { max-height: 50vh; }
+  .ta-video-card .lv-frame video { max-height: 50vh; } /* until LapVideo.js has measured the space */
+  .ta-video-card.lv-large { position: static; box-shadow: none; } /* Large (D-299): the whole window height, scrolls away */
 }
+/* Large and full screen: the controls in a row above the videos, so the videos get the full width */
+.lv-card.lv-large, .lv-card.lv-fs { grid-template-columns: minmax(0, 1fr); }
+.lv-card.lv-large .lv-controls, .lv-card.lv-fs .lv-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 22px; }
+.lv-card.lv-large .lv-seg, .lv-card.lv-fs .lv-seg { width: auto; }
+.lv-card.lv-fs { background: var(--bg); padding: 12px; overflow: auto; align-content: start; }
+.lv-card.lv-fs .lv-frame video { max-height: none; }
 .t3d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
 .t3d-bar .ta-card-title { margin: 0; }
 .t3d-notes { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
@@ -1365,6 +1373,7 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .video-btn.is-rec { background: var(--kerb); border-color: var(--kerb); color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
 .video-btn.is-rec i { background: #fff; animation: rec 1.6s ease-in-out infinite; }
 .video-btn.is-theirs { opacity: 1; cursor: default; }
+.video-btn.is-problem { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
 .video-off { color: var(--ink-3, var(--ink-2)); background: var(--surface-2); text-decoration: none; }
 .video-off i { background: transparent; border: 1.5px solid currentColor; }
 @media (prefers-reduced-motion: reduce) { .video-btn.is-rec i { animation: none; } }
@@ -1381,6 +1390,11 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .video-conn-text span { color: var(--ink-2); overflow-wrap: anywhere; }
 .video-warn { display: grid; gap: 10px; background: var(--dup-bg); color: var(--dup); margin-bottom: 12px; }
 .video-warn .btn { justify-self: start; }
+/* a problem stays until it is solved (D-299) */
+.video-problem { display: grid; gap: 6px; background: var(--warn-bg); color: var(--warn); margin-bottom: 12px; }
+.video-problem p { margin: 0; }
+.video-problem .btn { justify-self: start; }
+.video-problem-sub { font-size: 13px; opacity: .85; }
 .video-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink); }
 .video-folder { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 6px 10px; background: var(--surface-2); border-radius: 6px; font-size: 13px; }
 .inline-number { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -1403,7 +1417,7 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .lv-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .lv-main { min-width: 0; display: grid; gap: 8px; }
 @media (max-width: 900px) { .lv-card { grid-template-columns: minmax(0, 1fr); } }
-.lv-stage { display: grid; gap: 6px; background: #0b0d10; border-radius: 10px; padding: 6px; }
+.lv-stage { display: grid; gap: 6px; justify-content: center; background: #0b0d10; border-radius: 10px; padding: 6px; }
 .lv-side { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
 .lv-ghost { grid-template-areas: "a"; }
 .lv-ghost .lv-frame { grid-area: a; }
@@ -1468,6 +1482,7 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 /* video sync and keeping on the lap cards (D-295) */
 .ta-lap-video { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 13px; }
 .ta-lap-sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--ink-2); white-space: nowrap; }
-.ta-lap-sync b { font-variant-numeric: tabular-nums; color: var(--ink); margin-left: 4px; }
+.ta-sync-ms { width: 5.2em; padding: 2px 6px; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.ta-sync-unit { font-size: 12px; margin-right: 2px; }
 .ta-keep.on { color: var(--dup); font-weight: 600; }
 .ta-lap-novideo { color: var(--ink-3); }
