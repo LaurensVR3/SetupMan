@@ -43,7 +43,7 @@ const (
 	maxManifest  = 32 << 20  // 32 MB
 	maxFile      = 512 << 20 // one file inside the pack
 	maxTotal     = 4 << 30   // everything inside, unpacked (lap videos apart)
-	maxVideo     = 4 << 30   // one lap video (stored as it is: a video does not get smaller in a ZIP)
+	maxVideo     = 16 << 30  // one lap video (a long rally stage) (stored as it is: a video does not get smaller in a ZIP)
 	maxVideos    = 64 << 30  // every lap video together
 	maxNameBytes = 200
 )

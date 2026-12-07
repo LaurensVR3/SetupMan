@@ -172,3 +172,68 @@ func TestVideoManual(t *testing.T) {
 		t.Fatal("the recording did not stop")
 	}
 }
+
+// A rally stage has no pits (D-293): auto mode records from the start line until the run is over,
+// keeps recording through a pause during the run, and starts again for the next run.
+func TestVideoRallyStage(t *testing.T) {
+	old := videoPitStop
+	videoPitStop = 300 * time.Millisecond
+	defer func() { videoPitStop = old }()
+	g := &fakeGame{installed: true, folder: setupFolder(t), live: game.LiveUnknown}
+	l, st := newLib(t, g)
+	fake, err := obstest.Start(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fake.Close()
+	s := st.Load()
+	s.Video = settings.VideoDefaults()
+	s.Video.Enabled, s.Video.Address, s.Video.Folder = true, fake.Addr(), t.TempDir()
+	st.Save(s)
+	l.Apply()
+	waitFor(t, "the connection to OBS", func() bool { return l.VideoStatus().Connected })
+
+	tel := func(live bool, done, lastMs, curMs int) game.Telemetry {
+		return game.Telemetry{Live: live, Session: "stage", Stage: true, Car: "ferrari_296_gt3", Track: "Spa", CompletedLaps: done,
+			LastLapMs: lastMs, CurrentLapMs: curMs, CurrentKnown: true, TC: -1, ABS: -1, Map: -1}
+	}
+	feed := func(tl game.Telemetry) {
+		l.feedTelemetry(g, tl, true)
+		l.videoFeed(g, tl, true, time.Now())
+		time.Sleep(20 * time.Millisecond)
+	}
+	feed(tel(true, 0, 0, 0)) // on the start line: the session begins, recording starts before the clock runs
+	waitFor(t, "the recording to start on the start line", func() bool { return l.VideoStatus().Recording })
+	for ms := 100; ms <= 600; ms += 100 {
+		feed(tel(true, 0, 0, ms))
+	}
+	for i := 0; i < 25; i++ { // paused during the run, longer than the stop time
+		feed(tel(false, 0, 0, 600))
+	}
+	if !l.VideoStatus().Recording {
+		t.Fatal("a pause during the run stopped the recording")
+	}
+	feed(tel(true, 0, 0, 700))
+	feed(tel(true, 1, 300, 0)) // finish (a 300 ms run, shorter than the time since the start)
+	waitFor(t, "the stage run placed", func() bool { return l.VideoStatus().Laps == 1 })
+	for i := 0; i < 25 && l.VideoStatus().Recording; i++ { // standing after the finish
+		feed(tel(true, 1, 300, 0))
+	}
+	waitFor(t, "the recording to stop after the finish", func() bool { return !l.VideoStatus().Recording })
+	for i := 0; i < 5; i++ { // the menu
+		feed(tel(false, 1, 300, 0))
+	}
+	if l.VideoStatus().Recording {
+		t.Fatal("recording in the menu")
+	}
+	feed(tel(true, 1, 300, 0)) // the next run on the start line
+	waitFor(t, "the next run's recording", func() bool { return l.VideoStatus().Recording })
+	files, _ := l.db.VideoFilesByStatus(store.VideoDone)
+	if len(files) != 1 {
+		t.Fatalf("finished recordings: %d", len(files))
+	}
+	laps, _ := l.db.VideoLapsOfFile(files[0].ID)
+	if len(laps) != 1 || laps[0].LapMs != 300 || laps[0].StartMs < 0 {
+		t.Fatalf("stage run in the video: %+v", laps)
+	}
+}

@@ -78,6 +78,7 @@ type videoSnap struct {
 	lapMs     int       // the game's current lap clock, ms
 	lapKnown  bool
 	completed int        // laps completed in the session
+	stage     bool       // a rally stage: no pits (D-293)
 	laps      []videoLap // laps the recorder stored in this tick
 }
 
@@ -117,13 +118,38 @@ type videoCtl struct {
 	lastOut   time.Time // auto mode: when the car was last out of the pits
 	wantRec   bool      // manual mode: the user wants a recording
 	sessions  map[string]int64
-	restoreTo string // OBS's own recording folder, to put back once the recording started
+	stages    map[string]*stageWatch // rally stages per game (D-293)
+	restoreTo string                 // OBS's own recording folder, to put back once the recording started
 	inp       *input.Watcher
 	inpKey    string    // hotkey and button the watcher has
 	lastPress time.Time // hotkey/button presses closer together than a second count once
 	tidyOnce  sync.Once
 	tidyCh    chan struct{}
 	stopped   chan struct{} // closed when the controller ends
+}
+
+// stageWatch follows a rally stage run for auto mode (D-293): a stage has no pits, so the run being
+// over (finished, or back in the menus before the start) counts as being back in the pits.
+type stageWatch struct {
+	completed int
+	finished  bool // the run reached the finish; cleared in a menu (not driving) or when a new run's clock runs
+}
+
+// idle tells whether no stage run is under way: finished, or in a menu while the clock is not running.
+// A pause during a run is not idle: the recording goes on.
+func (w *stageWatch) idle(s *videoSnap) bool {
+	switch {
+	case s.completed > w.completed:
+		w.finished = true
+	case s.lapMs > 0:
+		w.finished = false
+	case !s.live && w.finished:
+		w.finished = false
+		w.completed = s.completed
+		return true
+	}
+	w.completed = s.completed
+	return w.finished || (!s.live && s.lapMs == 0)
 }
 
 // videoRec is the recording in progress.
@@ -144,7 +170,7 @@ func (l *Library) video() *videoCtl {
 	l.vidMu.Lock()
 	defer l.vidMu.Unlock()
 	if l.vid == nil {
-		l.vid = &videoCtl{l: l, in: make(chan videoMsg, 64), quit: make(chan chan struct{}), sessions: map[string]int64{}, stopped: make(chan struct{})}
+		l.vid = &videoCtl{l: l, in: make(chan videoMsg, 64), quit: make(chan chan struct{}), sessions: map[string]int64{}, stages: map[string]*stageWatch{}, stopped: make(chan struct{})}
 		go l.vid.run()
 	}
 	return l.vid
@@ -222,7 +248,7 @@ func (l *Library) videoFeed(g game.Game, t game.Telemetry, running bool, at time
 		return
 	}
 	s := &videoSnap{game: g.ID(), running: running, at: at, live: running && t.Live && !t.Off, inPits: inPits(t),
-		lapMs: t.CurrentLapMs, lapKnown: t.CurrentKnown, completed: t.CompletedLaps}
+		lapMs: t.CurrentLapMs, lapKnown: t.CurrentKnown, completed: t.CompletedLaps, stage: t.Stage}
 	l.recMu.Lock()
 	if r := l.recs[g.ID()]; r != nil {
 		s.session, s.kind = r.sessionID, r.kind
@@ -482,11 +508,25 @@ func (v *videoCtl) tick(s *videoSnap) {
 	if v.cfg.Mode == settings.VideoManual || v.cli == nil {
 		return
 	}
-	// auto mode (D-287): from leaving the pits until back in the pits, or the session or game ends
+	stageIdle := false
+	if s.stage {
+		w := v.stages[s.game]
+		if w == nil {
+			w = &stageWatch{completed: s.completed}
+			v.stages[s.game] = w
+		}
+		stageIdle = w.idle(s)
+	}
+	// auto mode (D-287): from leaving the pits until back in the pits, or the session or game ends;
+	// a rally stage from the start line until the run is over (D-293)
 	switch {
 	case !s.running || s.session == 0:
 		if v.cur != nil && v.cur.owned && v.cur.game == s.game {
 			v.stop("the session ended")
+		}
+	case stageIdle:
+		if v.cur != nil && v.cur.owned && v.cur.game == s.game && time.Since(v.lastOut) >= videoPitStop {
+			v.stop("the stage run is over")
 		}
 	case !s.live:
 		// pause, replay, menus: keep things as they are
