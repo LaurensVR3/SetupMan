@@ -164,8 +164,8 @@ func (s *Store) AddLight(zipPath, besideDir string, settings func([]byte) []byte
 	return sum, missing, err
 }
 
-// WithoutSecrets returns the settings without the network PIN, the sign-in token and the MapTiler key: the
-// backup folder can be in a cloud. Network access is off in the copy (it would have no PIN).
+// WithoutSecrets returns the settings without the network PIN, the sign-in token, the MapTiler key and the
+// OBS password: the backup folder can be in a cloud. Network access is off in the copy (it would have no PIN).
 func WithoutSecrets(p string) []byte {
 	var m map[string]any
 	b, err := os.ReadFile(p)
@@ -174,11 +174,19 @@ func WithoutSecrets(p string) []byte {
 	}
 	delete(m, "network")
 	delete(m, "mapTilerKey")
+	dropOBSPassword(m)
 	b, _ = json.MarshalIndent(m, "", "  ")
 	return b
 }
 
-// WithSecrets puts this PC's own network settings and key back.
+// dropOBSPassword removes the OBS WebSocket password (video telemetry, D-287) from settings.
+func dropOBSPassword(m map[string]any) {
+	if v, ok := m["video"].(map[string]any); ok {
+		delete(v, "password")
+	}
+}
+
+// WithSecrets puts this PC's own network settings, key and OBS password back.
 func WithSecrets(set []byte, p string) []byte {
 	var m, own map[string]any
 	if json.Unmarshal(set, &m) != nil {
@@ -188,6 +196,12 @@ func WithSecrets(set []byte, p string) []byte {
 		for _, k := range []string{"network", "mapTilerKey"} {
 			if v, ok := own[k]; ok {
 				m[k] = v
+			}
+		}
+		ov, _ := own["video"].(map[string]any)
+		if pw, ok := ov["password"]; ok {
+			if v, ok := m["video"].(map[string]any); ok {
+				v["password"] = pw
 			}
 		}
 	}

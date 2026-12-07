@@ -51,7 +51,7 @@ type Manifest struct {
 	Folders   []FolderRef       `json:"folders"` // ACC setups folder backups inside
 	// Beside: telemetry files kept next to the ZIP, only for backups in the backup folder (light.go).
 	Beside []string `json:"beside,omitempty"`
-	// NoSecrets: the network PIN, token and MapTiler key were left out; a restore keeps this PC's own.
+	// NoSecrets: the network PIN, token, MapTiler key and OBS password were left out; a restore keeps this PC's own.
 	NoSecrets bool `json:"noSecrets,omitempty"`
 }
 

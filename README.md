@@ -130,10 +130,13 @@ The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.co
   stage, with every reset to the track marked.
 - **3D view** on real terrain: circuits, modded tracks, street circuits and rally stages that exist in real life.
 - **Extra telemetry log**: car position, fuel, tyres, slip and more, which the games' own files lack.
+- **Video telemetry** (opt-in) with OBS Studio: SetupMan starts and stops the recording, and Lap analysis plays each lap with its
+  telemetry on the picture, side by side or as an overlay, in step with the graphs. Auto sync finds the game's lap timer on the picture.
+  A disk limit keeps your best and starred laps and removes the rest.
 - **Delete telemetry** you no longer need: files go to the Recycle Bin after you confirm, and laps you want to keep are cut out first.
 
 **Sharing and safety**
-- **Data packs**: setups, laps and telemetry in one ZIP file for other SetupMan users. Imported setups and laps carry an
+- **Data packs**: setups, laps, telemetry and lap videos in one ZIP file for other SetupMan users. Imported setups and laps carry an
   External badge: comparable with your own, never counted as yours.
 - **Backups**: a backup folder of your choice (OneDrive, a NAS, a USB drive) that SetupMan keeps up to date by itself, complete
   backups as one file, and setups folder backups. Every restore can be undone.

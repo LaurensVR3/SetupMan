@@ -150,6 +150,7 @@ func dropSecrets(b []byte) []byte {
 	}
 	delete(m, "network")
 	delete(m, "mapTilerKey")
+	dropOBSPassword(m)
 	b, _ = json.MarshalIndent(m, "", "  ")
 	return b
 }

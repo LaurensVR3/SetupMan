@@ -9,7 +9,7 @@ Everything is in `%APPDATA%\SetupMan` on your own PC:
 
 | File or folder | What it holds |
 |---|---|
-| `settings.json` | Your settings (game folders, initials, optional LFM ID and MapTiler key, network PIN) |
+| `settings.json` | Your settings (game folders, initials, optional LFM ID and MapTiler key, network PIN, OBS address and password) |
 | `library.db` | Every setup version, notes, family trees, laps and sessions |
 | `backups\` | Backups of a game's setups folder (ZIP files) |
 | `full-backups\` | Full SetupMan backups you made |
@@ -40,11 +40,21 @@ Nothing is sent anywhere automatically. The log only leaves your PC if you attac
 - **Data packs**: made only when you export one, as a file in your Downloads folder. A pack contains the setups
   and laps you selected and your initials, nothing else about you or your PC. Nothing is sent anywhere; you
   decide who gets the file.
+- **OBS Studio** (only with **Video telemetry** enabled): SetupMan connects to OBS's WebSocket server at the address you enter
+  (this PC unless you enter another) to start and stop recordings, set the recording folder for its own recordings (and put
+  yours back right after) and, for **Game only**, add one filter named "SetupMan video" to the source you choose, after you
+  confirm. It never stops a recording or stream you started yourself, and never switches scenes while you stream.
+- **Videos** (Video telemetry): SetupMan's recordings are in `Videos\SetupMan` unless you choose another folder. Over the disk
+  limit you set, SetupMan deletes the oldest of its **own** recordings (kept laps are cut out first); recordings you made in OBS
+  yourself are never deleted. Auto sync looks at the video in your browser; nothing leaves your PC. Videos are in a data
+  pack only when you tick **Include videos**.
+- **Keyboard, wheel and button box**: only with Video telemetry enabled and a shortcut or button chosen, SetupMan listens for
+  that one shortcut or button to start and stop recording. Other keys and buttons are not recorded.
 - **Windows registry**: only the **Start with Windows** entry, when you enable it.
 
 If you choose a **backup folder** (Settings → Backups & bin), SetupMan copies its library, settings and telemetry logs
-there, and the telemetry files of the games you enable it for. If that folder is synchronised with a cloud service, that service receives them. The network PIN and the
-MapTiler key are never copied.
+there, and the telemetry files of the games you enable it for. If that folder is synchronised with a cloud service, that service receives them. The network PIN, the
+MapTiler key and the OBS password are never copied.
 
 ## When SetupMan goes online
 
