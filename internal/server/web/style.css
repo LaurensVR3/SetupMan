@@ -1467,7 +1467,7 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .lv-range { width: 100%; accent-color: var(--focus); }
 /* video sync and keeping on the lap cards (D-295) */
 .ta-lap-video { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 13px; }
-.ta-lap-sync { display: inline-flex; align-items: center; gap: 2px; color: var(--ink-2); }
+.ta-lap-sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--ink-2); white-space: nowrap; }
 .ta-lap-sync b { font-variant-numeric: tabular-nums; color: var(--ink); margin-left: 4px; }
 .ta-keep.on { color: var(--dup); font-weight: 600; }
 .ta-lap-novideo { color: var(--ink-3); }

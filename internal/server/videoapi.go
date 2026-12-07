@@ -27,6 +27,7 @@ func (s *Server) registerVideo() {
 	s.mux.HandleFunc("PUT /api/video/laps/{id}/star", s.handleStarLapVideo)
 	s.mux.HandleFunc("PUT /api/video/files/{id}/delay", s.handleVideoDelay)
 	s.mux.HandleFunc("GET /api/video/files/{id}", s.handleVideoFile)
+	s.mux.HandleFunc("GET /api/video/files/{id}/laps", s.handleVideoFileLaps)
 }
 
 func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request) {
@@ -195,4 +196,19 @@ func (s *Server) handleVideoGameSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	lists, _ := s.lib.VideoOBSLists()
 	writeJSON(w, http.StatusOK, lists)
+}
+
+// handleVideoFileLaps lists every lap placed in one recording (auto sync, D-296).
+func (s *Server) handleVideoFileLaps(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "No such video.")
+		return
+	}
+	laps, err := s.lib.FileLapVideos(id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "No such video.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"laps": laps})
 }

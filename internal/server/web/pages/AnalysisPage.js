@@ -14,6 +14,7 @@ import { when, kindLabel } from "../telemetry.js";
 import { lapTrack, series, delta, valueAt, signed, lapColors, parseLaps, lapKey, aligner, sameLap, PRESETS, CAR_FAMILIES, WHEELS } from "../telemetry.js";
 import { showToast, store } from "../store.js";
 import { LapVideo } from "../components/LapVideo.js";
+import { autoSync } from "../videosync.js";
 import { ExtBadge } from "../components/DataPack.js";
 
 const ALWAYS = ["SPEED", "THROTTLE", "BRAKE"]; // corner table
@@ -309,7 +310,30 @@ export const AnalysisPage = {
       try { await put(`/api/video/laps/${v.lapId}/star`, { on }); v.starred = on; showToast(on ? `${l.label}: video kept for good` : `${l.label}: video follows the keep rules again`); }
       catch (e) { showToast(e.message); }
     }
-    const videoChannels = computed(() => (Object.keys(videos.value).length ? ["GEAR", "STEERANGLE", "STEER"] : []));
+    // auto sync (D-296): the game's lap timer on the picture, else the car's motion
+    const syncing = reactive({}); // file id -> progress 0 … 1
+    async function autoSyncVideo(l, v) {
+      if (syncing[v.fileId] !== undefined) return;
+      syncing[v.fileId] = 0;
+      try {
+        const d = await get(`/api/video/files/${v.fileId}/laps`);
+        const vl = videoLaps.value.find((x) => x.lapId === v.lapId);
+        const steer = (x) => vl.value("STEERANGLE", x) ?? vl.value("STEER", x);
+        const motion = vl ? { start: v.startMs / 1000, lapS: vl.lapS, tele: (lt) => {
+          if (lt < 0.1 || lt > vl.lapS - 0.1) return null;
+          const sp = vl.value("SPEED", vl.refAt(lt)), st = steer(vl.refAt(lt));
+          const a = vl.value("SPEED", vl.refAt(lt - 0.05)), b = vl.value("SPEED", vl.refAt(lt + 0.05));
+          return sp === null || st === null || a === null || b === null ? null : { yaw: st * sp, acc: (b - a) / 0.1 };
+        } } : null;
+        const r = await autoSync(`/api/video/files/${v.fileId}`, d.laps || [], motion, { onProgress: (p) => { syncing[v.fileId] = p; } });
+        const how = r && r.how === "timer" ? `the game's lap timer, ${r.detail.hits} of ${r.detail.laps} laps` : "the car's motion";
+        if (!r) showToast(`${l.label}: auto sync found no clear match, so nothing was changed (no lap timer on the picture, and the motion did not match well enough). Use −50 ms / +50 ms.`, 10000);
+        else if (Math.abs(r.offsetMs) < 5) showToast(`${l.label}: the video was already in sync (checked by ${how}).`, 6000);
+        else { await nudgeVideo(v, r.offsetMs); showToast(`${l.label}: picture moved ${r.offsetMs > 0 ? "+" : "−"}${Math.abs(r.offsetMs)} ms, found by ${how}.`, 8000); }
+      } catch (e) { showToast("Auto sync: " + e.message, 8000); }
+      finally { delete syncing[v.fileId]; }
+    }
+    const videoChannels = computed(() => (Object.keys(videos.value).length ? ["SPEED", "GEAR", "STEERANGLE", "STEER"] : []));
 
     // loading: only the channels that are missing, per lap
     let loading = false, failed = false; // failed: stop asking again until the laps or channels change
@@ -529,7 +553,7 @@ export const AnalysisPage = {
 
     return { resetText, resetsOf, marks, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
       picker, pickQ, groups, shownChannels, toggleChannel, removeChart, zoomTo, wholeLap, makeFirst, removeLap, finalDelta, backTo,
-      facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d, videoLaps, trackView, trackViews, videos, nudgeVideo, starVideo };
+      facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d, videoLaps, trackView, trackViews, videos, nudgeVideo, starVideo, syncing, autoSyncVideo };
   },
   template: `
     <main class="page page-wide ta-page">
@@ -568,6 +592,8 @@ export const AnalysisPage = {
                 <span class="ta-lap-sync" :title="'Moves this recording against its telemetry when the picture is early or late. Now ' + (videos[l.meta.lapId].delayMs || 0) + ' ms.'">Video sync
                   <button type="button" class="btn btn-sm btn-quiet" @click="nudgeVideo(videos[l.meta.lapId], -50)" :aria-label="'Picture 50 ms earlier, ' + l.label">−50 ms</button>
                   <button type="button" class="btn btn-sm btn-quiet" @click="nudgeVideo(videos[l.meta.lapId], 50)" :aria-label="'Picture 50 ms later, ' + l.label">+50 ms</button>
+                  <button type="button" class="btn btn-sm btn-quiet" :disabled="syncing[videos[l.meta.lapId].fileId] !== undefined" @click="autoSyncVideo(l, videos[l.meta.lapId])"
+                    title="Finds the offset by itself: from the game's lap timer on the picture (it jumps to zero at every line crossing), else from the car's motion. Takes a few seconds per lap.">{{ syncing[videos[l.meta.lapId].fileId] !== undefined ? 'Syncing ' + Math.round(syncing[videos[l.meta.lapId].fileId] * 100) + '%' : 'Auto sync' }}</button>
                   <b v-if="videos[l.meta.lapId].delayMs">{{ videos[l.meta.lapId].delayMs > 0 ? '+' : '' }}{{ videos[l.meta.lapId].delayMs }} ms</b>
                 </span>
                 <button type="button" class="btn-link ta-keep" :class="{ on: videos[l.meta.lapId].starred }" :aria-pressed="!!videos[l.meta.lapId].starred" @click="starVideo(l, videos[l.meta.lapId])"

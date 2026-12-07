@@ -1059,6 +1059,32 @@ func (l *Library) LapVideos(lapIDs []int64) (map[int64]LapVideo, error) {
 	return out, nil
 }
 
+// FileLapVideos returns every lap placed in one recording, oldest first, with the same start times
+// as LapVideos (both delays included): auto sync looks at all of them (D-296).
+func (l *Library) FileLapVideos(fileID int64) ([]LapVideo, error) {
+	if l.db == nil {
+		return nil, os.ErrNotExist
+	}
+	f, err := l.db.VideoFile(fileID)
+	if err != nil {
+		return nil, err
+	}
+	laps, err := l.db.VideoLapsOfFile(fileID)
+	if err != nil {
+		return nil, err
+	}
+	d := l.Settings().Video.DelayMs
+	if f.Kind == "pack" {
+		d = 0
+	}
+	out := make([]LapVideo, 0, len(laps))
+	for _, v := range laps {
+		out = append(out, LapVideo{LapID: v.LapID, FileID: fileID, StartMs: v.StartMs + int64(d+f.Delay), LapMs: v.LapMs, Starred: v.Starred,
+			DelayMs: f.Delay, Ready: f.Status == store.VideoDone && f.Path != "", Format: f.Format})
+	}
+	return out, nil
+}
+
 // VideoPath returns the file of a finished recording, to be played.
 func (l *Library) VideoPath(fileID int64) (string, error) {
 	if l.db == nil {
