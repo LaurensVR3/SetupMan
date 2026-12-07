@@ -205,7 +205,7 @@ func (v *videoCtl) ask(m videoMsg) error {
 	select {
 	case v.in <- m:
 	case <-time.After(5 * time.Second):
-		return errors.New("lap video is busy, try again")
+		return errors.New("video telemetry is busy, try again")
 	}
 	select {
 	case err := <-m.reply:
@@ -396,7 +396,7 @@ func (v *videoCtl) handle(m videoMsg) {
 // connect reaches OBS when lap video is enabled (now = also right after a failed try).
 func (v *videoCtl) connect(now bool) error {
 	if !v.cfg.Enabled {
-		return errors.New("lap video is disabled in Settings")
+		return errors.New("video telemetry is disabled in Settings")
 	}
 	if v.cli != nil {
 		return nil
@@ -447,7 +447,7 @@ func (v *videoCtl) refresh(ctx context.Context) {
 	case format != "" && !obs.Playable(format):
 		warn = fmt.Sprintf("OBS records in %s, which the browser can't play. Apply the recommended OBS settings to record in MP4.", strings.ToUpper(format))
 	case !ver.AtLeast(30, 0):
-		warn = "OBS " + ver.OBS + " is older than version 30: SetupMan can't choose the recording folder or add lap chapters. Update OBS for the full lap video."
+		warn = "OBS " + ver.OBS + " is older than version 30: SetupMan can't choose the recording folder or add lap chapters. Update OBS for full video telemetry."
 	}
 	v.setStatus(func(s *VideoStatus) {
 		s.Connected, s.Error, s.OBS, s.Version, s.Format = true, "", ver.OBS, ver.WebSocket, format
@@ -543,7 +543,7 @@ func (v *videoCtl) tick(s *videoSnap) {
 // userRecord: the user starts or stops a recording (any mode).
 func (v *videoCtl) userRecord(on bool) error {
 	if !v.cfg.Enabled {
-		return errors.New("lap video is disabled in Settings")
+		return errors.New("video telemetry is disabled in Settings")
 	}
 	if err := v.connect(true); err != nil {
 		return err
@@ -1148,7 +1148,7 @@ func (l *Library) VideoLearn(timeout time.Duration) (input.Button, error) {
 	select {
 	case l.video().in <- videoMsg{watch: ch}:
 	case <-time.After(5 * time.Second):
-		return input.Button{}, errors.New("lap video is busy, try again")
+		return input.Button{}, errors.New("video telemetry is busy, try again")
 	}
 	w := <-ch
 	if w == nil {

@@ -1117,6 +1117,17 @@ th.tt-num { text-align: right; }
   .ta-3d-card .t3d-stage { height: 48vh; min-height: 280px; } /* 16:9 screens: a tall view, a full graph still in view below */
 }
 .ta-3d-card .ta-card-head { justify-content: flex-start; }
+/* Video as a Track view (D-294): above the graphs like 3D, kept in view while they scroll */
+.ta-video-card { margin-bottom: 14px; padding: 10px 14px 12px; }
+.ta-video-card .lv-head { justify-content: flex-start; }
+/* the frame as wide as the picture, so the telemetry sits on the video and not on black bars (any aspect, e.g. 21:9) */
+.ta-video-card .lv-frame { justify-self: center; width: fit-content; max-width: 100%; }
+.ta-video-card .lv-frame video { width: auto; max-width: 100%; }
+.ta-video-card .lv-ghost, .ta-video-card .lv-single { justify-self: center; width: fit-content; max-width: 100%; } /* one picture: the stage around it, the overlay labels on it */
+@media (min-width: 1181px) and (min-height: 600px) {
+  .ta-video-card { position: sticky; top: 64px; z-index: 6; box-shadow: 0 8px 18px -12px rgba(0,0,0,.35); }
+  .ta-video-card .lv-frame video { max-height: 42vh; }
+}
 .t3d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
 .t3d-bar .ta-card-title { margin: 0; }
 .t3d-notes { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }

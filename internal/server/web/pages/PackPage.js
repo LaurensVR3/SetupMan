@@ -262,7 +262,7 @@ export const PackPage = {
                 </div>
               </div>
               <label class="pk-check"><input type="checkbox" v-model="pack.extra"> Include the extra telemetry log where recorded (car position, fuel and more)</label>
-              <label v-if="pack.video || (st.preview && st.preview.videoLaps)" class="pk-check"><input type="checkbox" v-model="pack.video"> Include lap videos<template v-if="st.preview && st.preview.videoLaps"> ({{ plural(st.preview.videoLaps, 'lap') }} with video, about {{ bytes(st.preview.videoBytes) }} more)</template></label>
+              <label v-if="pack.video || (st.preview && st.preview.videoLaps)" class="pk-check"><input type="checkbox" v-model="pack.video"> Include videos<template v-if="st.preview && st.preview.videoLaps"> ({{ plural(st.preview.videoLaps, 'lap') }} with video, about {{ bytes(st.preview.videoBytes) }} more)</template></label>
             </section>
 
             <section v-else class="panel" aria-labelledby="pk-exp">

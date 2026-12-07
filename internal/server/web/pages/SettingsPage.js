@@ -14,7 +14,7 @@ import { ExtBadge, openPackFile } from "../components/DataPack.js";
 import { lapTime } from "../components/LapTimes.js";
 import { VideoSettings } from "../components/VideoSettings.js";
 
-const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemetry"], ["video", "Lap video"], ["compare", "Comparing & history"], ["backups", "Backups & bin"], ["packs", "Data packs"], ["platforms", "External platforms"], ["network", "Network"], ["about", "About"]];
+const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemetry"], ["video", "Video telemetry"], ["compare", "Comparing & history"], ["backups", "Backups & bin"], ["packs", "Data packs"], ["platforms", "External platforms"], ["network", "Network"], ["about", "About"]];
 
 // External platforms: key = its place in the settings. A new platform is one entry here and one field in settings.go.
 const PLATFORMS = [

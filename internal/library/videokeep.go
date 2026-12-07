@@ -218,7 +218,7 @@ func (l *Library) tidyTo(cfg settings.Video, limit int64, stop <-chan struct{}) 
 		r.removed++
 	}
 	if r.used > limit {
-		r.warn = fmt.Sprintf("The lap videos you keep use %s, more than the disk limit of %d GB. Raise the limit, keep fewer laps, or unstar some.", sizeText(r.used), cfg.LimitGB)
+		r.warn = fmt.Sprintf("The videos you keep use %s, more than the disk limit of %d GB. Raise the limit, keep fewer laps, or unstar some.", sizeText(r.used), cfg.LimitGB)
 	}
 	return r
 }

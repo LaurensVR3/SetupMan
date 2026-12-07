@@ -1,4 +1,4 @@
-// Lap video (D-287, D-288) in the top bar: shows whether OBS records and starts or stops the
+// Video telemetry (D-287, D-288, D-294) in the top bar: shows whether OBS records and starts or stops the
 // recording by hand. Works the same from a phone on the network (the PC records, not the phone).
 import { computed, ref, onUnmounted, watch } from "vue";
 import { post } from "../api.js";
@@ -30,14 +30,14 @@ export const VideoControl = {
       busy.value = true;
       try {
         store.video = await post("/api/video/record", { on: start });
-        showToast(start ? "Recording started in OBS." : "Recording stopped. The lap videos are ready in Lap analysis.");
+        showToast(start ? "Recording started in OBS." : "Recording stopped. The videos are ready in Lap analysis.");
       } catch (e) { showToast(e.message, 7000); }
       finally { busy.value = false; }
     }
     const title = computed(() => {
       const s = v.value;
       if (!s) return "";
-      if (!s.connected) return "OBS is not connected" + (s.error ? ": " + s.error : "") + ". Settings → Lap video.";
+      if (!s.connected) return "OBS is not connected" + (s.error ? ": " + s.error : "") + ". Settings → Video telemetry.";
       if (s.recording && !s.owned) return "OBS records (started in OBS). Laps are placed in this recording; stop it in OBS.";
       if (s.recording) return "OBS records" + (s.laps ? ", " + s.laps + (s.laps === 1 ? " lap" : " laps") + " placed" : "") + ". Click to stop the recording.";
       return s.mode === "auto" ? "OBS is ready. Recording starts when you leave the pits; click to start it now." : "OBS is ready. Click to start recording.";

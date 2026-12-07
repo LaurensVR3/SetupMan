@@ -1,4 +1,4 @@
-// Settings → Lap video (D-287, D-288): OBS connection, when to record, where recordings go, sync.
+// Settings → Video telemetry (D-287, D-288): OBS connection, when to record, where recordings go, sync.
 import { ref, computed, watch } from "vue";
 import { get, post } from "../api.js";
 import { store, showToast, loadVideo } from "../store.js";
@@ -127,13 +127,13 @@ export const VideoSettings = {
   },
   template: `
     <section class="settings-section">
-      <h2>Lap video</h2>
+      <h2>Video telemetry</h2>
       <div class="setting">
         <div class="setting-text">
-          <h3>Record lap video with OBS</h3>
+          <h3>Record video with OBS</h3>
           <p>SetupMan starts and stops recording in OBS Studio and remembers where every lap is in the video. Lap analysis then plays each lap next to its telemetry. Requires OBS Studio 30.2 or newer with its WebSocket server enabled (OBS: Tools → WebSocket Server Settings). Streaming is not affected: OBS records and streams separately.</p>
         </div>
-        <label class="switch switch-lg"><input type="checkbox" :checked="!!s.enabled" @change="setEnabled($event.target.checked)"><span></span><span class="sr">Record lap video with OBS</span></label>
+        <label class="switch switch-lg"><input type="checkbox" :checked="!!s.enabled" @change="setEnabled($event.target.checked)"><span></span><span class="sr">Record video with OBS</span></label>
       </div>
 
       <template v-if="s.enabled">
@@ -144,7 +144,7 @@ export const VideoSettings = {
             <b v-else>Not connected to OBS</b>
             <span v-if="v && v.connected">Records in {{ formatName(v.format) }}<template v-if="v.chapters">, with a chapter at every lap</template><template v-if="v.streaming"> · streaming now (not affected)</template><template v-if="v.recording"> · recording</template></span>
             <span v-else-if="v && v.error">{{ v.error }}</span>
-            <span v-else>SetupMan tries to reach OBS every 15 seconds while lap video is enabled.</span>
+            <span v-else>SetupMan tries to reach OBS every 15 seconds while video telemetry is enabled.</span>
           </div>
           <button type="button" class="btn btn-sm" :disabled="testing" @click="test">{{ testing ? 'Connecting…' : 'Test connection' }}</button>
         </div>
@@ -210,7 +210,7 @@ export const VideoSettings = {
                 <template v-else-if="s.gameSource">
                   <button v-if="!confirmSetup" type="button" class="btn btn-sm" @click="confirmSetup = true">Set up</button>
                   <span v-else class="video-confirm">
-                    <span>Add a Source Record filter named “SetupMan lap video” to {{ s.gameSource }} in OBS? It records only while SetupMan records.</span>
+                    <span>Add a Source Record filter named “SetupMan video” to {{ s.gameSource }} in OBS? It records only while SetupMan records.</span>
                     <button type="button" class="btn btn-sm btn-primary" :disabled="settingUp" @click="setupGame">Add filter</button>
                     <button type="button" class="btn btn-sm" @click="confirmSetup = false">Cancel</button>
                   </span>
@@ -267,7 +267,7 @@ export const VideoSettings = {
         <div class="setting setting-stack">
           <div class="setting-text">
             <h3>Disk limit and kept laps</h3>
-            <p>Recordings are kept until SetupMan's lap videos use more than the disk limit. Then the oldest recordings are deleted, except the laps chosen below: those are first cut out into short clips (a few seconds before and after the lap). Starred laps (☆ Keep video in Lap analysis) are always kept. Recordings started in OBS itself are never deleted.</p>
+            <p>Recordings are kept until SetupMan's videos use more than the disk limit. Then the oldest recordings are deleted, except the laps chosen below: those are first cut out into short clips (a few seconds before and after the lap). Starred laps (☆ Keep video in Lap analysis) are always kept. Recordings started in OBS itself are never deleted.</p>
           </div>
           <div class="video-keep">
             <div class="video-usage">

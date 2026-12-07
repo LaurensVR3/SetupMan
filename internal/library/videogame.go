@@ -2,7 +2,7 @@ package library
 
 // Game-only picture for lap video (spec D-288 Q-VID5, D-292). Two ways, chosen in Settings:
 //   - the Source Record plugin records one OBS source (the game capture) by itself, beside whatever
-//     OBS records or streams. SetupMan adds one filter, "SetupMan lap video", to that source, only
+//     OBS records or streams. SetupMan adds one filter, "SetupMan video", to that source, only
 //     when the user presses Set up (it changes the OBS scene collection), and starts and stops it.
 //   - without the plugin, OBS's own recording of a game-only scene the user made: SetupMan shows
 //     that scene while it records and the usual scene again afterwards, but only when OBS is not
@@ -27,7 +27,7 @@ const (
 	recSource = "source" // the Source Record plugin, game source only
 	recScene  = "scene"  // OBS's own recording, of the game-only scene
 
-	srFilter = "SetupMan lap video"
+	srFilter = "SetupMan video"
 	srKind   = "source_record_filter"
 	srName   = "SetupMan %CCYY-%MM-%DD %hh-%mm-%ss" // file names (OBS's date codes)
 )

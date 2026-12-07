@@ -1,4 +1,4 @@
-// Lap video in Lap analysis (D-287): the OBS recording of each lap, kept in step with the graphs.
+// Video in Lap analysis (D-287; a Track view next to 2D and 3D, D-294): the OBS recording of each lap, kept in step with the graphs.
 // Paused, the videos follow the cursor (point at a graph or the map). Playing, the first video leads:
 // its lap time moves the cursor, and the other videos keep to the same track position (or the same
 // lap time), nudging their speed to stay in step. The overlay is drawn by SetupMan, not burned in.
@@ -165,9 +165,9 @@ export const LapVideo = {
     return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, nudge, star, onError, recordingNow, signed };
   },
   template: `
-    <section class="ta-card lv-card" aria-label="Lap video" tabindex="-1" @keydown="onKey">
+    <section class="ta-card lv-card" aria-label="Video" tabindex="-1" @keydown="onKey">
       <div class="ta-card-head lv-head">
-        <h2 class="ta-card-title">Video</h2>
+        <slot name="lead"><h2 class="ta-card-title">Video</h2></slot>
         <div v-if="ready.length > 1" class="segmented seg-sm" role="radiogroup" aria-label="Video layout">
           <button v-for="m in [['side', 'Side by side'], ['ghost', 'Overlay'], ['single', 'One lap']]" :key="m[0]" type="button" role="radio" :aria-checked="mode === m[0]" :class="{ on: mode === m[0] }" @click="prefs.mode = m[0]">{{ m[1] }}</button>
         </div>

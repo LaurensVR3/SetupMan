@@ -390,6 +390,10 @@ export const AnalysisPage = {
           value: (name, x) => { const sr = seriesOf(l, name); return sr ? valueAt(sr, x, name === "GEAR") : null; } };
       }).filter(Boolean);
     });
+    // Track view (D-190, D-294): 2D, 3D, or Video when a compared lap has one; a remembered Video
+    // falls back to 2D for laps without video
+    const trackView = computed(() => (map3d.mode === "video" && !videoLaps.value.length ? "2d" : map3d.mode));
+    const trackViews = computed(() => [["2d", "2D"], ["3d", "3D"], ...(videoLaps.value.length ? [["video", "Video"]] : [])]);
     const noVideo = computed(() => (videoLaps.value.length ? laps.value.filter((l) => !videos.value[l.meta.lapId]).map((l) => l.label) : []));
 
     // cursor read-out: distance and lap time at the cursor
@@ -513,7 +517,7 @@ export const AnalysisPage = {
 
     return { resetText, resetsOf, marks, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
       picker, pickQ, groups, shownChannels, toggleChannel, removeChart, zoomTo, wholeLap, makeFirst, removeLap, finalDelta, backTo,
-      facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d, videoLaps, noVideo };
+      facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d, videoLaps, noVideo, trackView, trackViews };
   },
   template: `
     <main class="page page-wide ta-page">
@@ -586,28 +590,33 @@ export const AnalysisPage = {
           </div>
         </section>
 
-        <LapVideo v-if="videoLaps.length" :laps="videoLaps" :missing="noVideo" :view="view" />
+        <LapVideo v-if="trackView === 'video'" class="ta-video-card" :laps="videoLaps" :missing="noVideo" :view="view">
+          <template #lead>
+            <h2 class="ta-card-title">Track</h2>
+            <div class="segmented seg-sm" role="radiogroup" aria-label="Track view">
+                <button v-for="tv in trackViews" :key="tv[0]" type="button" role="radio" :aria-checked="trackView === tv[0]" :class="{ on: trackView === tv[0] }" @click="map3d.mode = tv[0]">{{ tv[1] }}</button>
+              </div>
+          </template>
+        </LapVideo>
 
-        <section v-if="map3d.mode === '3d'" class="ta-card ta-3d-card">
+        <section v-if="trackView === '3d'" class="ta-card ta-3d-card">
           <Tele3D :game="laps[0].file.game" :track="laps[0].file.track" :view="view" :laps="laps3d" :channels="channels3d" :wall="map3d" :corners="mapCorners" :marks="marks">
             <template #lead>
               <h2 class="ta-card-title">Track</h2>
               <div class="segmented seg-sm" role="radiogroup" aria-label="Track view">
-                <button type="button" role="radio" aria-checked="false" @click="map3d.mode = '2d'">2D</button>
-                <button type="button" role="radio" aria-checked="true" class="on">3D</button>
+                <button v-for="tv in trackViews" :key="tv[0]" type="button" role="radio" :aria-checked="trackView === tv[0]" :class="{ on: trackView === tv[0] }" @click="map3d.mode = tv[0]">{{ tv[1] }}</button>
               </div>
             </template>
           </Tele3D>
         </section>
 
-        <div class="ta-bench" :class="{ 'is-3d': map3d.mode === '3d' }">
+        <div class="ta-bench" :class="{ 'is-3d': trackView === '3d' }">
           <aside class="ta-side">
-            <section v-if="map3d.mode !== '3d'" class="ta-card ta-map-card">
+            <section v-if="trackView !== '3d'" class="ta-card ta-map-card">
               <div class="ta-card-head">
-                <h2 class="ta-card-title">Track</h2>
-                <div class="segmented seg-sm" role="radiogroup" aria-label="Track view">
-                  <button type="button" role="radio" aria-checked="true" class="on">2D</button>
-                  <button type="button" role="radio" aria-checked="false" @click="map3d.mode = '3d'">3D</button>
+                <h2 class="ta-card-title">{{ trackView === 'video' ? 'Track map' : 'Track' }}</h2>
+                <div v-if="trackView === '2d'" class="segmented seg-sm" role="radiogroup" aria-label="Track view">
+                  <button v-for="tv in trackViews" :key="tv[0]" type="button" role="radio" :aria-checked="trackView === tv[0]" :class="{ on: trackView === tv[0] }" @click="map3d.mode = tv[0]">{{ tv[1] }}</button>
                 </div>
                 <button type="button" class="btn btn-sm" @click="wholeLap" :disabled="view.from <= 0.5 && view.to >= view.total - 0.5">Whole lap</button>
               </div>

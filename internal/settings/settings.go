@@ -206,24 +206,24 @@ func (v Video) Validate() error {
 	switch v.Mode {
 	case VideoAuto, VideoManual:
 	default:
-		return fmt.Errorf("lap video: unknown mode %q", v.Mode)
+		return fmt.Errorf("video telemetry: unknown mode %q", v.Mode)
 	}
 	switch v.Picture {
 	case PictureOBS, PictureGame:
 	default:
-		return fmt.Errorf("lap video: unknown picture %q", v.Picture)
+		return fmt.Errorf("video telemetry: unknown picture %q", v.Picture)
 	}
 	if v.LimitGB < 1 || v.LimitGB > 100000 {
-		return errors.New("lap video: the disk limit must be between 1 and 100000 GB")
+		return errors.New("video telemetry: the disk limit must be between 1 and 100000 GB")
 	}
 	if v.KeepLast < 0 || v.KeepLast > 1000 {
-		return errors.New("lap video: the number of last laps kept must be between 0 and 1000")
+		return errors.New("video telemetry: the number of last laps kept must be between 0 and 1000")
 	}
 	if v.DelayMs < -5000 || v.DelayMs > 5000 {
-		return errors.New("lap video: the video delay must be between -5000 and 5000 ms")
+		return errors.New("video telemetry: the video delay must be between -5000 and 5000 ms")
 	}
 	if strings.ContainsAny(v.Address, " /\\") {
-		return errors.New("lap video: the OBS address must look like localhost:4455")
+		return errors.New("video telemetry: the OBS address must look like localhost:4455")
 	}
 	return nil
 }

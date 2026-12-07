@@ -41,7 +41,7 @@ const (
 
 // Errors with a plain explanation for the user.
 var (
-	ErrPassword = errors.New("OBS refused the password: check the password in Settings → Lap video (OBS: Tools → WebSocket Server Settings)")
+	ErrPassword = errors.New("OBS refused the password: check the password in Settings → Video telemetry (OBS: Tools → WebSocket Server Settings)")
 	ErrNoServer = errors.New("OBS is not reachable: start OBS and switch on its WebSocket server (Tools → WebSocket Server Settings)")
 	ErrClosed   = errors.New("the connection to OBS ended")
 )
@@ -149,7 +149,7 @@ func Dial(ctx context.Context, addr, password string) (*Client, error) {
 	id := map[string]any{"rpcVersion": 1, "eventSubscriptions": subscribe}
 	if hello.Auth != nil {
 		if password == "" {
-			return fail(errors.New("OBS asks for a password: enter it in Settings → Lap video (OBS: Tools → WebSocket Server Settings)"))
+			return fail(errors.New("OBS asks for a password: enter it in Settings → Video telemetry (OBS: Tools → WebSocket Server Settings)"))
 		}
 		id["authentication"] = authString(password, hello.Auth.Salt, hello.Auth.Challenge)
 	}
