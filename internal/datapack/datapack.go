@@ -32,7 +32,8 @@ import (
 
 const (
 	Kind         = "setupman-data-pack"
-	Format       = 1 // raised when an older SetupMan can no longer read a pack
+	Format       = 2 // raised when an older SetupMan can no longer read a pack
+	formatPlain  = 1 // a pack without lap videos: SetupMan versions before video telemetry read it too
 	ManifestName = "pack.json"
 	Ext          = ".zip"
 )
@@ -46,6 +47,8 @@ const (
 	maxVideo     = 16 << 30  // one lap video (a long rally stage) (stored as it is: a video does not get smaller in a ZIP)
 	maxVideos    = 64 << 30  // every lap video together
 	maxNameBytes = 200
+	// MaxSize is the largest pack file that can be opened.
+	MaxSize = maxTotal + maxVideos + 1<<30
 )
 
 // Manifest is pack.json.
@@ -166,7 +169,16 @@ func (w *Writer) Create(name string) (io.Writer, error) {
 
 // Close writes the manifest and finishes the ZIP. Every file the manifest names must be in it.
 func (w *Writer) Close(m Manifest) error {
-	m.Kind, m.Format = Kind, Format
+	// a pack with lap videos is format 2, so an older SetupMan says it needs an update instead of calling
+	// it damaged (its limits count the videos); without videos it stays readable by every version
+	m.Kind, m.Format = Kind, formatPlain
+	for _, s := range m.Sessions {
+		for _, l := range s.Laps {
+			if l.Video != "" {
+				m.Format = Format
+			}
+		}
+	}
 	if m.ID == "" {
 		m.ID = NewID()
 	}
@@ -258,6 +270,9 @@ func Open(r io.ReaderAt, size int64) (*Pack, error) {
 			return nil, ErrDamaged
 		}
 		if isVideo(f.Name) {
+			if f.Method != zip.Store || f.CompressedSize64 != f.UncompressedSize64 {
+				return nil, ErrDamaged // SetupMan stores videos as they are: what is written is what was sent
+			}
 			videos += f.UncompressedSize64
 		} else {
 			total += f.UncompressedSize64
@@ -293,13 +308,17 @@ func Open(r io.ReaderAt, size int64) (*Pack, error) {
 			return nil, ErrDamaged
 		}
 	}
+	videoOf := map[string]bool{} // every lap video is unpacked once: one lap per video file
 	for _, s := range p.Manifest.Sessions {
 		if s.Log != nil && s.Log.LD == "" {
 			return nil, ErrDamaged
 		}
 		for _, l := range s.Laps {
-			if l.LogLap < 0 || (l.LogLap > 0 && s.Log == nil) || (l.Video != "" && (!isVideo(l.Video) || l.VideoMs < 0)) {
+			if l.LogLap < 0 || (l.LogLap > 0 && s.Log == nil) || (l.Video != "" && (!isVideo(l.Video) || l.VideoMs < 0 || videoOf[l.Video])) {
 				return nil, ErrDamaged
+			}
+			if l.Video != "" {
+				videoOf[l.Video] = true
 			}
 		}
 	}

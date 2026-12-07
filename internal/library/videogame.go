@@ -81,7 +81,7 @@ func (v *videoCtl) startSource(ctx context.Context, gameID string, session int64
 	if err := v.l.db.InsertVideoFile(&f); err != nil {
 		log.Printf("lap video: %v", err)
 	}
-	v.cur = &videoRec{file: f, owned: true, mode: recSource, game: gameID, started: zero, anchors: videoAnchorN, pathAt: t1.Add(3 * time.Second)}
+	v.cur = &videoRec{file: f, owned: true, mode: recSource, game: gameID, started: zero, anchors: videoAnchorN, pathAt: t1.Add(3 * time.Second), confirmed: true}
 	log.Printf("lap video: recording the game only (Source Record on %q, folder %s)", src, dir)
 	v.showRec()
 	return nil
@@ -94,7 +94,7 @@ func (v *videoCtl) stopSource(ctx context.Context, why string) {
 	}
 	path := v.cur.file.Path
 	if path == "" {
-		path = newestVideo(v.folder(), v.cur.started.Add(-2*time.Second))
+		path = v.fileOf(recSource, v.cur.started, "")
 	}
 	v.finish(path, why)
 }

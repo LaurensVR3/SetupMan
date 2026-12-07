@@ -1,10 +1,13 @@
 package library
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"setupman/internal/game"
+	"setupman/internal/obs"
 	"setupman/internal/obs/obstest"
 	"setupman/internal/settings"
 	"setupman/internal/store"
@@ -109,5 +112,100 @@ func TestVideoKeepSkipsPackLaps(t *testing.T) {
 	ks, err := l.db.VideoKeepLaps()
 	if err != nil || len(ks) != 1 {
 		t.Fatalf("keep laps %+v, %v (want only the user's own)", ks, err)
+	}
+}
+
+// otherGame is a second installed game that is not running.
+type otherGame struct{ *fakeGame }
+
+func (otherGame) ID() string { return "ac" }
+
+// The hold after a stop by hand belongs to the game it was made in: other games' ticks don't end it.
+func TestVideoHoldIsPerGame(t *testing.T) {
+	l, g, fake := autoVideoLib(t)
+	other := otherGame{&fakeGame{installed: true}}
+	feedVideo(l, g, videoTel(0, false))
+	waitFor(t, "the recording to start", func() bool { return fake.Recording() })
+	if err := l.VideoRecord(false); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		l.videoFeed(other, game.Telemetry{}, false, time.Now())
+		feedVideo(l, g, videoTel(0, false))
+		time.Sleep(60 * time.Millisecond)
+	}
+	if fake.Recording() {
+		t.Fatal("another game's tick ended the hold")
+	}
+}
+
+// Real OBS starts a recording a moment after it answers: SetupMan's recording stays its own.
+func TestVideoSlowStart(t *testing.T) {
+	l, g, fake := autoVideoLib(t)
+	fake.StartDelay = 300 * time.Millisecond
+	feedVideo(l, g, videoTel(0, false))
+	waitFor(t, "OBS to record", func() bool { return fake.Recording() })
+	time.Sleep(100 * time.Millisecond)
+	feedVideo(l, g, videoTel(0, false))
+	time.Sleep(60 * time.Millisecond)
+	if vs := l.VideoStatus(); !vs.Recording || !vs.Owned {
+		t.Fatalf("status %+v (want SetupMan's own recording)", vs)
+	}
+	if err := l.VideoRecord(false); err != nil || fake.Recording() {
+		t.Fatalf("stop: %v, OBS records %v", err, fake.Recording())
+	}
+}
+
+// OBS accepts the start but cannot record: auto mode waits before the next try.
+func TestVideoFailedStartBacksOff(t *testing.T) {
+	old := videoConfirm
+	videoConfirm = 150 * time.Millisecond
+	defer func() { videoConfirm = old }()
+	l, g, fake := autoVideoLib(t)
+	fake.FailStart = true
+	for range 8 {
+		feedVideo(l, g, videoTel(0, false))
+		time.Sleep(60 * time.Millisecond)
+	}
+	starts := 0
+	for _, r := range fake.Requests() {
+		if r == "StartRecord" {
+			starts++
+		}
+	}
+	if starts != 1 {
+		t.Fatalf("%d starts in half a second, want 1", starts)
+	}
+	if l.VideoStatus().Recording {
+		t.Fatal("a recording that never ran is shown as recording")
+	}
+}
+
+// After a restart, only the recording SetupMan lost track of is taken back (its duration fits).
+func TestSameRecording(t *testing.T) {
+	zero := time.Now().Add(-10 * time.Minute)
+	st := func(d time.Duration) obs.RecordStatus {
+		return obs.RecordStatus{Active: true, DurationMs: d.Milliseconds()}
+	}
+	if !sameRecording(st(10*time.Minute), zero) || sameRecording(st(2*time.Minute), zero) {
+		t.Fatal("wrong match")
+	}
+}
+
+// SetupMan's file is the one created when its recording started (and named "SetupMan …" for Source
+// Record), never another recorder's file in the same folder.
+func TestRecordingFile(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	os.WriteFile(filepath.Join(dir, "SetupMan 1.mp4"), nil, 0o644)
+	os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o644)
+	if p := recordingFile(dir, now, "SetupMan ", ""); filepath.Base(p) != "SetupMan 1.mp4" {
+		t.Fatalf("found %q", p)
+	}
+	if p := recordingFile(dir, now.Add(-time.Minute), "", ""); p != "" {
+		t.Fatalf("a file made a minute after the start was taken: %q", p)
+	}
+	if p := recordingFile(dir, now, "Other ", ""); p != "" {
+		t.Fatalf("prefix ignored: %q", p)
 	}
 }

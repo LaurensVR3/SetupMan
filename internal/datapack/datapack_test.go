@@ -44,7 +44,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := p.Manifest
-	if m.Kind != Kind || m.Format != Format || len(m.ID) != 24 || m.By != "ABC" || m.Created.IsZero() {
+	if m.Kind != Kind || m.Format != formatPlain || len(m.ID) != 24 || m.By != "ABC" || m.Created.IsZero() {
 		t.Fatalf("manifest: %+v", m)
 	}
 	if len(m.Setups) != 1 || len(m.Setups[0].Versions) != 2 || m.Sessions[0].Laps[0].TimeMs != 100308 {
@@ -105,5 +105,54 @@ func TestOpenRefuses(t *testing.T) {
 		if _, err := Open(bytes.NewReader(c.data), int64(len(c.data))); !errors.Is(err, c.want) {
 			t.Errorf("%s: got %v, want %v", c.name, err, c.want)
 		}
+	}
+}
+
+// A pack with lap videos is format 2 (older SetupMan versions ask for an update); its videos must be
+// stored as they are, and each is named by one lap only (it is unpacked once per lap).
+func TestVideoPackRules(t *testing.T) {
+	mk := func(laps []Lap, deflate bool) []byte {
+		var buf bytes.Buffer
+		w := NewWriter(&buf)
+		f, err := w.Create("video/1.mp4")
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.WriteString(f, "video bytes")
+		m := Manifest{By: "ABC", Sessions: []Session{{Key: "x1", Game: "acc", Car: "c", Track: "t", Laps: laps}}}
+		if err := w.Close(m); err != nil {
+			t.Fatal(err)
+		}
+		data := buf.Bytes()
+		if deflate { // the same pack with the video compressed
+			z, _ := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+			var out bytes.Buffer
+			zw := zip.NewWriter(&out)
+			for _, e := range z.File {
+				h := e.FileHeader
+				h.Method = zip.Deflate
+				dst, _ := zw.CreateHeader(&h)
+				src, _ := e.Open()
+				io.Copy(dst, src)
+				src.Close()
+			}
+			zw.Close()
+			data = out.Bytes()
+		}
+		return data
+	}
+	one := []Lap{{N: 1, TimeMs: 1000, Video: "video/1.mp4"}}
+	data := mk(one, false)
+	p, err := Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil || p.Manifest.Format != Format || Format != 2 {
+		t.Fatalf("video pack: %v, format %d", err, p.Manifest.Format)
+	}
+	data = mk(one, true)
+	if _, err := Open(bytes.NewReader(data), int64(len(data))); err != ErrDamaged {
+		t.Errorf("compressed video: %v", err)
+	}
+	data = mk([]Lap{one[0], {N: 2, TimeMs: 1000, Video: "video/1.mp4"}}, false)
+	if _, err := Open(bytes.NewReader(data), int64(len(data))); err != ErrDamaged {
+		t.Errorf("one video for two laps: %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package mp4cut
 
 import (
+	"encoding/binary"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -143,5 +144,31 @@ func TestCutEdges(t *testing.T) {
 	os.WriteFile(junk, raw[:len(raw)/2], 0o644)
 	if _, err := Cut(junk, filepath.Join(dir, "y.mp4"), 0, time.Second); err == nil {
 		t.Log("half a plain MP4 with its index at the end was read (index may be first)")
+	}
+}
+
+// A sample table claiming more samples than the file can hold is refused before anything is allocated.
+func TestHugeSampleCount(t *testing.T) {
+	box := func(typ string, body ...uint32) []byte {
+		b := binary.BigEndian.AppendUint32(nil, uint32(8+4*len(body)))
+		b = append(b, typ...)
+		for _, v := range body {
+			b = binary.BigEndian.AppendUint32(b, v)
+		}
+		return b
+	}
+	for name, stsz := range map[string][]byte{
+		"fixed size":    box("stsz", 0, 100, 50_000_000),
+		"sizes missing": box("stsz", 0, 0, 1000, 5, 5),
+	} {
+		budget := int64(10_000)
+		if err := readStbl(&track{}, map[string][][]byte{"stsz": {stsz}}, &budget); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	budget := int64(10_000)
+	readStbl(&track{}, map[string][][]byte{"stsz": {box("stsz", 0, 100, 3)}}, &budget) // refused later: no chunk table
+	if budget != 9_997 {
+		t.Errorf("a normal table took %d of the budget", 10_000-budget)
 	}
 }

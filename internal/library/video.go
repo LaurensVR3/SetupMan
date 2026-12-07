@@ -37,6 +37,9 @@ const (
 // videoPitStop: auto mode stops a recording after the car stood this long in the pits (outside races).
 var videoPitStop = 30 * time.Second
 
+// videoConfirm: a recording SetupMan started must be running in OBS within this time (a variable for tests).
+var videoConfirm = 10 * time.Second
+
 // VideoStatus is what the pages show about lap video.
 type VideoStatus struct {
 	Enabled     bool      `json:"enabled"`
@@ -117,7 +120,9 @@ type videoCtl struct {
 	cur       *videoRec
 	lastOut   time.Time // auto mode: when the car was last out of the pits
 	heldFor   int64     // auto mode: stopped by hand in this session: no new start until back in the pits (or the stage run is over)
-	startFail time.Time // auto mode: the last start that failed; the next try waits videoRetry
+	heldGame  string    // the game of that session
+	startFail time.Time // auto mode: the last start that failed (or a recording OBS ended at once)
+	fails     int       // failed starts in a row: the wait before the next try doubles (15 s … 4 min)
 	lostRec   *videoRec // the recording in progress when the connection to OBS broke; picked up again on reconnect
 	sessions  map[string]int64
 	stages    map[string]*stageWatch // rally stages per game (D-293)
@@ -166,6 +171,9 @@ type videoRec struct {
 	bestRTT time.Duration
 	laps    int
 	pathAt  time.Time // when to look for the file in the video folder
+	// confirmed: OBS reported it running (a recording SetupMan just asked for may not be yet)
+	confirmed bool
+	asked     bool // SetupMan asked OBS to stop it
 }
 
 func (l *Library) video() *videoCtl {
@@ -433,13 +441,14 @@ func (v *videoCtl) connect(now bool) error {
 	if st, err := c.RecordStatus(ctx); err == nil && v.cur == nil {
 		if lr := v.lostRec; lr != nil { // the connection broke during a recording
 			v.lostRec, v.cur = nil, lr
-			if lr.mode == recSource || st.Active { // Source Record goes on by itself; OBS still records
+			if lr.mode == recSource || (st.Active && sameRecording(st, lr.file.Zero)) { // Source Record goes on by itself; OBS still records it
 				log.Printf("lap video: connected again, recording %d goes on", lr.file.ID)
 				v.anchor()
 				v.showRec()
 				return nil
 			}
 			v.finish("", "OBS stopped recording while the connection was broken")
+			v.cur = nil
 		}
 		own := v.ownOpenFile()
 		if own != nil && own.Mode == recSource {
@@ -448,6 +457,11 @@ func (v *videoCtl) connect(now bool) error {
 			if _, err := c.Vendor(ctx, "source-record", "record_stop", map[string]any{"source": v.cfg.GameSource, "filter": srFilter}); err != nil {
 				log.Printf("lap video: stopping Source Record after a restart: %v", err)
 			}
+			v.closeOld(*own)
+			own = nil
+		}
+		if own != nil && st.Active && !sameRecording(st, own.Zero) {
+			// OBS records, but not the recording SetupMan lost track of (that one ended): the user's
 			v.closeOld(*own)
 			own = nil
 		}
@@ -526,12 +540,14 @@ func (v *videoCtl) tick(s *videoSnap) {
 		v.connect(false)
 	}
 	if v.cur != nil && v.cli != nil && s.running && (v.cur.game == "" || v.cur.game == s.game) {
-		v.anchor()
-		for _, lp := range s.laps {
-			v.placeLap(s, lp)
-		}
-		if v.cur.file.Path == "" && !v.cur.pathAt.IsZero() && time.Now().After(v.cur.pathAt) {
-			v.findPath()
+		v.anchor() // may find that OBS stopped: then there is no recording any more
+		if c := v.cur; c != nil {
+			for _, lp := range s.laps {
+				v.placeLap(s, lp)
+			}
+			if c.file.Path == "" && !c.pathAt.IsZero() && time.Now().After(c.pathAt) {
+				v.findPath()
+			}
 		}
 	}
 	if s.session != 0 {
@@ -549,8 +565,8 @@ func (v *videoCtl) tick(s *videoSnap) {
 		}
 		stageIdle = w.idle(s)
 	}
-	if !s.running || s.session == 0 || s.session != v.heldFor || stageIdle || (s.live && s.inPits) {
-		v.heldFor = 0 // a stop by hand holds until the car is back in the pits or the session changes
+	if s.game == v.heldGame && (!s.running || s.session == 0 || s.session != v.heldFor || stageIdle || (s.live && s.inPits)) {
+		v.heldFor, v.heldGame = 0, "" // a stop by hand holds until the car is back in the pits or the session changes
 	}
 	// auto mode (D-287): from leaving the pits until back in the pits, or the session or game ends;
 	// a rally stage from the start line until the run is over (D-293)
@@ -567,10 +583,10 @@ func (v *videoCtl) tick(s *videoSnap) {
 		// pause, replay, menus: keep things as they are
 	case !s.inPits:
 		v.lastOut = time.Now()
-		if v.cur == nil && v.heldFor == 0 && time.Since(v.startFail) >= videoRetry {
+		if v.cur == nil && v.heldFor == 0 && time.Since(v.startFail) >= v.retryWait() {
 			if err := v.start(s.game, s.session); err != nil {
-				v.startFail = time.Now() // e.g. a full disk: no new try on every tick (D-13)
-				log.Printf("lap video: starting the recording: %v (next try in %v)", err, videoRetry)
+				v.failed() // e.g. a full disk: no new try on every tick (D-13)
+				log.Printf("lap video: starting the recording: %v (next try in %v)", err, v.retryWait())
 			}
 		}
 	case v.cur != nil && v.cur.owned && v.cur.game == s.game && s.kind != "race" && time.Since(v.lastOut) >= videoPitStop:
@@ -587,7 +603,7 @@ func (v *videoCtl) userRecord(on bool) error {
 		return err
 	}
 	if on {
-		v.heldFor = 0
+		v.heldFor, v.heldGame = 0, ""
 		if v.cur != nil {
 			return nil
 		}
@@ -600,8 +616,8 @@ func (v *videoCtl) userRecord(on bool) error {
 	if !v.cur.owned {
 		return errors.New("this recording was started in OBS: stop it in OBS")
 	}
-	if _, sess := v.l.runningSession(); sess != 0 && v.cfg.Mode != settings.VideoManual {
-		v.heldFor = sess // auto mode must not start again straight away
+	if g, sess := v.l.runningSession(); sess != 0 && v.cfg.Mode != settings.VideoManual {
+		v.heldFor, v.heldGame = sess, g // auto mode must not start again straight away
 	}
 	v.stop("stopped by the user")
 	return nil
@@ -694,11 +710,17 @@ func (v *videoCtl) start(gameID string, session int64) error {
 	return nil
 }
 
+// sameRecording: OBS's recording is the one whose first frame was at zero (its duration fits).
+func sameRecording(st obs.RecordStatus, zero time.Time) bool {
+	d := time.Since(zero) - time.Duration(st.DurationMs)*time.Millisecond
+	return d > -15*time.Second && d < 15*time.Second
+}
+
 // attach follows a recording that was already going (started in OBS, or by SetupMan before a restart).
 func (v *videoCtl) attach(ctx context.Context, st obs.RecordStatus, own *store.VideoFile) {
 	now := time.Now()
 	if own != nil {
-		v.cur = &videoRec{file: *own, owned: own.Owned, mode: own.Mode, scene: own.Scene, game: own.Game, started: own.Zero}
+		v.cur = &videoRec{file: *own, owned: own.Owned, mode: own.Mode, scene: own.Scene, game: own.Game, started: own.Zero, confirmed: true}
 		log.Printf("lap video: continuing recording %d after a restart", own.ID)
 	} else {
 		g, sess := v.l.runningSession()
@@ -707,7 +729,7 @@ func (v *videoCtl) attach(ctx context.Context, st obs.RecordStatus, own *store.V
 		if err := v.l.db.InsertVideoFile(&f); err != nil {
 			log.Printf("lap video: %v", err)
 		}
-		v.cur = &videoRec{file: f, game: g, started: now}
+		v.cur = &videoRec{file: f, game: g, started: now, confirmed: true}
 		log.Printf("lap video: OBS records already (started in OBS): laps are placed in that recording, SetupMan won't stop it")
 	}
 	v.anchor()
@@ -752,9 +774,13 @@ func (v *videoCtl) anchor() {
 		return
 	}
 	if !st.Active {
+		if !c.confirmed && c.owned && time.Since(c.started) < videoConfirm {
+			return // OBS starts the recording a moment after it answers StartRecord
+		}
 		v.finish("", "OBS stopped recording")
 		return
 	}
+	c.confirmed = true
 	rtt := t1.Sub(t0)
 	zero := t0.Add(rtt / 2).Add(-time.Duration(st.DurationMs) * time.Millisecond)
 	if c.anchors < videoAnchorN && rtt <= videoAnchorOK && (c.anchors == 0 || rtt < c.bestRTT) {
@@ -813,6 +839,7 @@ func (v *videoCtl) stop(why string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
+	v.cur.asked = true
 	if v.cur.mode == recSource {
 		v.stopSource(ctx, why)
 		return
@@ -822,6 +849,20 @@ func (v *videoCtl) stop(why string) {
 		log.Printf("lap video: stopping the recording: %v", err)
 	}
 	v.finish(path, why)
+}
+
+// failed notes a start that did not work; auto mode waits longer after each one in a row.
+func (v *videoCtl) failed() {
+	v.startFail = time.Now()
+	v.fails++
+}
+
+// retryWait is how long auto mode waits after a failed start.
+func (v *videoCtl) retryWait() time.Duration {
+	if v.fails == 0 {
+		return 0
+	}
+	return videoRetry << min(v.fails-1, 4)
 }
 
 // finishLost closes a recording whose connection broke and never came back.
@@ -847,7 +888,7 @@ func (v *videoCtl) end(path, why string, final bool) {
 		path = c.file.Path
 	}
 	if path == "" && c.owned {
-		path = newestVideo(v.folder(), c.started)
+		path = v.fileOf(c.mode, c.started, "")
 	}
 	status, size := store.VideoDone, int64(0)
 	if path != "" {
@@ -863,6 +904,14 @@ func (v *videoCtl) end(path, why string, final bool) {
 		log.Printf("lap video: %v", err)
 	}
 	log.Printf("lap video: recording %d ended (%s): %d laps, %s", c.file.ID, why, c.laps, path)
+	if final && c.owned && c.mode != recSource {
+		switch {
+		case !c.asked && (!c.confirmed || time.Since(c.started) < videoConfirm):
+			v.failed() // OBS accepted the start but could not record (full disk, encoder, folder)
+		case time.Since(c.started) > time.Minute:
+			v.fails = 0
+		}
+	}
 	if final {
 		v.putBackDir()
 		v.sceneBack(c)
@@ -928,7 +977,7 @@ func (v *videoCtl) findPath() {
 	if !c.owned {
 		return
 	}
-	if p := newestVideo(v.folder(), c.started.Add(-2*time.Second)); p != "" {
+	if p := v.fileOf(c.mode, c.started, ""); p != "" {
 		c.file.Path = p
 		if err := v.l.db.SetVideoPath(c.file.ID, p); err != nil {
 			log.Printf("lap video: %v", err)
@@ -942,7 +991,9 @@ func (v *videoCtl) event(e obs.Event) {
 		switch st.State {
 		case obs.StateStarted:
 			v.putBackDir() // the file is open: OBS's own recordings go to its own folder again
-			if v.cur == nil && v.cfg.Enabled {
+			if v.cur != nil {
+				v.cur.confirmed = true
+			} else if v.cfg.Enabled {
 				ctx, cancel := v.ctx()
 				if rs, err := v.cli.RecordStatus(ctx); err == nil {
 					v.attach(ctx, rs, nil) // started in OBS by the user
@@ -963,13 +1014,13 @@ func (v *videoCtl) event(e obs.Event) {
 		old := v.cur
 		prev := old.file.Path
 		if prev == "" || samePath(prev, p) { // not looked up yet: the newest other video next to the new file
-			prev = newestVideoExcept(filepath.Dir(p), old.started.Add(-2*time.Second), p)
+			prev = recordingFile(filepath.Dir(p), old.started, "", p)
 		}
 		v.end(prev, "OBS split the file", false)
 		f := store.VideoFile{Game: old.game, SessionID: old.file.SessionID, Owned: old.owned, Zero: time.Now(), Path: p, Status: store.VideoRecording,
 			Format: old.file.Format, OBS: v.ver.OBS, Mode: old.mode, Scene: old.scene}
 		if err := v.l.db.InsertVideoFile(&f); err == nil {
-			v.cur = &videoRec{file: f, owned: old.owned, mode: old.mode, scene: old.scene, game: old.game, started: time.Now(), anchors: videoAnchorN}
+			v.cur = &videoRec{file: f, owned: old.owned, mode: old.mode, scene: old.scene, game: old.game, started: time.Now(), anchors: videoAnchorN, confirmed: true}
 		}
 		v.showRec()
 		return
@@ -1047,7 +1098,7 @@ func (v *videoCtl) recover() {
 func (v *videoCtl) closeOld(f store.VideoFile) {
 	p := f.Path
 	if p == "" && f.Owned {
-		p = newestVideo(v.folder(), f.Zero.Add(-2*time.Second))
+		p = v.fileOf(f.Mode, f.Zero, "")
 	}
 	status, size := store.VideoMissing, int64(0)
 	if fi, err := os.Stat(p); p != "" && err == nil {
@@ -1056,50 +1107,46 @@ func (v *videoCtl) closeOld(f store.VideoFile) {
 	_ = v.l.db.FinishVideoFile(f.ID, p, f.Zero, status, size)
 }
 
-// newestVideoExcept is newestVideo without one file (the new file of an OBS split).
-func newestVideoExcept(dir string, since time.Time, not string) string {
+// recordingFile finds the file of a recording SetupMan started at started: the video file in dir that was
+// created then (within a few seconds), closest to it; with a prefix only files named so (Source Record's
+// "SetupMan …" names). A file another recorder writes in the same folder was created at another time,
+// so it is never taken for SetupMan's (only SetupMan's own files may be deleted, D-290).
+func recordingFile(dir string, started time.Time, prefix, not string) string {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return ""
 	}
-	best, bestAt := "", time.Time{}
+	best, bestD := "", time.Duration(-1)
 	for _, e := range ents {
 		p := filepath.Join(dir, e.Name())
-		if e.IsDir() || !videoExts[strings.ToLower(filepath.Ext(e.Name()))] || samePath(p, not) {
+		if e.IsDir() || !videoExts[strings.ToLower(filepath.Ext(e.Name()))] || !strings.HasPrefix(e.Name(), prefix) || (not != "" && samePath(p, not)) {
 			continue
 		}
-		if fi, err := e.Info(); err == nil && fi.ModTime().After(since) && fi.ModTime().After(bestAt) {
-			best, bestAt = p, fi.ModTime()
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		d := createdAt(fi).Sub(started)
+		if d < -3*time.Second || d > 20*time.Second {
+			continue
+		}
+		if d < 0 {
+			d = -d
+		}
+		if bestD < 0 || d < bestD {
+			best, bestD = p, d
 		}
 	}
 	return best
 }
 
-// newestVideo is the newest video file in dir changed after since ("" = none).
-func newestVideo(dir string, since time.Time) string {
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		return ""
+// fileOf finds the file of a recording SetupMan made (see recordingFile).
+func (v *videoCtl) fileOf(mode string, started time.Time, not string) string {
+	prefix := ""
+	if mode == recSource {
+		prefix = "SetupMan "
 	}
-	best, bestT := "", time.Time{}
-	for _, e := range ents {
-		if e.IsDir() {
-			continue
-		}
-		switch strings.ToLower(filepath.Ext(e.Name())) {
-		case ".mp4", ".mkv", ".mov", ".flv", ".ts", ".m3u8", ".webm":
-		default:
-			continue
-		}
-		fi, err := e.Info()
-		if err != nil || fi.ModTime().Before(since) {
-			continue
-		}
-		if fi.ModTime().After(bestT) {
-			best, bestT = filepath.Join(dir, e.Name()), fi.ModTime()
-		}
-	}
-	return best
+	return recordingFile(v.folder(), started, prefix, not)
 }
 
 func samePath(a, b string) bool {

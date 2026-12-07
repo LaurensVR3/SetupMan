@@ -36,7 +36,11 @@ type Server struct {
 	Filters      map[string]string // "source/filter" → kind
 	FilterSet    map[string]map[string]any
 	SourceFiles  []string // Source Record recordings written
-	srcRec       string   // file Source Record writes now
+	// StartDelay: StartRecord answers at once and the recording runs this much later (as real OBS,
+	// which starts it on its own thread). FailStart: StartRecord answers but nothing records (full disk).
+	StartDelay time.Duration
+	FailStart  bool
+	srcRec     string // file Source Record writes now
 
 	ln        net.Listener
 	mu        sync.Mutex
@@ -293,7 +297,19 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		if s.rec {
 			return nil, 500, "recording already active"
 		}
-		s.startLocked()
+		switch {
+		case s.FailStart:
+		case s.StartDelay > 0:
+			time.AfterFunc(s.StartDelay, func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				if !s.rec {
+					s.startLocked()
+				}
+			})
+		default:
+			s.startLocked()
+		}
 		return nil, 100, ""
 	case "StopRecord":
 		if !s.rec {

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -24,7 +25,7 @@ import (
 )
 
 // maxPackUpload limits a pack someone opens (a pack is a few MB per lap).
-const maxPackUpload = 2 << 30
+const maxPackUpload = datapack.MaxSize
 
 const packTempLife = time.Hour
 
@@ -208,7 +209,7 @@ func (s *Server) handlePackInspect(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		f.Close()
 		os.Remove(f.Name())
-		writeError(w, http.StatusBadRequest, "The file could not be received (at most 2 GB).")
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("The file could not be received (at most %d GB).", maxPackUpload>>30))
 		return
 	}
 	c, err := s.lib.InspectPack(f, n)

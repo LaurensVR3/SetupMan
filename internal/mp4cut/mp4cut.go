@@ -196,9 +196,12 @@ func open(f *os.File) (*movie, error) {
 	if mv.err || m.timescale == 0 {
 		return nil, errShort
 	}
+	// samples are believed only as far as the file can hold them (a crafted index must not make SetupMan
+	// allocate gigabytes): at most one per byte of the file and maxSamples in all
+	budget := min(int64(maxSamples), st.Size())
 	byID := map[uint32]*track{}
 	for _, tb := range moov["trak"] {
-		t, err := readTrak(tb, m.timescale)
+		t, err := readTrak(tb, m.timescale, &budget)
 		if err != nil {
 			return nil, err
 		}
@@ -239,7 +242,9 @@ func open(f *os.File) (*movie, error) {
 		if _, err := f.ReadAt(mb, b.off); err != nil {
 			break
 		}
-		readMoof(mb, b.off, byID, next, known)
+		if !readMoof(mb, b.off, byID, next, known, &budget) {
+			return nil, fmt.Errorf("%w: too many samples", ErrFormat)
+		}
 	}
 	for _, t := range m.tracks {
 		if n := len(t.samples); n > 0 {
@@ -251,7 +256,10 @@ func open(f *os.File) (*movie, error) {
 	return m, nil
 }
 
-func readTrak(tb []byte, movieScale uint32) (*track, error) {
+// maxSamples is the most samples (frames and audio blocks) of one file: about 40 hours at 60 fps with audio.
+const maxSamples = 10_000_000
+
+func readTrak(tb []byte, movieScale uint32, budget *int64) (*track, error) {
 	t := &track{}
 	trak := children(payload(tb))
 	t.tkhd = first(trak, "tkhd")
@@ -316,17 +324,26 @@ func readTrak(tb []byte, movieScale uint32) (*track, error) {
 	if t.stsd == nil {
 		return nil, fmt.Errorf("%w: a track has no sample description", ErrFormat)
 	}
-	return t, readStbl(t, stbl)
+	return t, readStbl(t, stbl, budget)
 }
 
-func readStbl(t *track, stbl map[string][][]byte) error {
+// take reserves n samples of the budget.
+func take(budget *int64, n uint64) bool {
+	if n > uint64(*budget) {
+		return false
+	}
+	*budget -= int64(n)
+	return true
+}
+
+func readStbl(t *track, stbl map[string][][]byte, budget *int64) error {
 	// sizes
 	var sizes []uint32
 	if b := first(stbl, "stsz"); b != nil {
 		r := &rd{b: payload(b)}
 		r.n(4)
 		fixed, n := r.u32(), r.u32()
-		if n > 50_000_000 {
+		if r.err || (fixed == 0 && uint64(len(r.b)) < 4*uint64(n)) || !take(budget, uint64(n)) {
 			return errShort
 		}
 		sizes = make([]uint32, n)
@@ -345,7 +362,11 @@ func readStbl(t *track, stbl map[string][][]byte) error {
 		r.n(4 + 3)
 		field := r.u8()
 		n := r.u32()
-		if n > 50_000_000 {
+		bits := uint64(field)
+		if field != 4 && field != 8 {
+			bits = 16
+		}
+		if r.err || uint64(len(r.b))*8 < bits*uint64(n) || !take(budget, uint64(n)) {
 			return errShort
 		}
 		sizes = make([]uint32, n)
@@ -469,7 +490,8 @@ func readStbl(t *track, stbl map[string][][]byte) error {
 	return nil
 }
 
-func readMoof(mb []byte, moofOff int64, byID map[uint32]*track, next map[uint32]int64, known map[int64]bool) {
+// readMoof adds a fragment's samples; false = more samples than the file can hold (a damaged or crafted file).
+func readMoof(mb []byte, moofOff int64, byID map[uint32]*track, next map[uint32]int64, known map[int64]bool, budget *int64) bool {
 	prevEnd := moofOff
 	for _, tf := range children(payload(mb))["traf"] {
 		traf := children(payload(tf))
@@ -551,6 +573,9 @@ func readMoof(mb []byte, moofOff int64, byID map[uint32]*track, next map[uint32]
 				if tr.err {
 					break
 				}
+				if !take(budget, 1) {
+					return false
+				}
 				t.samples = append(t.samples, s)
 				off += int64(s.size)
 				dts += int64(s.dur)
@@ -559,6 +584,7 @@ func readMoof(mb []byte, moofOff int64, byID map[uint32]*track, next map[uint32]
 		next[id] = dts
 		prevEnd = off
 	}
+	return true
 }
 
 // Info describes a recording.
