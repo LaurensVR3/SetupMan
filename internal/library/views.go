@@ -43,6 +43,7 @@ type GameSummary struct {
 	ExtraLog          bool   `json:"extraLog"`
 	WarmTyres         bool   `json:"warmTyres,omitempty"` // tyres leave the garage warm (LMU, D-269)
 	NoTarget          bool   `json:"noTarget,omitempty"`  // no default tyre target (LMU, iRacing, RaceRoom, AMS2)
+	NoRestore         bool   `json:"noRestore,omitempty"` // backups of its setups folder are not restored by SetupMan (AMS2, D-283)
 	Recorded          bool   `json:"recorded,omitempty"`  // SetupMan records the game's telemetry itself (AC, D-204)
 	// Staging (Phase 3)
 	Managed         bool `json:"managed"`
@@ -280,6 +281,7 @@ func (l *Library) summary(g game.Game) GameSummary {
 		sum.WarmTyres = w.WarmTyres()
 	}
 	sum.NoTarget = !game.HasTyreTarget(g)
+	_, sum.NoRestore = g.(game.GameNamedFiles)
 	if c, ok := g.(game.SetupCacher); sum.Laps && !game.SavePiece(g) && (!ok || !c.CachesSetups()) {
 		sum.ByFile = true
 	}

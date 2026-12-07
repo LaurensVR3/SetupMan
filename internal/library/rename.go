@@ -53,10 +53,7 @@ func (l *Library) suggest(s *store.Setup, m naming.Meta, session string, wet boo
 	own := s.Name // the part of the name the user chose: without the car RaceRoom puts in front (D-282)
 	if r, ok := l.game(s.Game).(game.CarNameRule); ok {
 		_, own = r.SplitName(s.Car, s.Name)
-		gv := m.GameVersion
-		if m = naming.Parse(own); m.GameVersion == "" {
-			m.GameVersion = gv
-		}
+		m = ownMeta(m, naming.Parse(s.Name), naming.Parse(own))
 	}
 	name := game.SafeNameFor(l.game(s.Game), s.Car, naming.Suggest(m, session, wet, own))
 	if name == "" || strings.EqualFold(name, s.Name) {
@@ -73,6 +70,28 @@ func (l *Library) suggest(s *store.Setup, m naming.Meta, session string, wet boo
 		}
 	}
 	return name
+}
+
+// ownMeta is what the user's part of a name says (own), completed with what the caller added to the
+// whole name's meta (initials from Settings, temperatures of the session, a game version, edited stops):
+// values of m that the whole name (full) doesn't say, so they can't come from the car in front (D-282).
+func ownMeta(m, full, own naming.Meta) naming.Meta {
+	if own.Initials == "" && m.Initials != full.Initials {
+		own.Initials = m.Initials
+	}
+	if own.GameVersion == "" {
+		own.GameVersion = m.GameVersion
+	}
+	if !own.HasTemp() && (m.Air != full.Air || m.Track != full.Track || m.TempMin != full.TempMin || m.TempMax != full.TempMax) {
+		own.Air, own.Track, own.TempMin, own.TempMax = m.Air, m.Track, m.TempMin, m.TempMax
+	}
+	if own.RaceMinutes == 0 && m.RaceMinutes != full.RaceMinutes {
+		own.RaceMinutes = m.RaceMinutes
+	}
+	if own.Stops == 0 && m.Stops != full.Stops {
+		own.Stops = m.Stops
+	}
+	return own
 }
 
 // copyBase is a name without a trailing copy number: "X (2)" → "X".
@@ -297,6 +316,9 @@ func (l *Library) mergeGameSave(gameID string, s *store.Setup) bool {
 		l.folderMu.Lock()
 		defer l.folderMu.Unlock()
 		root, _, err := l.gameFolder(gameID, t.Car, t.Track)
+		if err == errNoTrackFolder {
+			err = nil // only the setups folder is needed here
+		}
 		if err != nil {
 			return err
 		}

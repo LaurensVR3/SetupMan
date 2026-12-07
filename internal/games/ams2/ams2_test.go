@@ -164,3 +164,19 @@ func TestLearnFromSave(t *testing.T) {
 		t.Fatal("AMS2 must not be written")
 	}
 }
+
+// Two files of one name group learned at different cars: the group places no other file (R-107 unchecked).
+func TestGroupConflict(t *testing.T) {
+	l := learned{Files: map[string]place{"tso55nqbbliy22oabbga": {"a", "x"}, "tso55nqbbum7xjeabbga": {"b", "x"}},
+		Groups: map[string]place{}}
+	if !l.groupSeen(group("tso55nqbbum7xjeabbga"), place{"b", "x"}) {
+		t.Fatal("conflict not seen")
+	}
+	l.Groups[group("tso55nqbbliy22oabbga")] = groupConflict
+	if _, ok := l.placeOf("tso55nqbbzzzzzzabbga"); ok {
+		t.Fatal("placed by a conflicting group")
+	}
+	if p, ok := l.placeOf("tso55nqbbum7xjeabbga"); !ok || p.Car != "b" {
+		t.Fatal("file learned itself")
+	}
+}

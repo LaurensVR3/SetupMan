@@ -420,6 +420,8 @@ func int64Of(v any) int64 {
 	return 0
 }
 
+var errNoTrackFolder = errors.New("the game's folder for this track is not known yet: save one setup at this track in the game first")
+
 // gameFolder returns the game's setups folder and the on-disk folder name of a track.
 func (l *Library) gameFolder(gameID, car, track string) (root, trackFolder string, err error) {
 	l.mu.RLock()
@@ -428,20 +430,31 @@ func (l *Library) gameFolder(gameID, car, track string) (root, trackFolder strin
 	if st == nil || st.folder == "" {
 		return "", "", errors.New("this game has no setups folder")
 	}
+	g := l.game(gameID)
 	trackFolder = track
-	if n, ok := l.game(gameID).(game.TrackFolderNamer); ok {
+	if n, ok := g.(game.TrackFolderNamer); ok {
 		trackFolder = n.TrackFolder(track)
 	}
+	// the folder the game made for this track: of this car, or of any car where the folder is the track's
+	// alone (LMU, RaceRoom)
+	tf, tracksOnly := g.(game.TrackFolders)
+	tracksOnly = tf != nil && tracksOnly && tf.TrackFoldersOnly()
+	found := false
 	if st.scan != nil {
 		for _, c := range st.scan.Cars {
-			if strings.EqualFold(c.ID, car) {
-				for _, t := range c.Tracks {
-					if t.ID == strings.ToLower(track) {
-						trackFolder = t.Folder
-					}
+			if !strings.EqualFold(c.ID, car) && !tracksOnly {
+				continue
+			}
+			for _, t := range c.Tracks {
+				if t.ID == strings.ToLower(track) && (!found || strings.EqualFold(c.ID, car)) {
+					trackFolder, found = t.Folder, true
 				}
 			}
 		}
+	}
+	if tracksOnly && trackFolder == "" {
+		// a folder in the wrong place would hide the setup from the game (RaceRoom without its car list)
+		return st.folder, "", errNoTrackFolder
 	}
 	return st.folder, trackFolder, nil
 }
@@ -522,6 +535,9 @@ func (l *Library) unstageLocked(gameID string, setupID int64) error {
 		return nil // already library only
 	}
 	root, _, err := l.gameFolder(gameID, s.Car, s.Track)
+	if err == errNoTrackFolder {
+		err = nil // only the setups folder is needed here
+	}
 	if err != nil {
 		return err
 	}
@@ -722,10 +738,13 @@ func (l *Library) PlanRestore(gameID, id string) (folderbackup.Plan, error) {
 }
 
 // RestoreBackup returns the game's setups folder (the one in use now) to exactly the state of a
-// backup (D-81, D-138).
+// backup (D-81, D-138). Not for a game that names its files itself: SetupMan never writes there (D-283).
 func (l *Library) RestoreBackup(gameID, id string) (folderbackup.Result, error) {
 	if l.Backups == nil {
 		return folderbackup.Result{}, errors.New("This is not available for this game.")
+	}
+	if g, ok := l.game(gameID).(game.GameNamedFiles); ok {
+		return folderbackup.Result{}, errors.New(g.GameNamedReason() + " Restoring a backup is not available; the backup's files can be exported from the setup pages.")
 	}
 	if l.Live() == game.LiveDriving {
 		return folderbackup.Result{}, errors.New("backups can't be restored while driving; restore from the pits or the menu")
@@ -784,6 +803,9 @@ func (l *Library) renameFile(s *store.Setup, newName string) error {
 	l.folderMu.Lock()
 	defer l.folderMu.Unlock()
 	root, _, err := l.gameFolder(s.Game, s.Car, s.Track)
+	if err == errNoTrackFolder {
+		err = nil // only the setups folder is needed here
+	}
 	if err != nil {
 		return err
 	}
@@ -952,6 +974,9 @@ func (l *Library) TelemetryLapsPreview(gameID string) ([]TeleLapsPlan, error) {
 			continue
 		}
 		root, _, err := l.gameFolder(gameID, s.Car, s.Track)
+		if err == errNoTrackFolder {
+			err = nil // only the setups folder is needed here
+		}
 		if err != nil {
 			continue
 		}
@@ -1035,6 +1060,9 @@ func (l *Library) SetTelemetryLaps(gameID string, ids []int64) ([]ManyResult, er
 
 func (l *Library) setTelemetryLapsLocked(gameID string, s *store.Setup, editor game.Editor, field string) error {
 	root, _, err := l.gameFolder(gameID, s.Car, s.Track)
+	if err == errNoTrackFolder {
+		err = nil // only the setups folder is needed here
+	}
 	if err != nil {
 		return err
 	}

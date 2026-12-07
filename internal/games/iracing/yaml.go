@@ -107,9 +107,12 @@ func ParseYAML(text string) Map {
 	}
 	p := yparser{lines: lines}
 	m := p.mapAt(0)
-	for p.i < len(p.lines) { // anything at a lower indent after the first block (shouldn't happen)
-		p.i++
+	for p.i < len(p.lines) { // anything at another indent after the first block (shouldn't happen)
+		start := p.i
 		m = append(m, p.mapAt(p.indent())...)
+		if p.i == start {
+			p.i++ // a line that can't be read: skipped
+		}
 	}
 	return m
 }

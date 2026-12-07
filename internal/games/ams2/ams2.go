@@ -207,17 +207,30 @@ func group(stem string) string {
 	return s[:9] + "…" + s[16:]
 }
 
+// groupConflict marks a name group whose files were learned at different cars or tracks.
+var groupConflict = place{Car: "?", Track: "?"}
+
 // placeOf gives the learned car and track of a file.
 func (l learned) placeOf(stem string) (place, bool) {
 	if p, ok := l.Files[strings.ToLower(stem)]; ok {
 		return p, true
 	}
 	if k := group(stem); k != "" {
-		if p, ok := l.Groups[k]; ok {
+		if p, ok := l.Groups[k]; ok && p != groupConflict {
 			return p, true
 		}
 	}
 	return place{}, false
+}
+
+// groupSeen: a file of this name group was learned at a place other than p.
+func (l learned) groupSeen(k string, p place) bool {
+	for stem, fp := range l.Files {
+		if fp != p && group(stem) == k {
+			return true
+		}
+	}
+	return false
 }
 
 // Scan reads the setups folder (read-only, D-07). It first learns from the files saved or loaded during recent
@@ -357,7 +370,12 @@ func (g *Game) learnFiles(root string) {
 			if l.Files[e.stem] != p {
 				l.Files[e.stem], changed = p, true
 			}
-			if k := group(e.stem); k != "" && l.Groups[k] != p {
+			if k := group(e.stem); k != "" && l.Groups[k] != p && l.Groups[k] != groupConflict {
+				if l.groupSeen(k, p) {
+					// files of this name group were learned at another car or track: the group guess doesn't
+					// hold for these names, so the group places nothing (only files learned one by one)
+					p = groupConflict
+				}
 				l.Groups[k], changed = p, true
 			}
 		}

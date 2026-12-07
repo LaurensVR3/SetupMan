@@ -5,7 +5,6 @@
 package iracing
 
 import (
-	"encoding/json"
 	"io/fs"
 	"log"
 	"os"
@@ -182,21 +181,21 @@ func (g *Game) update(f func(l *learned) bool) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	cur, _ := g.mem.Get("")
-	var l learned // a copy: the kept maps must not change before Set compares them
-	if b, err := json.Marshal(cur); err == nil {
-		_ = json.Unmarshal(b, &l)
+	// copies of the maps: the kept ones must not change before Set compares them (values are replaced, never
+	// changed in place)
+	l := learned{Setups: make(map[string]stored, len(cur.Setups)), Cars: make(map[string]carInfo, len(cur.Cars)),
+		Tracks: make(map[string]trackPlace, len(cur.Tracks)), Files: make(map[string]int64, len(cur.Files))}
+	for k, v := range cur.Setups {
+		l.Setups[k] = v
 	}
-	if l.Setups == nil {
-		l.Setups = map[string]stored{}
+	for k, v := range cur.Cars {
+		l.Cars[k] = v
 	}
-	if l.Cars == nil {
-		l.Cars = map[string]carInfo{}
+	for k, v := range cur.Tracks {
+		l.Tracks[k] = v
 	}
-	if l.Tracks == nil {
-		l.Tracks = map[string]trackPlace{}
-	}
-	if l.Files == nil {
-		l.Files = map[string]int64{}
+	for k, v := range cur.Files {
+		l.Files[k] = v
 	}
 	if !f(&l) {
 		return false
@@ -359,7 +358,7 @@ func (g *Game) learnNames(m Map) {
 	if c := wi.Str("TrackConfigName"); c != "" && tp.Name != "" {
 		tp.Name += " – " + c
 	}
-	g.update(func(l *learned) bool {
+	apply := func(l *learned) bool {
 		changed := false
 		if track != "" && tp.Name != "" && l.Tracks[track] != tp {
 			l.Tracks[track], changed = tp, true
@@ -375,7 +374,21 @@ func (g *Game) learnNames(m Map) {
 			}
 		}
 		return changed
-	})
+	}
+	// usually nothing is new (the session text is read again at every change): look before copying
+	cur, _ := g.mem.Get("")
+	probe := learned{Cars: map[string]carInfo{}, Tracks: map[string]trackPlace{}}
+	if t, ok := cur.Tracks[track]; ok {
+		probe.Tracks[track] = t
+	}
+	for _, d := range m.Map("DriverInfo").List("Drivers") {
+		if c, ok := cur.Cars[d.Str("CarPath")]; ok {
+			probe.Cars[d.Str("CarPath")] = c
+		}
+	}
+	if apply(&probe) {
+		g.update(apply)
+	}
 }
 
 // learnTelemetryFiles reads the session text of iRacing's telemetry files not read before (names, setup values).
@@ -390,6 +403,7 @@ func (g *Game) learnTelemetryFiles() {
 	}
 	l, _ := g.mem.Get("")
 	news := false
+	done := map[string]int64{}
 	for _, e := range es {
 		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".ibt") {
 			continue
@@ -411,8 +425,15 @@ func (g *Game) learnTelemetryFiles() {
 				news = true
 			}
 		}
-		name, size := e.Name(), info.Size()
-		g.update(func(l *learned) bool { l.Files[name] = size; return true })
+		done[e.Name()] = info.Size()
+	}
+	if len(done) > 0 { // one write for all files read
+		g.update(func(l *learned) bool {
+			for name, size := range done {
+				l.Files[name] = size
+			}
+			return true
+		})
 	}
 	if news {
 		log.Printf("game iRacing: setup values read from iRacing's telemetry files")
@@ -428,8 +449,11 @@ func (g *Game) CarInfo(id string) (name, brand, class string) {
 			if class == "" {
 				class = "Cars"
 			}
-			return c.Name, strings.Fields(c.Name + " ?")[0], class
+			return c.Name, carBrand(c.Name), class
 		}
+	}
+	if n, ok := carNames[id]; ok {
+		return n, carBrand(n), "Cars"
 	}
 	name = carWords(id)
 	return name, strings.Fields(name + " ?")[0], "Cars"
@@ -490,4 +514,26 @@ func (g *Game) NoTyreTarget() bool { return true }
 // ValuesHint: shown on the setup page instead of values SetupMan can't read.
 func (g *Game) ValuesHint() string {
 	return "iRacing encrypts its setup files, so SetupMan can't read this version's values itself. It shows them once iRacing has: click Export in iRacing's garage after saving (SetupMan reads the page it writes next to the setup), or drive with the setup unchanged."
+}
+
+// carBrand is the first word of a car's name, without iRacing's "[Legacy]" mark.
+func carBrand(name string) string {
+	return strings.Fields(strings.TrimSpace(strings.TrimPrefix(name, "[Legacy]")) + " ?")[0]
+}
+
+// TrackFolder: a setup for any track goes straight into the car's folder, others into a folder named after the
+// track, as drivers sort them (D-281).
+func (g *Game) TrackFolder(id string) string {
+	if id == "any" {
+		return ""
+	}
+	if n := tableTrackName(id); n != "" {
+		return strings.Map(func(r rune) rune {
+			if strings.ContainsRune(`<>:"/\|?*`, r) {
+				return ' '
+			}
+			return r
+		}, n)
+	}
+	return id
 }

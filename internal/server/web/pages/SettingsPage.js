@@ -865,12 +865,13 @@ export const SettingsPage = {
               <div v-if="bf.folder && bfGame(g.id)" class="row-actions"><button type="button" class="btn" :disabled="bf.busy || bf.progress.running" @click="askTeleBack(g)">Restore telemetry…</button></div>
               <template v-if="g.folder">
               <h4>Setups folder</h4>
-              <p class="panel-hint">Restoring puts {{ g.name }}'s setups folder back exactly as it was at that moment. SetupMan's history and notes are not changed.</p>
+              <p v-if="g.noRestore" class="panel-hint">{{ g.short }} names its setup files itself, so SetupMan never writes into its folder and doesn't restore these backups. Every version stays in SetupMan and can be exported from the setup pages.</p>
+              <p v-else class="panel-hint">Restoring puts {{ g.name }}'s setups folder back exactly as it was at that moment. SetupMan's history and notes are not changed.</p>
               <ul v-if="(backups[g.id] || []).length" class="backup-list">
                 <li v-for="b in backups[g.id]" :key="b.id">
                   <span class="bk-when">{{ dateTime(b.createdAt) }}</span>
                   <span class="bk-why">{{ b.reason }}, {{ b.files === 1 ? '1 file' : b.files + ' files' }}</span>
-                  <span class="bk-actions"><button type="button" class="btn btn-sm" @click="askRestore(g, b)">Restore</button></span>
+                  <span v-if="!g.noRestore" class="bk-actions"><button type="button" class="btn btn-sm" @click="askRestore(g, b)">Restore</button></span>
                 </li>
               </ul>
               <p v-else class="panel-hint">No backups yet.</p>

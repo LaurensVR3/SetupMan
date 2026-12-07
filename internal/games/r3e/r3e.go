@@ -270,7 +270,7 @@ func (g *Game) TrackFolder(id string) string {
 			return safeFolder(l.track) + "/" + safeFolder(l.layout)
 		}
 	}
-	return id
+	return "" // not known: SetupMan makes no folder RaceRoom would not read
 }
 
 func safeFolder(s string) string {

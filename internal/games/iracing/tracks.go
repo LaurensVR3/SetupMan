@@ -79,7 +79,7 @@ var trackTable = []trackInfo{
 	{"longbeach", "Long Beach", []string{"long beach"}},
 	{"detroit", "Detroit", []string{"detroit", "belle isle"}},
 	{"barber", "Barber", []string{"barber"}},
-	{"mosport", "Canadian Tire Motorsport Park", []string{"mosport", "ctmp", "bowmanville"}},
+	{"mosport", "Canadian Tire Motorsport Park", []string{"mosport", "ctmp", "bowmanville", "canadian tire"}},
 	{"montreal", "Montréal (Gilles Villeneuve)", []string{"montreal", "villeneuve"}},
 	{"monttremblant", "Mont-Tremblant", []string{"mont tremblant", "tremblant"}},
 	{"portland", "Portland", []string{"portland"}},
@@ -128,8 +128,13 @@ var trackByID = func() map[string]*trackInfo {
 }()
 
 // words splits a name into lower-case words of letters and digits ("26S1_Spa-GP race" → 26s1 spa gp race).
+// accents: letters with accents written without them ("Lédenon" = "ledenon").
+var accents = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ä", "a", "ã", "a", "å", "a", "ç", "c", "é", "e", "è", "e",
+	"ê", "e", "ë", "e", "í", "i", "ì", "i", "î", "i", "ï", "i", "ñ", "n", "ó", "o", "ò", "o", "ô", "o", "ö", "o", "õ", "o",
+	"ú", "u", "ù", "u", "û", "u", "ü", "u", "ß", "ss")
+
 func words(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+	return strings.FieldsFunc(accents.Replace(strings.ToLower(s)), func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r >= 0xC0)
 	})
 }

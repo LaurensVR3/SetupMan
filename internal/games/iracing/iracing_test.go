@@ -352,3 +352,16 @@ func TestSetupTrack(t *testing.T) {
 		}
 	}
 }
+
+// A folder SetupMan makes for a track is read back as that track.
+func TestTrackFolderRoundTrip(t *testing.T) {
+	g := &Game{}
+	for _, tr := range trackTable {
+		if f := g.TrackFolder(tr.id); findTrack(f) != tr.id {
+			t.Errorf("%s: folder %q reads as %q", tr.id, f, findTrack(f))
+		}
+	}
+	if g.TrackFolder("any") != "" {
+		t.Fatal("any")
+	}
+}

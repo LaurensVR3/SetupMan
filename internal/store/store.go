@@ -585,6 +585,13 @@ func (q Q) InsertSetup(s *Setup) error {
 }
 
 // UpdateSetup saves all changeable fields of a setup.
+// PlaceSetup changes the car and track a setup is filed under: a game that learns which car and track a
+// file is for (AMS2, D-283) or reads it from a car list that was missing (RaceRoom, D-282).
+func (q Q) PlaceSetup(id int64, car, track string) error {
+	_, err := q.ex.Exec(`UPDATE setups SET car=?, track=? WHERE id=?`, car, track, id)
+	return err
+}
+
 func (q Q) UpdateSetup(s *Setup) error {
 	meta, _ := json.Marshal(s.Meta)
 	_, err := q.ex.Exec(`UPDATE setups SET name=?, rel_path=?, parent_version_id=?, link_kind=?, link_score=?,

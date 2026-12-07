@@ -382,3 +382,23 @@ func TestDumpImport(t *testing.T) {
 		}
 	}
 }
+
+// A game that learns a file's car and track later (AMS2, D-283): the same file moves to them, no new setup.
+func TestSetupPlacedLater(t *testing.T) {
+	f := newFolder(t)
+	st := openStore(t)
+	f.write(car + "a.json")
+	f.sync(st)
+	scan, err := acc.ScanFolder(f.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan.Cars[0].ID, scan.Cars[0].Tracks[0].ID = "learned_car", "learned_track"
+	if _, err := Sync(st, "acc", scan, parse, DefaultConfig); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := st.SetupsForGame("acc")
+	if len(all) != 1 || all[0].Car != "learned_car" || all[0].Track != "learned_track" {
+		t.Fatalf("setups %+v", all)
+	}
+}

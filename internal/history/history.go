@@ -240,6 +240,12 @@ func syncChanges(q store.Q, gameID string, scan *game.Scan, parse Parser, cfg Co
 			continue
 		}
 		matched[s.ID] = true
+		if !strings.EqualFold(s.Car, f.car) || !strings.EqualFold(s.Track, f.track) { // learned since (D-282, D-283)
+			if err := q.PlaceSetup(s.ID, f.car, f.track); err != nil {
+				return err
+			}
+			s.Car, s.Track = f.car, f.track
+		}
 		if err := addVersionIfChanged(q, cache, s, f, res); err != nil {
 			return err
 		}

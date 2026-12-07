@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"math"
 	"os"
 	"time"
 )
@@ -30,13 +29,10 @@ func readIBT(f io.ReaderAt, size int64) (ibtInfo, error) {
 	if h.Ver != 2 || h.SessionInfoLen <= 0 || h.SessionInfoLen > 4<<20 || int64(h.SessionInfoOffset+h.SessionInfoLen) > size {
 		return info, errors.New("not an iRacing telemetry file")
 	}
-	date := int64(binary.LittleEndian.Uint64(head[headerSize:]))
-	startS := math.Float64frombits(binary.LittleEndian.Uint64(head[headerSize+8:]))
-	if date > 0 && date < 1<<40 {
+	// sessionStartDate is when the recording started; sessionStartTime is the session's own clock then, not a
+	// time of day, so it is not added
+	if date := int64(binary.LittleEndian.Uint64(head[headerSize:])); date > 0 && date < 1<<40 {
 		info.Start = time.Unix(date, 0)
-		if startS > 0 && startS < 1e6 {
-			info.Start = info.Start.Add(time.Duration(startS * float64(time.Second)))
-		}
 	}
 	info.Laps = i32(head, headerSize+24)
 	text := make([]byte, h.SessionInfoLen)
