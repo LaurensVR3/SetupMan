@@ -78,6 +78,12 @@ func SetupCar(g Game, fields []setup.Field) string {
 	return ""
 }
 
+// Learner is implemented by games that learn what their setup files hold from somewhere else than the files
+// (iRacing's setup values from its session text, D-281; which car a RaceRoom or AMS2 setup is for, from the live
+// data, D-282, D-283). The library gives them a function to call when they learned something new: the game's
+// folder is then read again (after a quiet moment, and not while driving).
+type Learner interface{ OnLearned(changed func()) }
+
 // CarMatcher is implemented by games whose live data writes a car's name differently than its setups.
 type CarMatcher interface{ SameCar(a, b string) bool }
 

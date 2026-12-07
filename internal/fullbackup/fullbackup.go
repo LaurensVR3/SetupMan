@@ -189,6 +189,12 @@ func (s *Store) createIn(dir, reason string, db Snapshotter, folderZips map[Fold
 	for name, p := range TelemetryFiles(s.DataDir) {
 		files[name] = p
 	}
+	// what games learned that their files don't say (iRacing setup values, which car a RaceRoom or AMS2 setup is for)
+	if learned, _ := filepath.Glob(filepath.Join(s.DataDir, "learned-*.json")); len(learned) > 0 {
+		for _, p := range learned {
+			files[filepath.Base(p)] = p
+		}
+	}
 	m := Manifest{Kind: "setupman-full-backup", Version: 1, CreatedAt: time.Now(), Reason: reason, Files: map[string]string{}, NoSecrets: outside}
 	for ref, p := range folderZips {
 		files[folderEntry(ref)] = p
@@ -491,6 +497,8 @@ func (s *Store) extractAll(pending, folderDir string) error {
 		var dst string
 		switch {
 		case f.Name == libraryFile || f.Name == settingsFile:
+			dst = filepath.Join(s.DataDir, f.Name)
+		case strings.HasPrefix(f.Name, "learned-") && strings.HasSuffix(f.Name, ".json") && !strings.ContainsAny(f.Name, `/\:`):
 			dst = filepath.Join(s.DataDir, f.Name)
 		case strings.HasPrefix(f.Name, "folders/") && strings.HasSuffix(f.Name, ".zip"):
 			parts := strings.Split(f.Name, "/")

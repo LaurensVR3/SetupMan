@@ -130,6 +130,12 @@ func New(games []game.Game, st *settings.Store, db *store.Store) *Library {
 func (l *Library) Start() {
 	l.purgeBin()              // setups deleted more than 30 days ago (D-102)
 	l.migrateManagedFolders() // settings from before D-115
+	for _, g := range l.games {
+		if lg, ok := g.(game.Learner); ok {
+			id := g.ID()
+			lg.OnLearned(func() { l.changed(id) })
+		}
+	}
 	l.Apply()
 	go l.liveLoop()
 }
