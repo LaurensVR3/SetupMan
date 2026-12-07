@@ -483,3 +483,11 @@ func (g *Game) TrackPlace(id string) (country, lat, lon string) {
 
 // SetupCar: iRacing's setup files don't say their car in readable form; the folder does (the library uses it).
 func (g *Game) SetupCar(fields []setup.Field) string { return "" }
+
+// NoTyreTarget: the right tyre pressure differs per car; pressure advice waits for the user's target.
+func (g *Game) NoTyreTarget() bool { return true }
+
+// ValuesHint: shown on the setup page instead of values SetupMan can't read.
+func (g *Game) ValuesHint() string {
+	return "iRacing encrypts its setup files, so SetupMan can't read this version's values itself. It shows them once iRacing has: click Export in iRacing's garage after saving (SetupMan reads the page it writes next to the setup), or drive with the setup unchanged."
+}

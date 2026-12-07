@@ -16,9 +16,10 @@ import (
 type GameSummary struct {
 	ID             string         `json:"id"`
 	Name           string         `json:"name"`
-	Short          string         `json:"short"`    // e.g. "AC EVO", used in buttons ("Show in AC EVO")
-	Ext            string         `json:"ext"`      // setup file type, e.g. ".json", ".ini"
-	ReadOnly       string         `json:"readOnly"` // why SetupMan can only read this game ("" = it can manage it)
+	Short          string         `json:"short"`     // e.g. "AC EVO", used in buttons ("Show in AC EVO")
+	Ext            string         `json:"ext"`       // setup file type, e.g. ".json", ".ini"
+	ReadOnly       string         `json:"readOnly"`  // why SetupMan can only read this game ("" = it can manage it)
+	SavePiece      bool           `json:"savePiece"` // setups are pieces of one save file: downloaded as text (AC Rally)
 	Installed      bool           `json:"installed"`
 	DetectedFolder string         `json:"detectedFolder"`
 	Folder         string         `json:"folder"` // folder in use
@@ -40,7 +41,8 @@ type GameSummary struct {
 	Telemetry         bool   `json:"telemetry"`
 	DetectedTelemetry string `json:"detectedTelemetry,omitempty"`
 	ExtraLog          bool   `json:"extraLog"`
-	WarmTyres         bool   `json:"warmTyres,omitempty"` // no default tyre target (LMU, D-269)
+	WarmTyres         bool   `json:"warmTyres,omitempty"` // tyres leave the garage warm (LMU, D-269)
+	NoTarget          bool   `json:"noTarget,omitempty"`  // no default tyre target (LMU, iRacing, RaceRoom, AMS2)
 	Recorded          bool   `json:"recorded,omitempty"`  // SetupMan records the game's telemetry itself (AC, D-204)
 	// Staging (Phase 3)
 	Managed         bool `json:"managed"`
@@ -261,7 +263,7 @@ func (s GameSummary) IsReadOnly() bool { return s.ReadOnly != "" }
 func (l *Library) summary(g game.Game) GameSummary {
 	s := l.states[g.ID()]
 	sum := GameSummary{
-		ID: g.ID(), Name: g.Name(), Short: game.Short(g), Ext: game.Ext(g), ReadOnly: game.ReadOnlyReason(g), Installed: s.det.Installed, DetectedFolder: s.det.Folder,
+		ID: g.ID(), Name: g.Name(), Short: game.Short(g), Ext: game.Ext(g), ReadOnly: game.ReadOnlyReason(g), SavePiece: game.SavePiece(g), Installed: s.det.Installed, DetectedFolder: s.det.Folder,
 		Folder: s.folder, Visibility: s.cfg.Visibility, Visible: s.visible, Live: l.live,
 		Managed: l.managedLocked(g), TidyOnGameClose: s.cfg.TidyOnGameClose, AutoRename: s.cfg.AutoRename, Queued: l.QueuedCount(),
 	}
@@ -277,7 +279,8 @@ func (l *Library) summary(g game.Game) GameSummary {
 	if w, ok := g.(game.WarmTyres); ok {
 		sum.WarmTyres = w.WarmTyres()
 	}
-	if c, ok := g.(game.SetupCacher); sum.Laps && !sum.IsReadOnly() && (!ok || !c.CachesSetups()) {
+	sum.NoTarget = !game.HasTyreTarget(g)
+	if c, ok := g.(game.SetupCacher); sum.Laps && !game.SavePiece(g) && (!ok || !c.CachesSetups()) {
 		sum.ByFile = true
 	}
 	if sum.Visibility == "" {

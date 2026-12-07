@@ -502,7 +502,7 @@ func lapPits(fromPits, endsInPits, touched bool) string {
 // the values decide among all.
 func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 	m, _ := g.(game.SetupMatcher)
-	setups, err := l.db.SetupsForTrack(g.ID(), r.car, r.track)
+	setups, err := l.setupsAt(g.ID(), r.car, r.track)
 	if err != nil {
 		return
 	}
@@ -770,9 +770,29 @@ func (l *Library) scannedCars(id string) []string {
 	return out
 }
 
-// anyTrack: AC's "generic" folder holds setups for any track.
+// anyTrack: AC's "generic" folder holds setups for any track; iRacing setups whose folders and name name no
+// track are for any track (D-281).
 func anyTrack(gameID, track string) bool {
-	return gameID == "ac" && strings.EqualFold(track, "generic")
+	return gameID == "ac" && strings.EqualFold(track, "generic") || gameID == "iracing" && track == "any"
+}
+
+// setupsAt returns a car's setups for the track a session is on: also those the game sorts under another name
+// for that track (game.TrackMatcher).
+func (l *Library) setupsAt(gameID, car, track string) ([]store.Setup, error) {
+	setups, err := l.db.SetupsForTrack(gameID, car, track)
+	if err != nil {
+		return nil, err
+	}
+	if tm, ok := l.game(gameID).(game.TrackMatcher); ok {
+		if st := tm.SetupTrack(track); st != "" && !strings.EqualFold(st, track) {
+			more, err := l.db.SetupsForTrack(gameID, car, st)
+			if err != nil {
+				return nil, err
+			}
+			setups = append(setups, more...)
+		}
+	}
+	return setups, nil
 }
 
 // otherTrackSetups returns the setups made for other tracks that may be driven here (Q-AC1), given
@@ -780,8 +800,10 @@ func anyTrack(gameID, track string) bool {
 func (l *Library) otherTrackSetups(g game.Game, r *recorder, home []store.Setup) []store.Setup {
 	_, readOnly := g.(game.ReadOnly) // AC Rally: a setup is saved for one stage but used on every stage (D-231)
 	inFolder := false
+	isHome := map[int64]bool{}
 	for _, s := range home {
 		inFolder = inFolder || s.RelPath != ""
+		isHome[s.ID] = true
 	}
 	all, err := l.db.SetupsForGame(g.ID())
 	if err != nil {
@@ -789,7 +811,7 @@ func (l *Library) otherTrackSetups(g game.Game, r *recorder, home []store.Setup)
 	}
 	var out []store.Setup
 	for _, s := range all {
-		if s.RelPath == "" || !sameCar(g, s.Car, r.car) || strings.EqualFold(s.Track, r.track) {
+		if s.RelPath == "" || !sameCar(g, s.Car, r.car) || strings.EqualFold(s.Track, r.track) || isHome[s.ID] {
 			continue
 		}
 		if !inFolder || readOnly || anyTrack(g.ID(), s.Track) {

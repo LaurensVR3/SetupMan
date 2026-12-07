@@ -343,3 +343,12 @@ func TestCamelWords(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupTrack(t *testing.T) {
+	g := New()
+	for in, want := range map[string]string{"spielberg gp": "redbullring", "spa up": "spa", "nurburgring combinedshortb": "nurburgring", "roadatlanta full": "roadatlanta", "lagunaseca": "lagunaseca", "watkinsglen 2011 fullcourse": "watkins"} {
+		if got := g.SetupTrack(in); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}

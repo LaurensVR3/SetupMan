@@ -43,7 +43,7 @@ func (l *Library) ExportOne(id int64) (string, []byte, error) {
 	ext, content := ".json", v.Content
 	if g := l.game(s.Game); g != nil {
 		ext = game.Ext(g)
-		if game.ReadOnlyReason(g) != "" {
+		if game.SavePiece(g) {
 			ext, content = ".txt", settingsText(g, s.Name, v.Content)
 		}
 	}
@@ -76,7 +76,7 @@ func (l *Library) Export(setupIDs []int64, w io.Writer) (int, error) {
 		ext := ".json"
 		if g := l.game(s.Game); g != nil {
 			ext = game.Ext(g)
-			if game.ReadOnlyReason(g) != "" {
+			if game.SavePiece(g) {
 				ext = ".txt"
 			}
 		}
@@ -90,7 +90,7 @@ func (l *Library) Export(setupIDs []int64, w io.Writer) (int, error) {
 			return n, err
 		}
 		content := v.Content
-		if g := l.game(s.Game); g != nil && game.ReadOnlyReason(g) != "" {
+		if g := l.game(s.Game); g != nil && game.SavePiece(g) {
 			content = settingsText(g, s.Name, v.Content) // the raw bytes are only a piece of the game's save file
 		}
 		if _, err := fw.Write(content); err != nil {

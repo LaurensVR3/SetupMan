@@ -130,6 +130,24 @@ type WarmTyres interface {
 	WarmTyres() bool
 }
 
+// NoTyreTarget is implemented by games without one usual tyre pressure for most cars (iRacing, RaceRoom, AMS2,
+// D-281 … D-283): pressure advice waits until the user set a target, as with WarmTyres, but the garage reading is
+// a cold pressure.
+type NoTyreTarget interface {
+	NoTyreTarget() bool
+}
+
+// HasTyreTarget reports whether SetupMan's default tyre targets (ACC's, D-124) apply to the game.
+func HasTyreTarget(g Game) bool {
+	if w, ok := g.(WarmTyres); ok && w.WarmTyres() {
+		return false
+	}
+	if n, ok := g.(NoTyreTarget); ok && n.NoTyreTarget() {
+		return false
+	}
+	return true
+}
+
 // StartTimer tells when the game's program started (D-147): setups it loaded were opened after
 // that moment. False when the game doesn't run or the time can't be read.
 type StartTimer interface {

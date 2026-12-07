@@ -105,7 +105,7 @@ func (l *Library) SessionReport(sessionID int64) (SessionReport, error) {
 	r.Stints = stints(r.Laps)
 	names := map[int64]string{}
 	r.Choices = []Choice{}
-	if setups, err := l.db.SetupsForTrack(s.Game, s.Car, s.Track); err == nil {
+	if setups, err := l.setupsAt(s.Game, s.Car, s.Track); err == nil {
 		for _, st := range setups {
 			if st.DeletedAt.IsZero() {
 				names[st.ID] = st.Name

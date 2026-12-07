@@ -114,6 +114,24 @@ func ReadOnlyReason(g Game) string {
 	return ""
 }
 
+// SavePiece reports whether a setup's stored bytes are only its piece of the game's one save file (AC Rally,
+// game.ReadOnly): it is then exported as text, and recognised by hand, never from file times.
+func SavePiece(g Game) bool {
+	_, ok := g.(ReadOnly)
+	return ok
+}
+
+// TrackMatcher is implemented by games whose setups are sorted by track differently from how the live data names
+// the track (iRacing: setups in a folder "Spa" or named after it, sessions on "spa up", D-281). SetupTrack gives
+// the setups' track for a session's track ("" = the same).
+type TrackMatcher interface {
+	SetupTrack(sessionTrack string) string
+}
+
+// ValuesHint is implemented by games whose setup files SetupMan can't read itself (encrypted: iRacing,
+// RaceRoom, AMS2): the setup page says why no values are shown and, where possible, how to get them.
+type ValuesHint interface{ ValuesHint() string }
+
 // GameNamedFiles is implemented by games that name their setup files themselves, one file per car and track
 // (AMS2, D-283): SetupMan reads and versions them like any game's setups, but never writes, renames or hides
 // them (game.ReadOnlyReason gives the reason). Unlike ReadOnly (one save file for every setup, AC Rally), the

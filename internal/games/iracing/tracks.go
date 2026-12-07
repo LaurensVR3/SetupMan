@@ -193,3 +193,6 @@ func tableTrackName(id string) string {
 
 // wordsName makes a readable name from an iRacing id ("spielberg gp" → "Spielberg Gp").
 func wordsName(id string) string { return gamekit.Words(strings.ReplaceAll(id, " ", "_")) }
+
+// SetupTrack: the setups' track for a session's track, as iRacing's session text names it ("spa up" → "spa").
+func (g *Game) SetupTrack(sessionTrack string) string { return findTrack(sessionTrack) }

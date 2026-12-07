@@ -131,7 +131,8 @@ func (l *Library) PitAdvice() PitAdvice {
 	dry, wet := cfg.TyreTargetDry, cfg.TyreTargetWet
 	if w, ok := g.(game.WarmTyres); ok && w.WarmTyres() {
 		cold = coldTyres{} // the garage reading is warm: only the change can be advised (D-269)
-	} else { // ACC's targets (D-124); a game with warm tyres has no default
+	}
+	if game.HasTyreTarget(g) { // ACC's targets (D-124); a game with warm tyres or many kinds of cars has no default
 		if dry == 0 {
 			dry = defaultDryTarget
 		}

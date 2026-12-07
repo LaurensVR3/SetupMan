@@ -302,3 +302,11 @@ func (g *Game) SplitName(car, name string) (prefix, rest string) {
 	}
 	return "", name
 }
+
+// NoTyreTarget: the right tyre pressure differs per car; pressure advice waits for the user's target.
+func (g *Game) NoTyreTarget() bool { return true }
+
+// ValuesHint: shown on the setup page instead of values SetupMan can't read.
+func (g *Game) ValuesHint() string {
+	return "RaceRoom encrypts its setup files, so SetupMan can't show their values. It keeps every version, shows when it changed and which setup you drove with which lap times."
+}

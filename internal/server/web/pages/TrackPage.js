@@ -299,7 +299,7 @@ export const TrackPage = {
               <button type="button" class="btn btn-sm" :disabled="busy || !selHidden.length" @click="showSelected">Show in {{ G }}</button>
             </template>
             <button v-if="!data.game.readOnly" type="button" class="btn btn-sm" :disabled="busy || !selected.length" @click="tidyNames" title="Initials, session, temperature, game version, your codes, then the rest of the old name">Apply naming standard</button>
-            <a class="btn btn-sm btn-quiet" :href="'/api/export?ids=' + downloadIds" download :title="data.game.readOnly ? 'The settings of each setup, as SetupMan read them, in a .zip' : 'Plain ' + G + ' setup files (' + data.game.ext + ') in a .zip, without SetupMan notes'">Download {{ selected.length ? 'selected' : 'all' }}</a>
+            <a class="btn btn-sm btn-quiet" :href="'/api/export?ids=' + downloadIds" download :title="data.game.savePiece ? 'The settings of each setup, as SetupMan read them, in a .zip' : 'Plain ' + G + ' setup files (' + data.game.ext + ') in a .zip, without SetupMan notes'">Download {{ selected.length ? 'selected' : 'all' }}</a>
             <template v-if="!data.game.readOnly">
               <button type="button" class="btn btn-sm btn-danger" :disabled="busy || !selected.length" @click="askDelete">Delete…</button>
             </template>

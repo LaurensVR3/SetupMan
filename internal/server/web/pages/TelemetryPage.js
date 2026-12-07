@@ -90,7 +90,7 @@ export const TelemetryPage = {
     <main class="page tl-home">
       <Loading v-if="!data" :error="error" />
       <EmptyState v-else-if="!g" title="No game with telemetry files">
-        <p>SetupMan reads the MoTeC telemetry ACC and AC EVO write, and records AC, AC Rally and LMU itself while you drive. Show one of these games on the overview (Settings → Games) to use it.</p>
+        <p>SetupMan reads the MoTeC telemetry ACC and AC EVO write, and records AC, AC Rally, LMU, iRacing, RaceRoom and AMS2 itself while you drive. Show one of these games on the overview (Settings → Games) to use it.</p>
       </EmptyState>
       <template v-else>
         <header class="page-head">

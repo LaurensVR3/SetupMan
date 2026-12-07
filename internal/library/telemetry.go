@@ -1321,7 +1321,7 @@ func (l *Library) TelemetryTrack(gameID, track string) (*TeleTrackView, error) {
 				c.Reference.StartedAt = f.StartedAt
 			}
 		}
-		if setups, err := l.db.SetupsForTrack(gameID, c.Car, track); err == nil {
+		if setups, err := l.setupsAt(gameID, c.Car, track); err == nil {
 			for _, s := range setups {
 				if s.DeletedAt.IsZero() {
 					c.Setups = append(c.Setups, Choice{ID: s.ID, Name: s.Name})

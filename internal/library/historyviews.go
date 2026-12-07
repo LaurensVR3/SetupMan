@@ -58,13 +58,16 @@ type SetupPage struct {
 	GameShort string `json:"gameShort"` // e.g. "ACC", "AC EVO"
 	Ext       string `json:"ext"`       // setup file type, e.g. ".json"
 	ReadOnly  string `json:"readOnly"`  // why SetupMan can only read this game's setups ("" = it may change them)
-	CanEdit   bool   `json:"canEdit"`   // SetupMan can change values of this game's setups (D-85)
-	WriteSave bool   `json:"writeSave"` // the newest version can be written into the game's save file (Q-PA2)
-	CarName   string `json:"carName"`
-	TrackName string `json:"trackName"`
-	TrackID   string `json:"trackId"`
-	Managed   bool   `json:"managed"`       // staging buttons are available (D-73)
-	Suggested string `json:"suggestedName"` // tidy name built from the details ("" = none)
+	SavePiece bool   `json:"savePiece"` // the setup is a piece of the game's save file: downloaded as text (AC Rally)
+	// ValuesHint: why no values are shown for a setup file SetupMan can't read (game.ValuesHint)
+	ValuesHint string `json:"valuesHint,omitempty"`
+	CanEdit    bool   `json:"canEdit"`   // SetupMan can change values of this game's setups (D-85)
+	WriteSave  bool   `json:"writeSave"` // the newest version can be written into the game's save file (Q-PA2)
+	CarName    string `json:"carName"`
+	TrackName  string `json:"trackName"`
+	TrackID    string `json:"trackId"`
+	Managed    bool   `json:"managed"`       // staging buttons are available (D-73)
+	Suggested  string `json:"suggestedName"` // tidy name built from the details ("" = none)
 	// GuessedVersion is the game version current when the setup was saved (D-103).
 	GuessedVersion string `json:"guessedVersion"`
 }
@@ -82,7 +85,10 @@ func (l *Library) SetupDetail(id int64) (SetupPage, error) {
 	p := SetupPage{Detail: d, TrackID: strings.ToLower(d.Setup.Track)}
 	if gm := l.game(g); gm != nil {
 		p.GameName, p.GameShort, p.Ext = gm.Name(), game.Short(gm), game.Ext(gm)
-		p.ReadOnly = game.ReadOnlyReason(gm)
+		p.ReadOnly, p.SavePiece = game.ReadOnlyReason(gm), game.SavePiece(gm)
+		if h, ok := gm.(game.ValuesHint); ok {
+			p.ValuesHint = h.ValuesHint()
+		}
 		_, editor := gm.(game.Editor)
 		_, saver := gm.(game.SaveWriter)
 		p.CanEdit = editor && (p.ReadOnly == "" || saver)

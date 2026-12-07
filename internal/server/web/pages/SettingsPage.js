@@ -22,24 +22,24 @@ const PLATFORMS = [
 ];
 
 // About → Features per game: true = yes, false = no, text = yes with a remark.
-const FEATURE_GAMES = ["ACC", "AC", "AC EVO", "AC Rally", "LMU"];
+const FEATURE_GAMES = ["ACC", "AC", "AC EVO", "AC Rally", "LMU", "iRacing", "RaceRoom", "AMS2"];
 const FEATURES = [
-  ["Read, compare and keep every version", true, true, true, true, true],
-  ["Change values", true, true, "Most settings", "Numbers, game closed", "In steps"],
-  ["Values in real units (degrees, mm, N/m)", true, "With AC installed", true, true, "As the game shows them"],
-  ["Limits of the car", "Marked; all of 6 cars, part of most", "Refused; with AC installed", "Refused (71 cars)", "Marked (20 cars)", false],
-  ["Choose which setups the game lists", true, true, true, false, true],
-  ["Rename, remove duplicates, naming standard", true, true, true, false, true],
-  ["Record laps or stages", true, "No valid-lap flag", true, true, true],
-  ["Recognise the setup driven", true, true, "By its values", "Chosen by hand", "The file LMU opened last"],
-  ["Pit stop advice", true, true, true, "No pit stops", "Fuel; pressures with your own target"],
-  ["Adjust for temperature", true, true, false, false, false],
-  ["Race prep and fuel calculator", true, true, true, "No fuel use", true],
-  ["Telemetry and lap analysis", "From its MoTeC files", "Recorded by SetupMan", "From its MoTeC files", "Recorded by SetupMan", "Recorded by SetupMan"],
-  ["Extra telemetry log (car position, slip, tyres)", true, true, true, true, true],
-  ["3D view on a real map", true, true, true, true, true],
-  ["Data packs: share and import setups and laps", true, true, true, false, true],
-  ["Backups: setups folder and telemetry files", true, true, true, true, true],
+  ["Read, compare and keep every version", true, true, true, true, true, "Values once iRacing has shown them", "Kept; values encrypted", "Kept; values encrypted"],
+  ["Change values", true, true, "Most settings", "Numbers, game closed", "In steps", false, false, false],
+  ["Values in real units (degrees, mm, N/m)", true, "With AC installed", true, true, "As the game shows them", "As the game shows them", false, false],
+  ["Limits of the car", "Marked; all of 6 cars, part of most", "Refused; with AC installed", "Refused (71 cars)", "Marked (20 cars)", false, false, false, false],
+  ["Choose which setups the game lists", true, true, true, false, true, true, true, false],
+  ["Rename, remove duplicates, naming standard", true, true, true, false, true, true, "Names start with the car", false],
+  ["Record laps or stages", true, "No valid-lap flag", true, true, true, "Valid: no incident, not off track", true, true],
+  ["Recognise the setup driven", true, true, "By its values", "Chosen by hand", "The file LMU opened last", "The setup iRacing reports", "The file RaceRoom opened last", "The file AMS2 saved or opened last"],
+  ["Pit stop advice", true, true, true, "No pit stops", "Fuel; pressures with your own target", "Fuel (no live tyre pressures)", "Fuel; pressures with your own target", "Fuel; pressures with your own target"],
+  ["Adjust for temperature", true, true, false, false, false, false, false, false],
+  ["Race prep and fuel calculator", true, true, true, "No fuel use", true, true, true, true],
+  ["Telemetry and lap analysis", "From its MoTeC files", "Recorded by SetupMan", "From its MoTeC files", "Recorded by SetupMan", "Recorded by SetupMan", "Recorded by SetupMan", "Recorded by SetupMan", "Recorded by SetupMan"],
+  ["Extra telemetry log (car position, slip, tyres)", true, true, true, true, true, "No car position", true, true],
+  ["3D view on a real map", true, true, true, true, true, "From the worked-out line", true, true],
+  ["Data packs: share and import setups and laps", true, true, true, false, true, true, true, false],
+  ["Backups: setups folder and telemetry files", true, true, true, true, true, true, true, true],
 ];
 
 export const SettingsPage = {
@@ -466,7 +466,7 @@ export const SettingsPage = {
     };
     // Pit stop advice targets (D-124); empty or invalid = the default.
     // The target shown: the one set, else the default; a game with warm tyres has none (D-269).
-    const target = (g, key, def) => { const v = Number(s.value.games[g.id]?.[key] || 0); return v ? v.toFixed(1) : g.warmTyres ? "" : def.toFixed(1); };
+    const target = (g, key, def) => { const v = Number(s.value.games[g.id]?.[key] || 0); return v ? v.toFixed(1) : g.noTarget ? "" : def.toFixed(1); };
     const setTarget = (id, key, v) => save((n) => { const x = Math.round(Number(v) * 10) / 10; if (x >= 15 && x <= 40) gameCfg(n, id)[key] = x; else delete gameCfg(n, id)[key]; });
     let thrTimer;
     function setThreshold(v) {
@@ -704,11 +704,12 @@ export const SettingsPage = {
                 <h3>Pit stop advice: target tyre pressures</h3>
                 <p v-if="g.id === 'acc'">The hot pressure the Pit stop page aims for, averaged over a lap. Usual values: 27.0 psi on dry tyres, 30.0 psi on wets.</p>
                 <p v-else-if="g.warmTyres">The hot pressure the Pit stop page aims for, averaged over a lap. SetupMan knows no good value for {{ g.short }}, so there is no pressure advice until you set one. {{ g.short }}'s tyres leave the garage warm, so the advice is a change, not pressures to set.</p>
+                <p v-else-if="g.noTarget">The hot pressure the Pit stop page aims for, averaged over a lap. The right value differs per car in {{ g.short }}, so there is no pressure advice until you set one for the car you race.</p>
                 <p v-else>The hot pressure the Pit stop page aims for, averaged over a lap. The right value differs per car in {{ g.short }}; set it for the car you race.</p>
               </div>
               <div class="pressure-targets">
-                <label>Dry <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetDry', 27)" :placeholder="g.warmTyres ? '–' : ''" @change="setTarget(g.id, 'tyreTargetDry', $event.target.value)" aria-label="Dry tyre target pressure"> psi</span></label>
-                <label>Wet <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetWet', 30)" :placeholder="g.warmTyres ? '–' : ''" @change="setTarget(g.id, 'tyreTargetWet', $event.target.value)" aria-label="Wet tyre target pressure"> psi</span></label>
+                <label>Dry <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetDry', 27)" :placeholder="g.noTarget ? '–' : ''" @change="setTarget(g.id, 'tyreTargetDry', $event.target.value)" aria-label="Dry tyre target pressure"> psi</span></label>
+                <label>Wet <span class="unit-input"><input type="number" min="15" max="40" step="0.1" :value="target(g, 'tyreTargetWet', 30)" :placeholder="g.noTarget ? '–' : ''" @change="setTarget(g.id, 'tyreTargetWet', $event.target.value)" aria-label="Wet tyre target pressure"> psi</span></label>
               </div>
             </div>
             <div v-if="g.laps" class="setting">
@@ -1210,12 +1211,13 @@ export const SettingsPage = {
               </tbody>
             </table>
           </div>
-          <p class="panel-hint">AC Rally keeps all setups in one save file: SetupMan changes numbers in it only with the game closed, and new setups are made in the game. 3D needs a place that exists in real life. Details per game are in the <router-link to="/manual?s=games">Manual</router-link> (Supported games).</p>
+          <p class="panel-hint">AC Rally keeps all setups in one save file: SetupMan changes numbers in it only with the game closed, and new setups are made in the game. iRacing, RaceRoom and AMS2 are supported from their official documentation and open-source tools, not yet tested in the games themselves; their setup files are encrypted by the games. 3D needs a place that exists in real life. Details per game are in the <router-link to="/manual?s=games">Manual</router-link> (Supported games).</p>
         </section>
 
         <section v-if="tab === 'about'" class="settings-section about">
           <h2>Credits</h2>
           <p>Brand logos: Wikimedia Commons. Logos are trademarks of their owners and are only used to identify the cars.</p>
+          <p>Live data of iRacing, RaceRoom and AMS2: the games' official shared memory descriptions (iRacing SDK, Sector3's r3e-api, Reiza's SharedMemory.h), checked against the open-source CrewChief project.</p>
           <p>Real values and limits for ACC cars: the open-source Race Element project. Limits of AC EVO, AC Rally and AC cars: the numbers in the games' own data.</p>
           <p>3D track view: three.js (MIT licence).</p>
           <p>3D map data: race track lines © OpenStreetMap contributors (ODbL); roads: OpenFreeMap © OpenMapTiles, data from OpenStreetMap; terrain: Mapzen terrain tiles; satellite photos: MapTiler, with your own key; offline aerial photos: government sources, credited on the view.</p>
