@@ -9,6 +9,8 @@ Everything in 1.0 works on the developer's sim rig. These need players most:
 
 - **Le Mans Ultimate**, new in 1.0.10: setups, changing values, laps and telemetry with other cars and tracks, and whether
   the values SetupMan shows next to changed steps match the game.
+- **iRacing, RaceRoom and Automobilista 2**, new in 1.0.13 and not yet driven at all: whether setups appear under the right car
+  and track, laps and telemetry are recorded, and iRacing's values match its garage.
 - **Cars, tracks and mods** nobody has tried: values, limits, names, lap recording and the 3D view.
 - **AC Rally stages**: whether each stage is found on the map, and whether resets are marked where they were.
 - **AC EVO and AC Rally limits**, after an update of the game.
@@ -25,10 +27,12 @@ What to test first, with steps: [Help test SetupMan](https://github.com/LaurensV
 
 ## Being considered
 
-- More games, one at a time and tested on the sim rig first: RaceRoom, iRacing, Automobilista 2 and Project Motor Racing are next in line.
+- Project Motor Racing.
+- Changing values of iRacing, RaceRoom and AMS2 setups, if their file formats ever become readable.
 
 ## Done
 
+- **1.0.13**: iRacing, RaceRoom and Automobilista 2 (setups with every version, laps, telemetry, fuel advice; untested).
 - **1.0.10**: Le Mans Ultimate (setups, changing values, folder management, laps, telemetry, 3D, data packs); each run out of
   the pits shown as its own stint; AC Rally stage names with capitals.
 - **1.0**: AC EVO and AC Rally driven, recorded and analysed; AC telemetry recording; limits per car; 3D for modded tracks, street

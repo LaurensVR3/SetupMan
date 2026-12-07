@@ -14,7 +14,8 @@ Everything is in `%APPDATA%\SetupMan` on your own PC:
 | `backups\` | Backups of a game's setups folder (ZIP files) |
 | `full-backups\` | Full SetupMan backups you made |
 | `backup-folder.json` | Which backup folder you chose, if any |
-| `telemetry\` | Extra telemetry logs, recorded AC, AC Rally and LMU sessions, kept laps and data pack telemetry |
+| `telemetry\` | Extra telemetry logs, recorded AC, AC Rally, LMU, iRacing, RaceRoom and AMS2 sessions, kept laps and data pack telemetry |
+| `learned-iracing.json`, `learned-ams2.json` | What SetupMan learned from these games: setup values iRacing showed, the cars and tracks of AMS2's setup files, car and track names |
 | `maps\` | Terrain and offline aerial photos for the 3D track view |
 | `logos\` | Logos of cars (Wikimedia Commons) and games (also copied from Steam on your PC), cached |
 | `setupman.log` | The log: what SetupMan saw of your games. Your Windows user name, computer name, network addresses and network folders are left out; setup names, the folders of your games and a 3D location you entered are in it |
@@ -25,13 +26,16 @@ Nothing is sent anywhere automatically. The log only leaves your PC if you attac
 
 - **Setups folders**: only read, until you enable **folder management** for a game. Enabling it makes a
   backup of the whole folder first. Reading never changes a file's "last opened" time. LMU keeps its setups inside
-  the game's own folder (`UserData\player\Settings`); the same rule applies to it.
+  the game's own folder (`UserData\player\Settings`); the same rule applies to it. AMS2's setups folder is never
+  written at all, also not with folder management: AMS2 names its files itself.
 - **The games' telemetry folders** (ACC, AC EVO): files are never changed. **Delete…** moves the files of a session to the Windows
   Recycle Bin after you confirm them by name. **Restore telemetry…** puts back files that are missing and never replaces one.
 - **AC Rally's save file**: only changed when you select **Write to AC Rally**, with the game closed and after a backup.
 - **ACC's broadcasting settings** (`broadcasting.json`): only read, to follow the race leader in timed
   races. SetupMan never sends commands to the game.
-- **The games' shared memory** (all five games): only read, while the game runs, to record laps and telemetry.
+- **The games' shared memory** (every game): only read, while the game runs, to record laps and telemetry.
+- **iRacing's own files**: the setup pages its garage exports and the session text at the start of its telemetry files (`.ibt`)
+  are only read, for setup values and car and track names. Nothing of iRacing is changed.
 - **The installed games**: names, logos and the limits of AC cars are read from them. Nothing else in a game is ever changed.
 - **Data packs**: made only when you export one, as a file in your Downloads folder. A pack contains the setups
   and laps you selected and your initials, nothing else about you or your PC. Nothing is sent anywhere; you

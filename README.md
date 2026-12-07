@@ -4,7 +4,7 @@
 
 <p align="center"><b>Every version of every setup, the laps you drove with it,<br>and the fuel and tyre pressures for your next stint.</b></p>
 
-<p align="center">Free setup manager and telemetry tool for Assetto Corsa Competizione, Assetto Corsa, AC EVO, AC Rally and Le Mans Ultimate.</p>
+<p align="center">Free setup manager and telemetry tool for Assetto Corsa Competizione, Assetto Corsa, AC EVO, AC Rally and Le Mans Ultimate, with first support for iRacing, RaceRoom and Automobilista 2.</p>
 
 <p align="center">
   <a href="https://github.com/LaurensVR3/SetupMan/releases/latest/download/SetupMan.exe"><img alt="Download SetupMan for Windows" src="docs/images/download.svg" width="300" height="60"></a>
@@ -49,7 +49,7 @@ lap time, with the pressure change for today's temperature and a complete fuel a
 <td width="50%" valign="top">
 <img src="docs/images/telemetry-sessions.jpg" alt="Telemetry sessions with stints and setups per lap"><br>
 <b>Telemetry linked to your setups.</b> From the MoTeC files of ACC and AC EVO, and recorded by SetupMan for AC,
-AC Rally and Le Mans Ultimate. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road.
+AC Rally, Le Mans Ultimate, iRacing, RaceRoom and AMS2. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road.
 </td>
 <td width="50%" valign="top">
 <img src="docs/images/pit-stop.jpg" alt="The Pit stop page: fuel to add and tyre pressures to set"><br>
@@ -74,6 +74,12 @@ Upgrading, uninstalling and using a tablet: [installation guide](docs/INSTALL.md
 **Reference laps for ACC.** The [Shareables](Shareables) folder has data packs to import with **Settings → Data packs → Import data pack**, such as the [fastest laps of 22 tracks](https://github.com/LaurensVR3/SetupMan/raw/main/Shareables/LVR%2022%20tracks%20SetupMan%20pack%202026-11-25.zip) (26 laps, mostly Ferrari 296 GT3). Compare your own laps with them in Lap analysis, or make one your reference lap.
 The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.com/LaurensVR3/SetupMan/wiki) explain every feature.
 
+> **New in 1.0.13: iRacing, RaceRoom and Automobilista 2, not yet tested.** Built from the games' documentation and
+> open-source sim racing tools, without the games at hand: setups are kept with every version, laps and telemetry are
+> recorded, fuel advice works. All three encrypt their setup files, so values can't be changed; iRacing's values are shown
+> once iRacing has shown them (Export in the garage). AMS2 needs **Options → System → Shared Memory: Project CARS 2**.
+> If you drive one of these games, a [report](#feedback) helps a lot.
+>
 > **New in 1.0.10: Le Mans Ultimate.** Setups, changing values, laps and telemetry, driven on the developer's sim rig; LMU
 > needs **Settings → Gameplay → Enable Plugins** switched on. ACC is tested on a sim rig and in online races; AC, AC EVO and
 > AC Rally are driven on the same rig. Other cars, tracks, mods and PCs have not been: [ten minutes of
@@ -107,7 +113,7 @@ The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.co
 
 **Telemetry**
 - Every lap linked to its session and setup, per stint when you swap setups. ACC and AC EVO write MoTeC files, which SetupMan
-  reads; AC, AC Rally and Le Mans Ultimate are recorded by SetupMan (the files also open in MoTeC i2).
+  reads; AC, AC Rally, Le Mans Ultimate, iRacing, RaceRoom and AMS2 are recorded by SetupMan (the files also open in MoTeC i2).
 - **Lap analysis**: up to four laps along the distance, with the time difference, any channel, the track map with official turn
   numbers, tyres and brakes, and a table of time gained or lost per turn. Rally stages are compared by the position on the
   stage, with every reset to the track marked.
@@ -202,6 +208,11 @@ Questions, or want to share how you use SetupMan? Join the [Discussions](https:/
 - Real setup values for every ACC car, and ACC's limits: the numbers from the open-source [Race Element](https://github.com/RiddleTime/Race-Element) project (GPL-3; only its data is used, not its code).
 - Limits of AC EVO and AC Rally cars: the numbers in the games' own data (nothing else of the games is included). Limits of AC cars are read from the installed game.
 - Le Mans Ultimate's live data: read as described in the header files that come with the game (`Support\SharedMemoryInterface`).
+- iRacing's live data and telemetry files: read as described in the iRacing SDK (`irsdk_defines.h`); car names from the sample data of
+  iracing-data-client; the garage's exported setup page as read by CarTunes.
+- RaceRoom's live data: read as described in Sector3's [r3e-api](https://github.com/sector3studios/r3e-api) (MIT); car names from the game's own `r3e-data.json`.
+- Automobilista 2's live data: read as described in Reiza's `SharedMemory.h` (version 14), with CREST2-AMS2 as a second source.
+- Program names of iRacing, RaceRoom and AMS2, and how their live data behaves in practice: from [CrewChief](https://gitlab.com/mr_belowski/CrewChiefV4).
 - AC Rally's live data: established by the community projects named in `internal/games/acr/stage.go`; AC EVO's was checked against acevo-shared-memory (MIT).
 - [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) (pure Go SQLite), [fyne.io/systray](https://github.com/fyne-io/systray) and [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys).
 - Brand logos are downloaded from [Wikimedia Commons](https://commons.wikimedia.org) when SetupMan runs. They are trademarks of

@@ -39,7 +39,7 @@ const FEATURES = [
   ["Extra telemetry log (car position, slip, tyres)", true, true, true, true, true, "No car position", true, true],
   ["3D view on a real map", true, true, true, true, true, "From the worked-out line", true, true],
   ["Data packs: share and import setups and laps", true, true, true, false, true, true, true, false],
-  ["Backups: setups folder and telemetry files", true, true, true, true, true, true, true, true],
+  ["Backups: setups folder and telemetry files", true, true, true, true, true, true, true, "Made; restored by hand"],
 ];
 
 export const SettingsPage = {
