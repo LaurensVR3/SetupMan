@@ -50,7 +50,15 @@ func (l *Library) SuggestedName(setupID int64) string {
 }
 
 func (l *Library) suggest(s *store.Setup, m naming.Meta, session string, wet bool) string {
-	name := game.SafeName(l.game(s.Game), naming.Suggest(m, session, wet, s.Name))
+	own := s.Name // the part of the name the user chose: without the car RaceRoom puts in front (D-282)
+	if r, ok := l.game(s.Game).(game.CarNameRule); ok {
+		_, own = r.SplitName(s.Car, s.Name)
+		gv := m.GameVersion
+		if m = naming.Parse(own); m.GameVersion == "" {
+			m.GameVersion = gv
+		}
+	}
+	name := game.SafeNameFor(l.game(s.Game), s.Car, naming.Suggest(m, session, wet, own))
 	if name == "" || strings.EqualFold(name, s.Name) {
 		return ""
 	}
@@ -187,7 +195,7 @@ func (l *Library) renameSetup(setupID int64, newName string) (string, string, er
 	if s.Name == newName {
 		return newName, "", nil
 	}
-	newName = game.SafeName(l.game(s.Game), newName)
+	newName = game.SafeNameFor(l.game(s.Game), s.Car, newName)
 	if s.Name == newName {
 		return newName, "", nil
 	}

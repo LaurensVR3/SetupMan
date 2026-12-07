@@ -133,12 +133,14 @@ func (g *Game) ParseSetup(content []byte) ([]setup.Field, error) {
 		return nil, errNotSto
 	}
 	var vals []entry
+	k := contentKey(content)
 	if l, ok := g.mem.Get(""); ok {
-		if s, ok := l.Setups[contentKey(content)]; ok {
+		if s, ok := l.Setups[k]; ok {
 			vals = s.Values
 		}
 	}
-	return fieldsOf(vals, stoNotes(content)), nil
+	// the file's content decides its fingerprint, so values learned later never make it look changed
+	return append(fieldsOf(vals, stoNotes(content)), setup.ContentField(k)), nil
 }
 
 type parseError string

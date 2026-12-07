@@ -7,6 +7,7 @@ import (
 
 	. "setupman/internal/compare"
 	"setupman/internal/games/acc"
+	"setupman/internal/setup"
 )
 
 func base(t *testing.T) string {
@@ -145,5 +146,27 @@ func TestFuelPerLapNotScoredButShown(t *testing.T) {
 	}
 	if len(r.Diffs) != 1 || !r.Diffs[0].Excluded || r.Diffs[0].Delta != "+0.6 L/lap" {
 		t.Errorf("diffs = %+v", r.Diffs)
+	}
+}
+
+func TestUnreadableFiles(t *testing.T) {
+	a := []setup.Field{setup.ContentField("aaa")}
+	b := []setup.Field{setup.ContentField("bbb")}
+	if r := Compare(a, b); !r.Unreadable || r.Identical || r.Score != 0 {
+		t.Fatalf("different files: %+v", r)
+	}
+	if r := Compare(a, []setup.Field{setup.ContentField("aaa")}); !r.Identical || r.Score != 100 {
+		t.Fatalf("same file: %+v", r)
+	}
+	if Fingerprint(a) == Fingerprint(b) {
+		t.Fatal("different files, same fingerprint")
+	}
+	// values learned later don't change the fingerprint
+	learned := append([]setup.Field{{Path: "x", Kind: "int", Num: 1, Value: "1"}}, setup.ContentField("aaa"))
+	if Fingerprint(learned) != Fingerprint(a) {
+		t.Fatal("learned values changed the fingerprint")
+	}
+	if r := Compare(learned, learned); r.Unreadable || !r.Identical {
+		t.Fatalf("learned values: %+v", r)
 	}
 }

@@ -392,6 +392,7 @@ type PairSummary struct {
 	B         int     `json:"b"`
 	Score     float64 `json:"score"`
 	Identical bool    `json:"identical"`
+	Unknown   bool    `json:"unknown,omitempty"` // values not readable (encrypted files): no score
 	Clicks    int     `json:"clicks"`
 	Differ    int     `json:"differ"`  // settings that differ (counted ones)
 	Summary   string  `json:"summary"` // e.g. "Rear wing +1, TC -1, …"
@@ -400,7 +401,7 @@ type PairSummary struct {
 func summarizePairs(pairs []compare.Pair) []PairSummary {
 	out := make([]PairSummary, len(pairs))
 	for i, p := range pairs {
-		out[i] = PairSummary{A: p.A, B: p.B, Score: p.Score, Identical: p.Identical, Clicks: p.Clicks, Differ: p.Differ, Summary: p.Summary}
+		out[i] = PairSummary{A: p.A, B: p.B, Score: p.Score, Identical: p.Identical, Unknown: p.Unreadable, Clicks: p.Clicks, Differ: p.Differ, Summary: p.Summary}
 	}
 	return out
 }

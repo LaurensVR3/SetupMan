@@ -429,6 +429,9 @@ func (l *Library) gameFolder(gameID, car, track string) (root, trackFolder strin
 		return "", "", errors.New("this game has no setups folder")
 	}
 	trackFolder = track
+	if n, ok := l.game(gameID).(game.TrackFolderNamer); ok {
+		trackFolder = n.TrackFolder(track)
+	}
 	if st.scan != nil {
 		for _, c := range st.scan.Cars {
 			if strings.EqualFold(c.ID, car) {
@@ -454,7 +457,7 @@ func (l *Library) stageLocked(gameID string, setupID, versionID int64) error {
 	}
 	rel := s.RelPath
 	if rel == "" { // not in the folder yet: pick a free name (D-77)
-		rel = freeName(root, game.SetupDir(l.game(gameID), s.Car, trackFolder), cleanName(game.SafeName(l.game(gameID), s.Name), "Setup"), game.Ext(l.game(gameID)))
+		rel = freeName(root, game.SetupDir(l.game(gameID), s.Car, trackFolder), cleanName(game.SafeNameFor(l.game(gameID), s.Car, s.Name), "Setup"), game.Ext(l.game(gameID)))
 	}
 	target := filepath.Join(root, filepath.FromSlash(rel))
 	if !isInside(root, target) {

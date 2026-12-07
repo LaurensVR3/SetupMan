@@ -4,6 +4,18 @@ package setup
 
 import "time"
 
+// ContentPath is the path of the field that stands for a whole setup file whose values can't be read from it
+// (encrypted files: iRacing, RaceRoom, AMS2, D-281 … D-283). Its value is the SHA-256 of the file; when a setup
+// has it, the setup's fingerprint is that value alone, so values learned later from elsewhere never make the
+// same file look changed. Add it with ContentField.
+const ContentPath = "file.content"
+
+// ContentField returns the field for an unreadable file's content (hidden, not scored).
+func ContentField(sha string) Field {
+	return Field{Path: ContentPath, Label: "File content", Section: "File", Value: sha, Kind: "string",
+		Excluded: true, Hidden: true, NoEdit: true}
+}
+
 // Field is one comparable value of a setup, e.g. the front-left tyre pressure.
 type Field struct {
 	Path     string  `json:"path"`     // e.g. "basicSetup.tyres.tyrePressure[0]"

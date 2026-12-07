@@ -306,11 +306,9 @@ func TestReadIBTAndLearn(t *testing.T) {
 	if err != nil || len(res.Cars) != 1 {
 		t.Fatalf("scan %+v %v", res, err)
 	}
-	if f, _ := g.ParseSetup(content); len(f) != 0 {
+	if f, _ := g.ParseSetup(content); len(f) != 1 {
 		t.Fatalf("values before learning: %+v", f)
 	}
-	st0, _ := os.Stat(sto)
-	t.Logf("mtime %v start %v found %v", st0.ModTime(), info.Start, g.findSetups("porsche992rgt3", "race.sto"))
 	if !g.learnSession(info.Session, "telemetry", info.Start) {
 		t.Fatal("nothing learned")
 	}
@@ -333,7 +331,7 @@ func TestReadIBTAndLearn(t *testing.T) {
 	os.WriteFile(sto, content2, 0o644)
 	os.Chtimes(sto, start.Add(time.Hour), start.Add(time.Hour))
 	g.learnSession(info.Session, "telemetry", info.Start)
-	if f, _ := g.ParseSetup(content2); len(f) != 0 {
+	if f, _ := g.ParseSetup(content2); len(f) != 1 {
 		t.Fatal("values given to a setup saved after the session")
 	}
 }

@@ -33,6 +33,9 @@ type Result struct {
 	Total     int     `json:"total"`     // number of scored fields (union of both setups)
 	Clicks    int     `json:"clicks"`    // sum of |B-A| over differing whole-number fields
 	Diffs     []Diff  `json:"diffs"`     // scored differences first, then not-scored ones
+	// Unreadable: at least one of the two is a file whose values SetupMan can't read (setup.ContentPath), so
+	// there is no score; Identical then means the same file content.
+	Unreadable bool `json:"unreadable,omitempty"`
 }
 
 // Pair is the comparison of two setups, by index into a list of setups.
@@ -149,6 +152,14 @@ func Compare(a, b []setup.Field) Result {
 		res.Diffs = []Diff{}
 	}
 	res.Identical = res.Same == res.Total
+	if ca, cb := unreadable(a), unreadable(b); ca != "" || cb != "" {
+		res.Unreadable, res.Identical = true, ca == cb
+		res.Score = 0
+		if res.Identical {
+			res.Score = 100
+		}
+		return res
+	}
 	if res.Total == 0 {
 		res.Score = 100
 	} else {
@@ -159,6 +170,12 @@ func Compare(a, b []setup.Field) Result {
 
 // Fingerprint is equal for two setups exactly when all their scored fields are equal.
 func Fingerprint(fields []setup.Field) string {
+	for _, f := range fields {
+		if f.Path == setup.ContentPath { // an unreadable file: its content decides (setup.ContentPath)
+			h := sha256.Sum256([]byte("content:" + f.Value))
+			return hex.EncodeToString(h[:])
+		}
+	}
 	var lines []string
 	for _, f := range fields {
 		if f.Excluded {
@@ -176,6 +193,19 @@ func Fingerprint(fields []setup.Field) string {
 		h.Write([]byte(l))
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// unreadable returns the content of a setup whose values can't be read ("" = readable, or values learned).
+func unreadable(fields []setup.Field) string {
+	content := ""
+	for _, f := range fields {
+		if f.Path == setup.ContentPath {
+			content = f.Value
+		} else if !f.Excluded {
+			return ""
+		}
+	}
+	return content
 }
 
 func equalValues(a, b setup.Field) bool {

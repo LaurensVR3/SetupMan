@@ -108,5 +108,35 @@ func ReadOnlyReason(g Game) string {
 	if r, ok := g.(ReadOnly); ok {
 		return r.ReadOnlyReason()
 	}
+	if r, ok := g.(GameNamedFiles); ok {
+		return r.GameNamedReason()
+	}
 	return ""
+}
+
+// GameNamedFiles is implemented by games that name their setup files themselves, one file per car and track
+// (AMS2, D-283): SetupMan reads and versions them like any game's setups, but never writes, renames or hides
+// them (game.ReadOnlyReason gives the reason). Unlike ReadOnly (one save file for every setup, AC Rally), the
+// setup driven is still recognised from the files.
+type GameNamedFiles interface{ GameNamedReason() string }
+
+// CarNameRule is implemented by games whose setup file names must start with the car (RaceRoom, D-282:
+// "<car>_<setup name>.svm"). SafeNameFor uses it.
+type CarNameRule interface {
+	GameNameFor(car, name string) string
+	SplitName(car, name string) (prefix, rest string) // the car part and the part the user chose
+}
+
+// SafeNameFor returns a setup name the game can load, for a setup of this car.
+func SafeNameFor(g Game, car, name string) string {
+	if r, ok := g.(CarNameRule); ok && name != "" {
+		return r.GameNameFor(car, name)
+	}
+	return SafeName(g, name)
+}
+
+// TrackFolderNamer is implemented by games whose track folders are named differently from their track ids
+// (RaceRoom: "Spa-Francorchamps/Grand Prix", D-282). It names the folder for a track not in the folder yet.
+type TrackFolderNamer interface {
+	TrackFolder(track string) string
 }
