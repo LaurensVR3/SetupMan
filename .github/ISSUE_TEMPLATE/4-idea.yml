@@ -38,4 +38,4 @@ body:
     attributes:
       label: SetupMan version
       description: Settings → About.
-      placeholder: "1.0.0"
+      placeholder: "1.1.0"

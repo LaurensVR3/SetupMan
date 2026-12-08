@@ -49,6 +49,8 @@ body:
         - label: Race prep and the fuel calculator gave sensible numbers
         - label: My laps or stages are on the Telemetry page and open in Lap analysis
         - label: The 3D view puts the track or stage in the right place
+        - label: "Video telemetry: OBS recorded my laps and Lap analysis plays them in step with the graphs"
+        - label: "Video telemetry: game-only recording (Source Record) has the game's picture and sound"
         - label: A backup, or restoring one, worked
         - label: A data pack (export or import) worked
         - label: SetupMan on a phone, tablet or other PC worked
@@ -70,6 +72,12 @@ body:
       label: Game version
       placeholder: "AC Rally 0.7"
   - type: input
+    id: obs
+    attributes:
+      label: OBS (only for video telemetry)
+      description: "OBS version (Help → About in OBS), and whether the Source Record plugin is installed."
+      placeholder: "OBS 31.1, Source Record 0.5.0"
+  - type: input
     id: pc
     attributes:
       label: Windows version and PC
@@ -80,7 +88,7 @@ body:
     attributes:
       label: SetupMan version
       description: Settings → About.
-      placeholder: "1.0.0"
+      placeholder: "1.1.0"
     validations:
       required: true
   - type: textarea

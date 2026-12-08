@@ -41,6 +41,7 @@ enough, and "everything works" is a useful report too. [What to test first](http
 | Extra telemetry log (car position, slip, tyres) | ✓ | ✓ | ✓ | ✓ | ✓ | No car position | ✓ | ✓ |
 | 3D view on a real map | ✓ | ✓ | ✓ | ✓ | ✓ | From the worked-out line | ✓ | ✓ |
 | Data packs: share and import setups and laps | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – |
+| Video telemetry with OBS (new in 1.1) | ✓ | Not tried yet | Not tried yet | ✓ | Not tried yet | Not tried yet | Not tried yet | Not tried yet |
 | Backups: setups folder and telemetry files | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Made; restored by hand |
 | Timed race end from the race leader | ✓ | – | – | – | – | – | – | – |
 

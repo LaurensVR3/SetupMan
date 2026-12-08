@@ -26,20 +26,23 @@
   <a href="https://github.com/LaurensVR3/SetupMan/discussions"><b>Discussions</b></a>
 </p>
 
-> [!IMPORTANT]
-> **Do you drive Le Mans Ultimate, iRacing, RaceRoom or Automobilista 2? Your feedback is wanted most.**
-> SetupMan is made by one sim racer, on one sim rig. LMU has only been driven a little, and iRacing, RaceRoom and AMS2
-> have never been driven with SetupMan at all: they were built from the games' documentation and open-source tools.
-> I'd love to hear what works, what doesn't and what you would use SetupMan for in your game, so it grows into the tool
-> *you* need. A short [test report](https://github.com/LaurensVR3/SetupMan/issues/new?template=3-test-report.yml)
+> [!NOTE]
+> **Built on a real sim rig and driven every day.** Since November 2026 SetupMan has run next to ACC, AC, AC EVO, AC Rally
+> and Le Mans Ultimate on the developer's rig, in practice and in online ACC races on Low Fuel Motorsport: more than 500 laps
+> and 90 sessions recorded, 900 setups kept with every version, 1,200 telemetry files (22 GB) and the first lap videos. Every
+> change passes more than 400 automated tests and a rig test list of about 100 checks, and every design decision is written down
+> (300+ in the [spec](SetupMan%20Spec.md)). The screenshots on this page are the developer's own data.
+>
+> **More drivers make it better, most of all in Le Mans Ultimate, iRacing, RaceRoom and Automobilista 2.** LMU has been
+> driven less than the Assetto Corsa games, and iRacing, RaceRoom and AMS2 are built from the games' documentation and
+> open-source tools and are waiting for their first drivers. A short [test report](https://github.com/LaurensVR3/SetupMan/issues/new?template=3-test-report.yml)
 > ("everything worked" counts too), a [problem](https://github.com/LaurensVR3/SetupMan/issues/new?template=1-problem.yml),
 > an [idea](https://github.com/LaurensVR3/SetupMan/issues/new?template=4-idea.yml) or a post in the
 > [Discussions](https://github.com/LaurensVR3/SetupMan/discussions) all help. What to try first:
-> [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
+> [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan). Want to build with us? See
+> [Contributing](CONTRIBUTING.md).
 
 ![Lap analysis in 3D: two laps on the real track at Watkins Glen, with the graphs below](docs/images/lap-analysis-3d.jpg)
-
-<p align="center"><a href="https://youtube.com/shorts/Vt2xNsNmqpQ"><b>▶ Watch SetupMan in a short video</b></a></p>
 
 ## What it does
 
@@ -63,9 +66,21 @@ lap time, with the pressure change for today's temperature and a complete fuel a
 AC Rally, Le Mans Ultimate, iRacing, RaceRoom and AMS2. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road.
 </td>
 <td width="50%" valign="top">
+<img src="docs/images/lap-video.jpg" alt="Video telemetry: two laps as a split overlay, with the graphs below"><br>
+<b>See what you did, not only the numbers.</b> New in 1.1: SetupMan has OBS record every lap and plays it in Lap
+analysis, in step with the telemetry. Compare two laps side by side or on top of each other, click a graph to jump
+there.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 <img src="docs/images/pit-stop.jpg" alt="The Pit stop page: fuel to add and tyre pressures to set"><br>
 <b>On your second screen while you race.</b> Pit stop advice on a tablet or phone: fuel to add and tyre
-pressures for the next stop, worked out from your last laps.<br><br>
+pressures for the next stop, worked out from your last laps.
+</td>
+<td width="50%" valign="top">
+<img src="docs/images/data-pack.jpg" alt="Creating a data pack: every lap in one table to filter and pick from"><br>
+<b>Share laps and setups.</b> Data packs bundle setups, laps, telemetry and lap videos for team mates.<br><br>
 <b>Your PC, your data.</b> Everything stays on your PC: no account, no tracking. SetupMan only reads your
 setups folder until you allow more, and backs it up first.
 </td>
@@ -85,17 +100,15 @@ Upgrading, uninstalling and using a tablet: [installation guide](docs/INSTALL.md
 **Reference laps for ACC.** The [Shareables](Shareables) folder has data packs to import with **Settings → Data packs → Import data pack**, such as the [fastest laps of 22 tracks](https://github.com/LaurensVR3/SetupMan/raw/main/Shareables/LVR%2022%20tracks%20SetupMan%20pack%202026-11-25.zip) (26 laps, mostly Ferrari 296 GT3). Compare your own laps with them in Lap analysis, or make one your reference lap.
 The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.com/LaurensVR3/SetupMan/wiki) explain every feature.
 
-> **New in 1.0.13: iRacing, RaceRoom and Automobilista 2, not yet tested.** Built from the games' documentation and
-> open-source sim racing tools, without the games at hand: setups are kept with every version, laps and telemetry are
-> recorded, fuel advice works. All three encrypt their setup files, so values can't be changed; iRacing's values are shown
-> once iRacing has shown them (Export in the garage). AMS2 needs **Options → System → Shared Memory: Project CARS 2**.
-> If you drive one of these games, a [report](#feedback) helps a lot.
+> **New in 1.1: video telemetry with OBS Studio** (opt-in). SetupMan starts and stops OBS for you, records only the game if
+> you like (with the free Source Record plugin, also while you stream), and Lap analysis plays every lap in step with its
+> telemetry: side by side, as a see-through or split overlay, at real speed or level on the track. Auto sync reads the
+> game's own lap timer on the picture. A disk limit keeps your best and starred laps. Tested on the developer's rig with
+> ACC and AC Rally on a 5120 × 1440 screen: [how to set it up](https://github.com/LaurensVR3/SetupMan/wiki/Video-telemetry).
 >
-> **New in 1.0.10: Le Mans Ultimate.** Setups, changing values, laps and telemetry, driven on the developer's sim rig; LMU
-> needs **Settings → Gameplay → Enable Plugins** switched on. ACC is tested on a sim rig and in online races; AC, AC EVO and
-> AC Rally are driven on the same rig. Other cars, tracks, mods and PCs have not been: [ten minutes of
-> testing](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan) and a short [report](#feedback) help most, also when everything works.
-> What works per game: [supported games](docs/COMPATIBILITY.md).
+> Earlier: **Le Mans Ultimate** (1.0.10; needs **Settings → Gameplay → Enable Plugins**), and **iRacing, RaceRoom and
+> Automobilista 2** (1.0.13; built from the games' documentation, not driven yet; AMS2 needs **Options → System → Shared
+> Memory: Project CARS 2**). What works per game: [supported games](docs/COMPATIBILITY.md).
 
 ## All features
 
@@ -130,15 +143,16 @@ The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.co
   stage, with every reset to the track marked.
 - **3D view** on real terrain: circuits, modded tracks, street circuits and rally stages that exist in real life.
 - **Extra telemetry log**: car position, fuel, tyres, slip and more, which the games' own files lack.
-- **Video telemetry** (opt-in) with OBS Studio: SetupMan starts and stops the recording, and Lap analysis plays each lap with its
-  telemetry on the picture, side by side or as an overlay, in step with the graphs. Auto sync reads the game's own lap timer on the
-  picture (you mark it once). Game only leaves out webcam and overlays, in every game, with the game's sound.
-  A disk limit keeps your best and starred laps and removes the rest.
+- **Video telemetry** (opt-in) with OBS Studio: SetupMan starts and stops the recording (automatically from the pit lane, or with a
+  keyboard shortcut, wheel button or the web button), and Lap analysis plays each lap with its telemetry on the picture, side by side
+  or as a see-through or split overlay, in step with the graphs: drag the graphs along the lap, click one to play from there,
+  choose whose sound you hear. Auto sync reads the game's own lap timer on the picture (you mark it once per car). Game only
+  leaves out webcam and overlays, in every game, also while you stream. A disk limit keeps your best and starred laps and removes the rest.
 - **Delete telemetry** you no longer need: files go to the Recycle Bin after you confirm, and laps you want to keep are cut out first.
 
 **Sharing and safety**
-- **Data packs**: setups, laps, telemetry and lap videos in one ZIP file for other SetupMan users. Imported setups and laps carry an
-  External badge: comparable with your own, never counted as yours.
+- **Data packs**: setups, laps, telemetry and lap videos in one ZIP file for other SetupMan users, picked from one table of all
+  your laps. Imported setups and laps carry an External badge: comparable with your own, never counted as yours.
 - **Backups**: a backup folder of your choice (OneDrive, a NAS, a USB drive) that SetupMan keeps up to date by itself, complete
   backups as one file, and setups folder backups. Every restore can be undone.
 - **On your network** (opt-in, with a PIN): phone, tablet or a second PC.
@@ -195,10 +209,10 @@ checksum next to the download.
 
 ## Feedback
 
-SetupMan is made by one sim racer and tested on one sim rig. ACC, AC, AC EVO and AC Rally are driven there regularly; **Le Mans
-Ultimate only a little, and iRacing, RaceRoom and AMS2 not at all**. For those four games, players decide what SetupMan
-becomes: tell what works, what doesn't, and what you would want it to do for you. Your PC, cars, tracks and mods are
-different too, so reports from players make it better quickly. What helps most right now is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
+SetupMan is made by one sim racer and driven on a sim rig every day: ACC (also in online races), AC, AC EVO and AC Rally
+regularly, **Le Mans Ultimate less often, and iRacing, RaceRoom and AMS2 not yet**. For those four games, players decide what
+SetupMan becomes: tell what works, what doesn't, and what you would want it to do for you. Your PC, cars, tracks and mods are
+different too, so reports from players make it better quickly. Developers are welcome too: see [Contributing](CONTRIBUTING.md). What helps most right now is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
 The easiest way to report: in SetupMan, **Settings → About → Feedback**. Each button opens a short form with your version filled in:
 
 - **Report a problem**: something is wrong, missing or doesn't start;

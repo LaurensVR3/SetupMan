@@ -5,8 +5,10 @@ Have an idea? [Suggest it](https://github.com/LaurensVR3/SetupMan/issues/new?tem
 
 ## In testing
 
-Everything in 1.0 works on the developer's sim rig. These need players most:
+Everything in 1.1 works on the developer's sim rig. These need players most:
 
+- **Video telemetry**, new in 1.1: OBS versions, graphics cards (NVIDIA, AMD, Intel), screen sizes and games other than ACC
+  and AC Rally; game-only recording with Source Record while streaming; auto sync with other HUDs and dashboards.
 - **Le Mans Ultimate**, new in 1.0.10: setups, changing values, laps and telemetry with other cars and tracks, and whether
   the values SetupMan shows next to changed steps match the game.
 - **iRacing, RaceRoom and Automobilista 2**, new in 1.0.13 and not yet driven at all: whether setups appear under the right car
@@ -32,6 +34,10 @@ What to test first, with steps: [Help test SetupMan](https://github.com/LaurensV
 
 ## Done
 
+- **1.1.0**: video telemetry with OBS Studio (recording started and stopped by SetupMan, game only with Source Record, laps played
+  in step with the telemetry side by side or as a see-through or split overlay, auto sync from the game's lap timer, sound per lap,
+  kept laps within a disk limit, videos in data packs); graphs dragged along the lap and clicked to play from there; data pack laps
+  picked from one table of all laps; Settings → Telemetry split into 3D track view, Games and Video.
 - **1.0.13**: iRacing, RaceRoom and Automobilista 2 (setups with every version, laps, telemetry, fuel advice; untested).
 - **1.0.10**: Le Mans Ultimate (setups, changing values, folder management, laps, telemetry, 3D, data packs); each run out of
   the pits shown as its own stint; AC Rally stage names with capitals.

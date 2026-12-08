@@ -38,6 +38,7 @@ body:
         - Race prep, fuel calculator or LFM
         - Telemetry and lap analysis
         - 3D track view
+        - Video telemetry (OBS recording, lap videos, auto sync)
         - Data packs, sharing, import or export
         - Backups, backup folder or restoring
         - Phone, tablet or other PC (network access)
@@ -74,11 +75,17 @@ body:
       description: For a mod, also its name or where it comes from.
       placeholder: "Ferrari 296 GT3 at Imola"
   - type: input
+    id: obs
+    attributes:
+      label: OBS (only for video telemetry)
+      description: "OBS version (Help → About in OBS), and whether the Source Record plugin is installed."
+      placeholder: "OBS 31.1, Source Record 0.5.0"
+  - type: input
     id: version
     attributes:
       label: SetupMan version
       description: Settings → About. Filled in when you start from SetupMan's "Report a problem" button.
-      placeholder: "1.0.0"
+      placeholder: "1.1.0"
     validations:
       required: true
   - type: textarea

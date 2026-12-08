@@ -194,7 +194,7 @@ export const VideoSettings = {
           <div class="setting-text">
             <h3>When to record</h3>
             <p v-if="s.mode === 'manual'">Only when you start it: the Record video button at the top of every page (also on a phone or tablet on your network).</p>
-            <p v-else>From leaving the pits until 10 seconds back in the pits or in the menus, or until the session ends. Races are recorded through the pit stops. The Record video button at the top of every page starts or stops a recording at any time.</p>
+            <p v-else>From leaving the pits until 10 seconds in the pit box (30 seconds in the pit lane) or in the menus, or until the session ends. Races are recorded through the pit stops. The Record video button at the top of every page starts or stops a recording at any time.</p>
           </div>
           <div class="segmented" role="radiogroup" aria-label="When to record">
             <button type="button" role="radio" :aria-checked="s.mode !== 'manual'" :class="{ on: s.mode !== 'manual' }" @click="setMode('auto')">Automatic</button>
