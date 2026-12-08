@@ -192,10 +192,10 @@ func (v *videoCtl) srSettings(ctx context.Context, dir string, w, h int) map[str
 	set := map[string]any{"path": dir, "rec_format": format, "filename_formatting": srName, "record_mode": 0,
 		"split_file": false, "record_max_seconds": 0, "remove_after_record": false,
 		"encoder": enc, "keyint_sec": 1, "bitrate": min(25000, max(8000, w*h/400))}
-	// the game's sound from SetupMan's sound capture; without it Source Record takes the game capture's own (silent)
-	if v.inputThere(ctx, GameSoundName) {
-		set["different_audio"], set["audio_track"], set["audio_source"] = true, 0, GameSoundName
-	}
+	// the sound of OBS's mixer track 1, the mix you stream (owner's choice Q-VID10, D-307). Taken straight from one source
+	// (SetupMan's game sound capture, or the game capture's own) Source Record recorded silence on the rig, although
+	// that capture heard the game: the OBS forum reports the same; recording a mixer track works.
+	set["different_audio"], set["audio_track"], set["audio_source"] = true, 1, ""
 	if scale {
 		bw, bh, err := v.cli.Output(ctx)
 		if err != nil || bw <= 0 || bh <= 0 {

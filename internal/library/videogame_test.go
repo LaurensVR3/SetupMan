@@ -77,8 +77,8 @@ func TestVideoGameOnlySourceRecord(t *testing.T) {
 	if set := fake.FilterSet[GameInputName+"/"+srFilter]; set["encoder"] != "nvenc" || set["keyint_sec"] != float64(1) {
 		t.Fatalf("filter settings %v", set)
 	}
-	// Source Record records the game's sound from SetupMan's sound capture (D-305)
-	if set := fake.FilterSet[GameInputName+"/"+srFilter]; set["different_audio"] != true || set["audio_track"] != float64(0) || set["audio_source"] != GameSoundName {
+	// Source Record records OBS's track 1, the mix that is streamed (Q-VID10, D-307)
+	if set := fake.FilterSet[GameInputName+"/"+srFilter]; set["different_audio"] != true || set["audio_track"] != float64(1) || set["audio_source"] != "" {
 		t.Fatalf("filter sound settings %v", set)
 	}
 	file := fake.SourceRecording()

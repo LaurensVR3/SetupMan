@@ -205,7 +205,7 @@ export const VideoSettings = {
         <div class="setting setting-stack">
           <div class="setting-text">
             <h3>Picture</h3>
-            <p v-if="s.picture === 'game'">Only the game, without webcam, chat or overlays, in every game. SetupMan adds its own capture of the game to OBS and points it at whichever game runs. With the free Source Record plugin for OBS (by Exeldro) the game is recorded by itself, also while you stream, and your scenes never change. Without the plugin SetupMan shows its game-only scene while it records, but never while you stream.</p>
+            <p v-if="s.picture === 'game'">Only the game, without webcam, chat or overlays, in every game. SetupMan adds its own capture of the game to OBS and points it at whichever game runs. With the free Source Record plugin for OBS (by Exeldro) the game is recorded by itself, also while you stream, and your scenes never change. Its sound is OBS's audio track 1, the same sound you stream (with your microphone if it is on track 1). Without the plugin SetupMan shows its game-only scene while it records, but never while you stream.</p>
             <p v-else>The same picture OBS records and streams, with everything in your scene.</p>
           </div>
           <div class="segmented video-seg" role="radiogroup" aria-label="Picture">
