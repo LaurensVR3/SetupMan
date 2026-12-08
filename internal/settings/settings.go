@@ -116,8 +116,8 @@ type Video struct {
 	// DelayMs moves the video against the telemetry (+ = the picture comes later); for the user's
 	// capture and encoder delay.
 	DelayMs int `json:"delayMs,omitempty"`
-	// Game-only picture (Picture "game", D-292): the OBS source recorded by the Source Record plugin,
-	// or else the scene OBS shows while SetupMan records (only when OBS is not streaming).
+	// Older versions (D-292, D-299): the user's own OBS source and scene for the game-only picture. Since D-301
+	// SetupMan uses its own scene and game capture; GameSource only tells Set up where to remove the old filter.
 	GameSource string `json:"gameSource,omitempty"`
 	GameScene  string `json:"gameScene,omitempty"`
 }

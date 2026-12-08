@@ -21,7 +21,7 @@ export const PackPage = {
     const pack = reactive({ id: "", name: "", setups: [], laps: [], rules: [], extra: true, video: false, exported: null });
     const st = reactive({ ready: false, error: "", step: "contents", preview: null, previewError: "", busy: false, saved: "", asking: false });
     const sources = ref([]);
-    const pick = reactive({ game: "", car: "", q: "", track: "", laps: null });
+    const pick = reactive({ game: "", car: "", q: "" });
     const snapshot = () => JSON.stringify({ name: pack.name, setups: pack.setups, laps: pack.laps, rules: pack.rules, extra: pack.extra, video: pack.video });
     const dirty = computed(() => st.ready && snapshot() !== st.saved);
 
@@ -44,27 +44,70 @@ export const PackPage = {
     const gameOf = (id) => sources.value.find((g) => g.game === id);
     const cars = computed(() => src.value?.cars || []);
     const carOf = (g, id) => (gameOf(g)?.cars || []).find((c) => c.id.toLowerCase() === String(id).toLowerCase());
-    watch(() => pick.game, () => { pick.car = ""; pick.track = ""; pick.laps = null; });
+    watch(() => pick.game, () => { pick.car = ""; });
     const car = computed(() => cars.value.find((c) => c.id === pick.car));
     const tracks = computed(() => {
       const q = pick.q.trim().toLowerCase();
       return (car.value?.tracks || []).map((t) => ({ ...t, setups: t.setups.filter((s) => !q || (s.name + " " + t.name).toLowerCase().includes(q)) })).filter((t) => t.setups.length);
     });
-    const lapTracks = computed(() => {
-      const m = new Map();
-      for (const c of cars.value) for (const t of c.tracks) m.set(t.id, t.name);
-      return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-    });
+    // single laps: one table of the game's laps on every track, newest first (D-304)
+    const lapsAll = ref(null);
+    const SINCE = [["", "Any time"], ["1", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"]];
+    const lf = reactive({ car: "", track: "", since: "", valid: false, video: false, q: "", sort: "date", desc: true, show: 200 });
     async function loadLaps() {
-      pick.laps = null;
-      if (!pick.track) return;
-      const want = pick.track;
-      try {
-        const d = await get(`/api/telemetry/games/${enc(pick.game)}/files?track=${enc(want)}`);
-        if (pick.track === want) pick.laps = (d.laps || []).filter((l) => !l.ext).slice(0, 100);
-      } catch (e) { if (pick.track === want) { pick.laps = []; showToast(e.message); } }
+      lapsAll.value = null;
+      const g = pick.game;
+      if (!g || !src.value?.telemetry) return;
+      try { const d = await get(`/api/pack-laps/${enc(g)}`); if (pick.game === g) lapsAll.value = d || []; }
+      catch (e) { if (pick.game === g) { lapsAll.value = []; showToast(e.message); } }
     }
-    watch(() => pick.track, loadLaps);
+    watch(() => pick.game, () => { Object.assign(lf, { car: "", track: "", q: "", show: 200 }); loadLaps(); });
+    const lower = (s) => String(s || "").toLowerCase();
+    const uniq = (key, name) => {
+      const m = new Map();
+      for (const l of lapsAll.value || []) if (!m.has(lower(l[key]))) m.set(lower(l[key]), l[name] || l[key]);
+      return [...m].map(([id, n]) => ({ id, name: n })).sort((a, b) => a.name.localeCompare(b.name));
+    };
+    const lapCars = computed(() => uniq("car", "carName"));
+    const lapTracks = computed(() => uniq("track", "trackName"));
+    const SORTS = { date: (l) => new Date(l.startedAt).getTime() * 1000 + l.lap, time: (l) => l.lapMs, car: (l) => lower(l.carName), track: (l) => lower(l.trackName), setup: (l) => lower(l.setupName) };
+    const shownLaps = computed(() => {
+      let xs = lapsAll.value || [];
+      const q = lf.q.trim().toLowerCase();
+      let from = 0;
+      if (lf.since === "1") { const d = new Date(); d.setHours(0, 0, 0, 0); from = d.getTime(); }
+      else if (lf.since) from = Date.now() - Number(lf.since) * 864e5;
+      xs = xs.filter((l) => (!lf.car || lower(l.car) === lf.car) && (!lf.track || lower(l.track) === lf.track) && (!lf.valid || l.valid !== false) && (!lf.video || l.video)
+        && (!from || new Date(l.startedAt).getTime() >= from) && (!q || lower([l.setupName, l.carName, l.trackName].join(" ")).includes(q)));
+      const key = SORTS[lf.sort] || SORTS.date, dir = lf.desc ? -1 : 1;
+      return [...xs].sort((a, b) => { const x = key(a), y = key(b); return x < y ? -dir : x > y ? dir : 0; });
+    });
+    const sortBy = (k) => { if (lf.sort === k) lf.desc = !lf.desc; else { lf.sort = k; lf.desc = k === "date"; } };
+    const arrow = (k) => (lf.sort === k ? (lf.desc ? "▼" : "▲") : "");
+    const lapKey = (l) => l.fileId + ":" + l.n;
+    const picked = computed(() => new Set(pack.laps.map(lapKey)));
+    const hasLap = (l) => picked.value.has(lapKey(l));
+    const lapLabel = (l) => [lapTime(l.lapMs), l.carName, l.trackName, "lap " + l.lap].filter(Boolean).join(" · ");
+    function toggleLap(l) {
+      const i = pack.laps.findIndex((x) => lapKey(x) === lapKey(l));
+      if (i >= 0) pack.laps.splice(i, 1);
+      else pack.laps.push({ fileId: l.fileId, n: l.n, label: lapLabel(l) });
+    }
+    const allShownPicked = computed(() => shownLaps.value.length > 0 && shownLaps.value.every(hasLap));
+    function pickShown(on) {
+      if (on) pack.laps.push(...shownLaps.value.filter((l) => !hasLap(l)).map((l) => ({ fileId: l.fileId, n: l.n, label: lapLabel(l) })));
+      else { const out = new Set(shownLaps.value.map(lapKey)); pack.laps = pack.laps.filter((x) => !out.has(lapKey(x))); }
+    }
+    // the fastest valid lap of every session shown
+    function pickSessionBest() {
+      const best = new Map();
+      for (const l of shownLaps.value) {
+        if (l.valid === false) continue;
+        const k = l.sessionId ? "s" + l.sessionId : "f" + l.sessionFile;
+        if (!best.has(k) || l.lapMs < best.get(k).lapMs) best.set(k, l);
+      }
+      pack.laps.push(...[...best.values()].filter((l) => !hasLap(l)).map((l) => ({ fileId: l.fileId, n: l.n, label: lapLabel(l) })));
+    }
 
     // setups
     const hasSetup = (id) => pack.setups.some((s) => s.id === id);
@@ -76,13 +119,6 @@ export const PackPage = {
     function toggleTrack(t) {
       const all = t.setups.every((s) => hasSetup(s.id));
       for (const s of t.setups) if (all === hasSetup(s.id)) toggleSetup(s);
-    }
-    // laps
-    const hasLap = (l) => pack.laps.some((x) => x.fileId === l.fileId && x.n === l.n);
-    function toggleLap(l) {
-      const i = pack.laps.findIndex((x) => x.fileId === l.fileId && x.n === l.n);
-      if (i >= 0) pack.laps.splice(i, 1);
-      else pack.laps.push({ fileId: l.fileId, n: l.n, label: [lapTime(l.lapMs), l.carName, lapTracks.value.find((t) => t.id === pick.track)?.name, "lap " + l.lap].filter(Boolean).join(" · ") });
     }
     // rules
     const same = (a, b) => a.kind === b.kind && a.game === b.game && a.car === b.car && a.track === b.track;
@@ -167,7 +203,7 @@ export const PackPage = {
     }
     const noInitials = computed(() => !store.settings?.initials);
     const canExport = computed(() => !empty.value && !!st.preview && !noInitials.value && !!pack.name.trim() && (st.preview.setups.length > 0 || st.preview.laps > 0));
-    return { STEPS, TELE, isNew, pack, st, sources, pick, src, cars, car, tracks, lapTracks, hasSetup, toggleSetup, toggleTrack, hasLap, toggleLap, hasRule, toggleRule, fastest, allOfCar, ruleText,
+    return { STEPS, TELE, isNew, pack, st, sources, pick, src, cars, car, tracks, lapTracks, lapCars, lapsAll, SINCE, lf, shownLaps, sortBy, arrow, allShownPicked, pickShown, pickSessionBest, hasSetup, toggleSetup, toggleTrack, hasLap, toggleLap, hasRule, toggleRule, fastest, allOfCar, ruleText,
       empty, dirty, info, teleLabel, toggleSession, changes, saveNow, exportNow, remove, noInitials, canExport, plural, dateTime, bytes, kindLabel, when, lapTime };
   },
   template: `
@@ -219,12 +255,51 @@ export const PackPage = {
 
               <section v-if="src && src.telemetry" class="panel" aria-labelledby="pk-laps">
                 <h2 id="pk-laps" class="panel-title">Single laps</h2>
-                <div class="tt-filters"><label class="tt-filter"><span>Track</span><select v-model="pick.track"><option value="">Choose a track…</option><option v-for="t in lapTracks" :key="t.id" :value="t.id">{{ t.name }}</option></select></label></div>
-                <p v-if="pick.track && !pick.laps" class="panel-hint">Reading the laps…</p>
-                <p v-else-if="pick.laps && !pick.laps.length" class="panel-hint">No laps with telemetry on this track.</p>
-                <div v-else-if="pick.laps" class="pk-laps">
-                  <label v-for="l in pick.laps" :key="l.fileId + ':' + l.n" class="pk-check"><input type="checkbox" :checked="hasLap(l)" @change="toggleLap(l)"> <b>{{ lapTime(l.lapMs) }}</b> {{ l.carName }}<span class="muted-small">{{ when(l.startedAt) }}, lap {{ l.lap }}<template v-if="l.setupName">, {{ l.setupName }}</template><template v-if="l.valid === false">, invalid</template></span></label>
-                </div>
+                <p v-if="!lapsAll" class="panel-hint">Reading the laps…</p>
+                <p v-else-if="!lapsAll.length" class="panel-hint">No laps with telemetry yet.</p>
+                <template v-else>
+                  <div class="tt-filters">
+                    <label class="tt-filter"><span>Car</span><select v-model="lf.car"><option value="">Every car</option><option v-for="c in lapCars" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
+                    <label class="tt-filter"><span>Track</span><select v-model="lf.track"><option value="">Every track</option><option v-for="t in lapTracks" :key="t.id" :value="t.id">{{ t.name }}</option></select></label>
+                    <label class="tt-filter"><span>When</span><select v-model="lf.since"><option v-for="s in SINCE" :key="s[0]" :value="s[0]">{{ s[1] }}</option></select></label>
+                    <label class="tt-filter"><span>Find</span><input v-model="lf.q" type="search" placeholder="Setup, car or track"></label>
+                    <label class="tt-check"><input type="checkbox" v-model="lf.valid"> Valid only</label>
+                    <label class="tt-check"><input type="checkbox" v-model="lf.video"> With video</label>
+                    <span class="tt-filter-count">{{ plural(shownLaps.length, 'lap') }}</span>
+                  </div>
+                  <div class="pk-lap-actions">
+                    <button type="button" class="btn btn-sm" :disabled="!shownLaps.length" @click="pickShown(!allShownPicked)">{{ allShownPicked ? 'Clear all shown' : 'Select all shown' }}</button>
+                    <button type="button" class="btn btn-sm" :disabled="!shownLaps.length" @click="pickSessionBest" title="The fastest valid lap of every session in the list">Fastest lap per session</button>
+                    <span v-if="pack.laps.length" class="muted-small">{{ plural(pack.laps.length, 'lap') }} chosen</span>
+                  </div>
+                  <div class="table-scroll pk-laps">
+                    <table class="tt-table">
+                      <thead><tr>
+                        <th class="tt-pick"><span class="sr">Choose</span></th>
+                        <th :aria-sort="lf.sort === 'date' ? (lf.desc ? 'descending' : 'ascending') : 'none'"><button type="button" class="th-sort" @click="sortBy('date')">Date<span>{{ arrow('date') }}</span></button></th>
+                        <th class="tt-num">Lap</th>
+                        <th :aria-sort="lf.sort === 'time' ? (lf.desc ? 'descending' : 'ascending') : 'none'"><button type="button" class="th-sort" @click="sortBy('time')">Time<span>{{ arrow('time') }}</span></button></th>
+                        <th :aria-sort="lf.sort === 'car' ? (lf.desc ? 'descending' : 'ascending') : 'none'"><button type="button" class="th-sort" @click="sortBy('car')">Car<span>{{ arrow('car') }}</span></button></th>
+                        <th :aria-sort="lf.sort === 'track' ? (lf.desc ? 'descending' : 'ascending') : 'none'"><button type="button" class="th-sort" @click="sortBy('track')">Track<span>{{ arrow('track') }}</span></button></th>
+                        <th :aria-sort="lf.sort === 'setup' ? (lf.desc ? 'descending' : 'ascending') : 'none'"><button type="button" class="th-sort" @click="sortBy('setup')">Setup<span>{{ arrow('setup') }}</span></button></th>
+                        <th></th>
+                      </tr></thead>
+                      <tbody>
+                        <tr v-for="l in shownLaps.slice(0, lf.show)" :key="l.fileId + ':' + l.n" :class="{ picked: hasLap(l), dim: l.valid === false }" @click="toggleLap(l)">
+                          <td class="tt-pick"><input type="checkbox" :checked="hasLap(l)" @click.stop @change="toggleLap(l)" :aria-label="'Choose ' + lapTime(l.lapMs) + ', ' + l.trackName + ', lap ' + l.lap"></td>
+                          <td>{{ when(l.startedAt) }}</td>
+                          <td class="tt-num tt-rank">{{ l.lap }}</td>
+                          <td><b>{{ lapTime(l.lapMs) }}</b></td>
+                          <td>{{ l.carName }}</td>
+                          <td>{{ l.trackName }}</td>
+                          <td class="tt-setup">{{ l.setupName || '' }}</td>
+                          <td><span v-if="l.valid === false" class="lap-flag bad">Invalid</span><span v-if="l.video" class="lap-flag">Video</span></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <button v-if="shownLaps.length > lf.show" type="button" class="btn btn-sm" @click="lf.show += 200">Show {{ Math.min(200, shownLaps.length - lf.show) }} more of {{ shownLaps.length - lf.show }}</button>
+                </template>
               </section>
             </template>
 

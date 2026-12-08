@@ -32,6 +32,12 @@ type LiveReader interface {
 	Live() LiveState
 }
 
+// Programs is implemented by games that know their program file names (e.g. "acr.exe"): lap video points
+// SetupMan's game capture in OBS at the running game's window (D-301).
+type Programs interface {
+	Programs() []string
+}
+
 // LiveHinter is implemented by games that can tell why they run but share no live data, and what to do about
 // it (LMU with its plugins switched off, D-272). "" = nothing to say.
 type LiveHinter interface {

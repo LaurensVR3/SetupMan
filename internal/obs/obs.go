@@ -653,3 +653,67 @@ func (c *Client) Vendor(ctx context.Context, vendor, typ string, data map[string
 	}
 	return r.Data, nil
 }
+
+// CreateInput adds a new source to a scene and returns its scene item id.
+func (c *Client) CreateInput(ctx context.Context, scene, name, kind string, settings map[string]any) (int, error) {
+	var r struct {
+		ID int `json:"sceneItemId"`
+	}
+	err := c.Request(ctx, "CreateInput", map[string]any{"sceneName": scene, "inputName": name, "inputKind": kind, "inputSettings": settings, "sceneItemEnabled": true}, &r)
+	return r.ID, err
+}
+
+// SetInputSettings changes some settings of a source (the others stay).
+func (c *Client) SetInputSettings(ctx context.Context, name string, settings map[string]any) error {
+	return c.Request(ctx, "SetInputSettings", map[string]any{"inputName": name, "inputSettings": settings, "overlay": true}, nil)
+}
+
+// SceneItem is one source shown in a scene.
+type SceneItem struct {
+	ID     int    `json:"sceneItemId"`
+	Source string `json:"sourceName"`
+}
+
+// SceneItems lists the sources a scene shows.
+func (c *Client) SceneItems(ctx context.Context, scene string) ([]SceneItem, error) {
+	var r struct {
+		Items []SceneItem `json:"sceneItems"`
+	}
+	err := c.Request(ctx, "GetSceneItemList", map[string]any{"sceneName": scene}, &r)
+	return r.Items, err
+}
+
+// RemoveSceneItem takes a source out of one scene (the source itself stays).
+func (c *Client) RemoveSceneItem(ctx context.Context, scene string, item int) error {
+	return c.Request(ctx, "RemoveSceneItem", map[string]any{"sceneName": scene, "sceneItemId": item}, nil)
+}
+
+// RemoveFilter deletes a filter from a source.
+func (c *Client) RemoveFilter(ctx context.Context, source, filter string) error {
+	return c.Request(ctx, "RemoveSourceFilter", map[string]any{"sourceName": source, "filterName": filter}, nil)
+}
+
+// ReplaceFilterSettings sets all settings of a filter: the ones not given go back to their defaults.
+func (c *Client) ReplaceFilterSettings(ctx context.Context, source, filter string, settings map[string]any) error {
+	return c.Request(ctx, "SetSourceFilterSettings", map[string]any{"sourceName": source, "filterName": filter, "filterSettings": settings, "overlay": false}, nil)
+}
+
+// RecordEncoder returns the id of the video encoder OBS records with (e.g. "obs_nvenc_h264_tex", or a
+// Simple-mode name such as "nvenc"); "" when unknown.
+func (c *Client) RecordEncoder(ctx context.Context) (string, error) {
+	mode, err := c.ProfileParameter(ctx, "Output", "Mode")
+	if err != nil {
+		return "", err
+	}
+	if mode == "Advanced" {
+		enc, err := c.ProfileParameter(ctx, "AdvOut", "RecEncoder")
+		if err == nil && (enc == "" || enc == "none") { // records with the stream's encoder
+			enc, err = c.ProfileParameter(ctx, "AdvOut", "Encoder")
+		}
+		return enc, err
+	}
+	if q, _ := c.ProfileParameter(ctx, "SimpleOutput", "RecQuality"); q == "Stream" {
+		return c.ProfileParameter(ctx, "SimpleOutput", "StreamEncoder")
+	}
+	return c.ProfileParameter(ctx, "SimpleOutput", "RecEncoder")
+}

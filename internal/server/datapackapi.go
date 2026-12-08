@@ -108,6 +108,7 @@ func (s *Server) registerDataPacks() {
 	s.mux.HandleFunc("POST /api/datapacks/import", s.handlePackImport)
 	s.mux.HandleFunc("GET /api/datapacks", s.handlePackList)
 	s.mux.HandleFunc("GET /api/pack-sources", s.handlePackSources)
+	s.mux.HandleFunc("GET /api/pack-laps/{game}", s.handlePackLaps)
 	s.mux.HandleFunc("GET /api/pack-defs", s.handlePackDefs)
 	s.mux.HandleFunc("POST /api/pack-defs", s.handleSavePackDef)
 	s.mux.HandleFunc("GET /api/pack-defs/{id}", s.handlePackDef)
@@ -283,6 +284,16 @@ func (s *Server) handlePackSources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, list)
+}
+
+// handlePackLaps lists the user's own laps with telemetry of one game, newest first (D-304).
+func (s *Server) handlePackLaps(w http.ResponseWriter, r *http.Request) {
+	laps, err := s.lib.PackLaps(r.PathValue("game"))
+	if err != nil {
+		historyError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, laps)
 }
 
 func (s *Server) handlePackDefs(w http.ResponseWriter, r *http.Request) {

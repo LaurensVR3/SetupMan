@@ -1,12 +1,13 @@
 package library
 
-// Game-only picture for lap video (spec D-288 Q-VID5, D-292). Two ways, chosen in Settings:
-//   - the Source Record plugin records one OBS source (the game capture) by itself, beside whatever
-//     OBS records or streams. SetupMan adds one filter, "SetupMan video", to that source, only
-//     when the user presses Set up (it changes the OBS scene collection), and starts and stops it.
-//   - without the plugin, OBS's own recording of a game-only scene the user made: SetupMan shows
-//     that scene while it records and the usual scene again afterwards, but only when OBS is not
-//     streaming (viewers would see the switch); if streaming starts, the usual scene comes back.
+// Game-only picture for lap video (spec D-288 Q-VID5, D-292, D-301). Settings → Video telemetry → Set up adds
+// SetupMan's own scene "SetupMan game only" to OBS with its own window capture "SetupMan game", which
+// SetupMan points at the running game before each recording. Then, in this order:
+//   - the Source Record plugin records that capture by itself, beside whatever OBS records or streams
+//     (SetupMan's filter "SetupMan video" on the capture, started and stopped over obs-websocket);
+//   - without the plugin, OBS's own recording while SetupMan shows its scene, and the usual scene again
+//     afterwards, but only when OBS is not streaming (viewers would see the switch); if streaming starts,
+//     the usual scene comes back.
 
 import (
 	"context"
@@ -14,9 +15,11 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"sort"
+	"strings"
 	"time"
 
+	"setupman/internal/game"
+	"setupman/internal/games/gamekit"
 	"setupman/internal/obs"
 	"setupman/internal/settings"
 	"setupman/internal/store"
@@ -43,24 +46,36 @@ func (v *videoCtl) pictureNow(ctx context.Context) picture {
 		return picture{mode: recMain}
 	}
 	failNote := ""
-	if v.cfg.GameSource != "" {
-		if ok, _ := v.cli.FilterExists(ctx, v.cfg.GameSource, srFilter); ok {
-			if !v.srFailed {
-				return picture{mode: recSource}
-			}
-			failNote = srFailNote
+	if ok, _ := v.cli.FilterExists(ctx, GameInputName, srFilter); ok {
+		if !v.srFailed {
+			return picture{mode: recSource}
 		}
+		failNote = srFailNote
 	}
-	if v.cfg.GameScene != "" {
+	if v.hasGameScene(ctx) {
 		if streaming, _ := v.cli.StreamActive(ctx); !streaming {
 			return picture{recScene, failNote}
 		}
-		return picture{recMain, "OBS is streaming, so SetupMan does not switch to the game-only scene: this recording shows what the stream shows."}
+		return picture{recMain, "OBS is streaming, so SetupMan does not switch to the game-only scene: this recording shows what the stream shows. With the free Source Record plugin in OBS, the game is recorded by itself also while you stream."}
 	}
 	if failNote != "" {
 		return picture{recMain, failNote}
 	}
-	return picture{recMain, "Game only is not set up yet: this recording shows what OBS shows."}
+	return picture{recMain, "Game only is not set up yet (Settings → Video telemetry → Set up): this recording shows what OBS shows."}
+}
+
+// hasGameScene: SetupMan's game-only scene is in OBS.
+func (v *videoCtl) hasGameScene(ctx context.Context) bool {
+	_, scenes, err := v.cli.Scenes(ctx)
+	if err != nil {
+		return false
+	}
+	for _, s := range scenes {
+		if s == GameSceneName {
+			return true
+		}
+	}
+	return false
 }
 
 // srFailNote explains why a recording does not use Source Record after it wrote no file (D-300).
@@ -71,8 +86,53 @@ const srFailNote = "OBS's Source Record plugin did not write a video file of the
 // srWait: how long Source Record has to create its file after it said it started (a variable for tests).
 var srWait = 5 * time.Second
 
-// srMaxSide: the widest picture every encoder takes (NVENC and AMD H.264 stop at 4096 px).
+// srMaxSide: the widest picture H.264 encoders take (NVENC and AMD stop at 4096 px). HEVC takes 8192 px.
 const srMaxSide = 4096
+
+// gameWindow finds a running game's window (a variable for tests).
+var gameWindow = gamekit.MainWindow
+
+// obsWindow is a window as OBS's window capture names it: title:class:program, with ":" and "#" coded.
+func obsWindow(w gamekit.Window) string {
+	r := strings.NewReplacer("#", "#22", ":", "#3A")
+	return r.Replace(w.Title) + ":" + r.Replace(w.Class) + ":" + r.Replace(w.Exe)
+}
+
+// aim points SetupMan's game capture at the running game's window (D-301) and returns the window's size
+// (0 × 0 when no game window is open: the capture stays where it was).
+func (v *videoCtl) aim(gameID string) (int, int) {
+	if v.l.NoLive || gameID == "" {
+		return 0, 0
+	}
+	ctx, cancel := v.ctx() // its own request time: waiting for the picture takes up to 2 s
+	defer cancel()
+	p, ok := v.l.game(gameID).(game.Programs)
+	if !ok {
+		return 0, 0
+	}
+	win, ok := gameWindow(p.Programs()...)
+	if !ok {
+		return 0, 0
+	}
+	target := obsWindow(win)
+	if target == v.aimed {
+		return win.W, win.H
+	}
+	// priority 2: the window of that program, also when its title changes
+	if err := v.cli.SetInputSettings(ctx, GameInputName, map[string]any{"window": target, "priority": 2, "method": 2}); err != nil {
+		log.Printf("lap video: pointing SetupMan's game capture at %s: %v", win.Exe, err)
+		return win.W, win.H
+	}
+	v.aimed = target
+	log.Printf("lap video: SetupMan's game capture shows %s (%d × %d)", win.Exe, win.W, win.H)
+	// the capture starts again: give OBS a moment to show the picture before recording it
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(150 * time.Millisecond) {
+		if w, _, err := v.cli.SourceSize(ctx, GameInputName); err != nil || w > 0 {
+			break
+		}
+	}
+	return win.W, win.H
+}
 
 // fitInside is the size a w × h picture is scaled down to so it fits in bw × bh (both even, the shape
 // kept); ok false when it fits already or a size is unknown.
@@ -85,47 +145,79 @@ func fitInside(w, h, bw, bh int) (int, int, bool) {
 	return min(even(float64(w)*r), bw-bw%2), min(even(float64(h)*r), bh-bh%2), true
 }
 
-// srScale is the Source Record scale setting for the game source: the game's picture scaled down to fit
-// OBS's output size (and 4096 px), so a super-wide game (e.g. 5120 × 1440) is still recorded (D-300).
-func (v *videoCtl) srScale(ctx context.Context, src string) map[string]any {
-	off := map[string]any{"scale": false}
-	w, h, err := v.cli.SourceSize(ctx, src)
-	if err != nil || w == 0 {
-		return off
+// srEncoder picks Source Record's video encoder from the one OBS records with (D-302): the same make of
+// hardware; HEVC when the game's picture is wider or taller than H.264 takes (a 5120 × 1440 screen), so
+// it is recorded at full size. scale: no HEVC encoder is known, so the picture must be made smaller.
+// Scaling inside Source Record does not help NVENC H.264 (rig 2026-12-08: it still refused 2560 × 720).
+func srEncoder(obsEnc string, w, h int) (enc string, scale bool) {
+	big := w > srMaxSide || h > srMaxSide
+	e := strings.ToLower(obsEnc)
+	switch {
+	case strings.Contains(e, "nvenc"):
+		if big {
+			return "nvenc_hevc", false
+		}
+		return "nvenc", false
+	case strings.Contains(e, "amf") || strings.Contains(e, "amd"):
+		if big {
+			return "amd_hevc", false
+		}
+		return "amd", false
+	case strings.Contains(e, "qsv"):
+		if big {
+			return "qsv_av1", false
+		}
+		return "qsv", false
 	}
-	bw, bh, err := v.cli.Output(ctx)
-	if err != nil || bw <= 0 || bh <= 0 {
-		bw, bh = srMaxSide, srMaxSide
+	return "x264", big
+}
+
+// srSettings are all settings of SetupMan's Source Record filter for the next recording: the folder and
+// format follow SetupMan's settings, the encoder the game's picture size; a keyframe every second so
+// Lap analysis can jump in the video quickly (D-299, D-302).
+func (v *videoCtl) srSettings(ctx context.Context, dir string, w, h int) map[string]any {
+	format := "fragmented_mp4"
+	if v.ver.AtLeast(30, 2) {
+		format = "hybrid_mp4"
 	}
-	sw, sh, ok := fitInside(w, h, min(bw, srMaxSide), min(bh, srMaxSide))
-	if !ok {
-		return off
+	if w <= 0 || h <= 0 {
+		w, h, _ = v.cli.SourceSize(ctx, GameInputName)
 	}
-	log.Printf("lap video: the game's picture (%d × %d) is recorded at %d × %d", w, h, sw, sh)
-	return map[string]any{"scale": true, "resolution": fmt.Sprintf("%dx%d", sw, sh), "width": sw, "height": sh}
+	obsEnc, _ := v.cli.RecordEncoder(ctx)
+	enc, scale := srEncoder(obsEnc, w, h)
+	set := map[string]any{"path": dir, "rec_format": format, "filename_formatting": srName, "record_mode": 0,
+		"split_file": false, "record_max_seconds": 0, "remove_after_record": false,
+		"encoder": enc, "keyint_sec": 1, "bitrate": min(25000, max(8000, w*h/400))}
+	if scale {
+		bw, bh, err := v.cli.Output(ctx)
+		if err != nil || bw <= 0 || bh <= 0 {
+			bw, bh = srMaxSide, srMaxSide
+		}
+		if sw, sh, ok := fitInside(w, h, min(bw, srMaxSide), min(bh, srMaxSide)); ok {
+			set["scale"], set["resolution"], set["width"], set["height"] = true, fmt.Sprintf("%dx%d", sw, sh), sw, sh
+			set["bitrate"] = min(25000, max(8000, sw*sh/400))
+			w, h = sw, sh
+		}
+	}
+	log.Printf("lap video: Source Record records the game at %d × %d with %s (OBS records with %q)", w, h, enc, obsEnc)
+	return set
 }
 
 // errSRNoFile: Source Record started without writing a file; the recording is made by OBS instead.
 var errSRNoFile = errors.New("Source Record wrote no file")
 
-// startSource starts the Source Record filter on the game source.
-func (v *videoCtl) startSource(ctx context.Context, gameID string, session int64, dir string) error {
-	src := v.cfg.GameSource
-	format := "fragmented_mp4"
-	if v.ver.AtLeast(30, 2) {
-		format = "hybrid_mp4"
-	}
-	// the folder and format follow SetupMan's settings (the user may have changed the folder)
-	set := map[string]any{"path": dir, "rec_format": format, "filename_formatting": srName}
-	for k, x := range v.srScale(ctx, src) {
-		set[k] = x
-	}
-	if err := v.cli.SetFilterSettings(ctx, src, srFilter, set); err != nil {
+// startSource starts the Source Record filter on SetupMan's game capture.
+func (v *videoCtl) startSource(gameID string, session int64, dir string) error {
+	w, h := v.aim(gameID)
+	ctx, cancel := v.ctx()
+	defer cancel()
+	set := v.srSettings(ctx, dir, w, h)
+	if err := v.cli.ReplaceFilterSettings(ctx, GameInputName, srFilter, set); err != nil {
 		v.setStatus(func(s *VideoStatus) { s.Error = "Source Record: " + err.Error() })
 		return err
 	}
 	t0 := time.Now()
-	_, err := v.cli.Vendor(ctx, "source-record", "record_start", map[string]any{"source": src, "filter": srFilter})
+	_, err := v.cli.Vendor(ctx, "source-record", "record_start", map[string]any{"source": GameInputName, "filter": srFilter})
 	t1 := time.Now()
 	if err != nil {
 		v.setStatus(func(s *VideoStatus) { s.Error = "Source Record: " + err.Error() })
@@ -142,26 +234,28 @@ func (v *videoCtl) startSource(ctx context.Context, gameID string, session int64
 		time.Sleep(200 * time.Millisecond)
 	}
 	if path == "" {
-		if _, err := v.cli.Vendor(ctx, "source-record", "record_stop", map[string]any{"source": src, "filter": srFilter}); err != nil {
+		sctx, scancel := v.ctx() // the wait used up the first request's time
+		defer scancel()
+		if _, err := v.cli.Vendor(sctx, "source-record", "record_stop", map[string]any{"source": GameInputName, "filter": srFilter}); err != nil {
 			log.Printf("lap video: stopping Source Record: %v", err)
 		}
 		v.srFailed = true
-		log.Printf("lap video: Source Record on %q said it started but wrote no file in %s within %s (OBS's log names the cause); using OBS's recording", src, dir, srWait)
+		log.Printf("lap video: Source Record said it started but wrote no file in %s within %s (OBS's log names the cause); using OBS's recording", dir, srWait)
 		return errSRNoFile
 	}
-	f := store.VideoFile{Game: gameID, SessionID: session, Owned: true, Zero: zero, Status: store.VideoRecording, Format: format, OBS: v.ver.OBS, Mode: recSource, Path: path}
+	f := store.VideoFile{Game: gameID, SessionID: session, Owned: true, Zero: zero, Status: store.VideoRecording, Format: set["rec_format"].(string), OBS: v.ver.OBS, Mode: recSource, Path: path}
 	if err := v.l.db.InsertVideoFile(&f); err != nil {
 		log.Printf("lap video: %v", err)
 	}
 	v.cur = &videoRec{file: f, owned: true, mode: recSource, game: gameID, started: zero, anchors: videoAnchorN, pathAt: t1.Add(3 * time.Second), confirmed: true}
-	log.Printf("lap video: recording the game only (Source Record on %q, folder %s)", src, dir)
+	log.Printf("lap video: recording the game only (Source Record, folder %s)", dir)
 	v.showRec()
 	return nil
 }
 
 // stopSource stops the Source Record filter; the file is the newest in the video folder.
 func (v *videoCtl) stopSource(ctx context.Context, why string) {
-	if _, err := v.cli.Vendor(ctx, "source-record", "record_stop", map[string]any{"source": v.cfg.GameSource, "filter": srFilter}); err != nil {
+	if _, err := v.cli.Vendor(ctx, "source-record", "record_stop", map[string]any{"source": GameInputName, "filter": srFilter}); err != nil {
 		log.Printf("lap video: stopping Source Record: %v", err)
 	}
 	path := v.cur.file.Path
@@ -178,7 +272,7 @@ func (v *videoCtl) sceneBack(c *videoRec) {
 	}
 	ctx, cancel := v.ctx()
 	defer cancel()
-	if cur, _, err := v.cli.Scenes(ctx); err == nil && cur == v.cfg.GameScene {
+	if cur, _, err := v.cli.Scenes(ctx); err == nil && cur == GameSceneName {
 		if err := v.cli.SetScene(ctx, c.scene); err != nil {
 			log.Printf("lap video: showing scene %q again: %v", c.scene, err)
 		}
@@ -186,58 +280,64 @@ func (v *videoCtl) sceneBack(c *videoRec) {
 	c.scene = ""
 }
 
-// VideoOBSLists are OBS's scenes and sources, for the game-only choices in Settings.
-type VideoOBSLists struct {
-	Scenes       []string `json:"scenes"`
-	Sources      []string `json:"sources"`
-	SourceRecord bool     `json:"sourceRecord"` // the Source Record plugin is installed
-	Filter       bool     `json:"filter"`       // the chosen source has SetupMan's filter
+// GameSceneName is SetupMan's game-only scene in OBS, GameInputName the game capture in it (D-299, D-301).
+const (
+	GameSceneName = "SetupMan game only"
+	GameInputName = "SetupMan game"
+)
+
+// VideoGameSetup says how far game-only recording is set up in OBS, for Settings.
+type VideoGameSetup struct {
+	SourceRecord bool `json:"sourceRecord"` // the Source Record plugin is installed
+	Scene        bool `json:"scene"`        // SetupMan's scene with its game capture is there
+	Filter       bool `json:"filter"`       // the game capture has SetupMan's Source Record filter
+	Ready        bool `json:"ready"`        // everything SetupMan can set up is there
 }
 
-// VideoOBSLists asks OBS for its scenes and sources.
-func (l *Library) VideoOBSLists() (VideoOBSLists, error) {
+// gameSetup reads the state of SetupMan's game-only scene, capture and filter.
+func (v *videoCtl) gameSetup(ctx context.Context) (VideoGameSetup, error) {
+	var out VideoGameSetup
+	inputs, err := v.cli.Inputs(ctx)
+	if err != nil {
+		return out, err
+	}
+	hasInput := false
+	for _, in := range inputs {
+		hasInput = hasInput || in.Name == GameInputName
+	}
+	out.Scene = hasInput && v.hasGameScene(ctx)
+	out.SourceRecord = v.hasSourceRecord(ctx)
+	if out.SourceRecord && hasInput {
+		out.Filter, _ = v.cli.FilterExists(ctx, GameInputName, srFilter)
+	}
+	out.Ready = out.Scene && (out.Filter || !out.SourceRecord)
+	return out, nil
+}
+
+// VideoGameSetup asks OBS how far game-only recording is set up.
+func (l *Library) VideoGameSetup() (VideoGameSetup, error) {
 	v := l.video()
-	got := make(chan VideoOBSLists, 1) // the controller's result; not read when ask gave up (nothing shared)
+	got := make(chan VideoGameSetup, 1) // the controller's result; not read when ask gave up (nothing shared)
 	err := v.ask(videoMsg{fn: func() error {
-		var out VideoOBSLists
 		if err := v.connect(true); err != nil {
 			return err
 		}
 		ctx, cancel := v.ctx()
 		defer cancel()
-		_, scenes, err := v.cli.Scenes(ctx)
+		out, err := v.gameSetup(ctx)
 		if err != nil {
 			return err
-		}
-		inputs, err := v.cli.Inputs(ctx)
-		if err != nil {
-			return err
-		}
-		out.Scenes = scenes
-		for _, in := range inputs {
-			out.Sources = append(out.Sources, in.Name)
-		}
-		sort.Strings(out.Sources)
-		out.SourceRecord = v.hasSourceRecord(ctx)
-		if out.SourceRecord && v.cfg.GameSource != "" {
-			out.Filter, _ = v.cli.FilterExists(ctx, v.cfg.GameSource, srFilter)
 		}
 		got <- out
 		return nil
 	}})
-	var out VideoOBSLists
+	var out VideoGameSetup
 	if err != nil {
 		return out, err
 	}
 	select {
 	case out = <-got:
 	default:
-	}
-	if out.Scenes == nil {
-		out.Scenes = []string{}
-	}
-	if out.Sources == nil {
-		out.Sources = []string{}
 	}
 	return out, nil
 }
@@ -261,93 +361,103 @@ func (v *videoCtl) hasSourceRecord(ctx context.Context) bool {
 	return !errors.As(err, &re)
 }
 
-// GameSceneName is the game-only scene SetupMan makes in OBS on request (D-299).
-const GameSceneName = "SetupMan game only"
-
-// VideoMakeGameScene makes the game-only scene in OBS for the user (D-299; they confirmed it on the
-// page, it changes the OBS scene collection): a new scene with only the chosen source in it,
-// scaled to fill OBS's picture. The source is the same one as in the user's own scenes, not a copy.
-// An existing scene of that name is used as it is. Returns the scene's name.
-func (l *Library) VideoMakeGameScene(source string) (string, error) {
+// VideoSetupGame sets up game-only recording in OBS (D-301; the user confirmed it on the page, it changes
+// the OBS scene collection): the scene "SetupMan game only" with SetupMan's own window capture "SetupMan
+// game", scaled to fill OBS's picture, and with the Source Record plugin the filter "SetupMan video" on
+// that capture. Before each recording SetupMan points the capture at the running game's window, so it
+// works for every game. Whatever is there already is kept; other sources in SetupMan's scene (an older
+// version put the user's own game source there) are taken out of it, never deleted. SetupMan's filter on
+// the user's own source from an older version is removed.
+func (l *Library) VideoSetupGame() (VideoGameSetup, error) {
 	v := l.video()
+	got := make(chan VideoGameSetup, 1)
 	err := v.ask(videoMsg{fn: func() error {
 		if err := v.connect(true); err != nil {
 			return err
 		}
 		ctx, cancel := v.ctx()
 		defer cancel()
+		if !v.hasGameScene(ctx) {
+			if err := v.cli.CreateScene(ctx, GameSceneName); err != nil {
+				return fmt.Errorf("making the scene: %w", err)
+			}
+			log.Printf("lap video: OBS scene %q made", GameSceneName)
+		}
 		inputs, err := v.cli.Inputs(ctx)
 		if err != nil {
 			return err
 		}
-		found := false
+		hasInput := false
 		for _, in := range inputs {
-			found = found || in.Name == source
+			hasInput = hasInput || in.Name == GameInputName
 		}
-		if !found {
-			return fmt.Errorf("OBS has no source named %q", source)
-		}
-		_, scenes, err := v.cli.Scenes(ctx)
+		items, err := v.cli.SceneItems(ctx, GameSceneName)
 		if err != nil {
 			return err
 		}
-		for _, s := range scenes {
-			if s == GameSceneName {
-				return nil // made before (or by the user): leave it as it is
+		item := 0
+		for _, it := range items {
+			if it.Source == GameInputName {
+				item = it.ID
+			} else if err := v.cli.RemoveSceneItem(ctx, GameSceneName, it.ID); err != nil {
+				log.Printf("lap video: taking %q out of %q: %v", it.Source, GameSceneName, err)
 			}
 		}
-		if err := v.cli.CreateScene(ctx, GameSceneName); err != nil {
-			return fmt.Errorf("making the scene: %w", err)
-		}
-		item, err := v.cli.AddToScene(ctx, GameSceneName, source)
-		if err != nil {
-			return fmt.Errorf("adding %q to the scene: %w", source, err)
+		switch {
+		case !hasInput:
+			// Windows Graphics Capture (method 2) of the game's window; the game's own sound too
+			item, err = v.cli.CreateInput(ctx, GameSceneName, GameInputName, "window_capture", map[string]any{"method": 2, "priority": 2, "capture_audio": true, "cursor": false})
+			if err != nil {
+				return fmt.Errorf("adding SetupMan's game capture: %w", err)
+			}
+			log.Printf("lap video: OBS source %q made", GameInputName)
+		case item == 0:
+			if item, err = v.cli.AddToScene(ctx, GameSceneName, GameInputName); err != nil {
+				return fmt.Errorf("adding SetupMan's game capture to the scene: %w", err)
+			}
 		}
 		if w, h, err := v.cli.Canvas(ctx); err == nil && w > 0 && h > 0 {
 			if err := v.cli.FitToCanvas(ctx, GameSceneName, item, w, h); err != nil {
-				log.Printf("lap video: fitting %q into the game-only scene: %v", source, err)
+				log.Printf("lap video: fitting the game capture into the scene: %v", err)
 			}
 		}
-		log.Printf("lap video: OBS scene %q made with source %q", GameSceneName, source)
+		if v.hasSourceRecord(ctx) {
+			if ok, err := v.cli.FilterExists(ctx, GameInputName, srFilter); err != nil {
+				return err
+			} else if !ok {
+				dir := v.folder()
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					return err
+				}
+				if err := v.cli.CreateFilter(ctx, GameInputName, srFilter, srKind, v.srSettings(ctx, dir, 0, 0)); err != nil {
+					return fmt.Errorf("adding the Source Record filter: %w", err)
+				}
+				log.Printf("lap video: Source Record filter %q added to %q", srFilter, GameInputName)
+			}
+		}
+		// an older version put SetupMan's filter on the user's own game source: take it off
+		if old := v.cfg.GameSource; old != "" && old != GameInputName {
+			if ok, _ := v.cli.FilterExists(ctx, old, srFilter); ok {
+				if err := v.cli.RemoveFilter(ctx, old, srFilter); err == nil {
+					log.Printf("lap video: SetupMan's old filter removed from OBS source %q", old)
+				}
+			}
+		}
+		v.srFailed, v.aimed = false, ""
+		out, err := v.gameSetup(ctx)
+		if err != nil {
+			return err
+		}
+		got <- out
 		return nil
 	}})
+	var out VideoGameSetup
 	if err != nil {
-		return "", err
+		return out, err
 	}
-	return GameSceneName, nil
-}
-
-// VideoSetupGame adds SetupMan's Source Record filter to an OBS source (the user confirmed it on the
-// page); without the plugin it says so.
-func (l *Library) VideoSetupGame(source string) error {
-	v := l.video()
-	return v.ask(videoMsg{fn: func() error {
-		if err := v.connect(true); err != nil {
-			return err
-		}
-		ctx, cancel := v.ctx()
-		defer cancel()
-		if !v.hasSourceRecord(ctx) {
-			return errors.New("the Source Record plugin is not installed in OBS")
-		}
-		if ok, err := v.cli.FilterExists(ctx, source, srFilter); err != nil {
-			return err
-		} else if ok {
-			return nil
-		}
-		dir := v.folder()
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-		set := map[string]any{"path": dir, "filename_formatting": srName, "rec_format": "hybrid_mp4", "record_mode": 0,
-			"split_file": false, "record_max_seconds": 0, "remove_after_record": false}
-		if !v.ver.AtLeast(30, 2) {
-			set["rec_format"] = "fragmented_mp4"
-		}
-		if err := v.cli.CreateFilter(ctx, source, srFilter, srKind, set); err != nil {
-			return fmt.Errorf("adding the filter to %q: %w", source, err)
-		}
-		log.Printf("lap video: Source Record filter %q added to OBS source %q", srFilter, source)
-		return nil
-	}})
+	select {
+	case out = <-got:
+	default:
+	}
+	return out, nil
 }

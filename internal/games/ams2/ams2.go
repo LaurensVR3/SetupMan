@@ -489,3 +489,6 @@ func (g *Game) NoTyreTarget() bool { return true }
 func (g *Game) ValuesHint() string {
 	return "AMS2 encrypts its setup files, so SetupMan can't show their values. It keeps every version, shows when it changed and which setup you drove with which lap times."
 }
+
+// Programs are the game's program file names (lap video's game capture, D-301).
+func (g *Game) Programs() []string { return exes }

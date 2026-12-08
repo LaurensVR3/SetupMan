@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -45,8 +46,16 @@ type Server struct {
 	SourceFail       bool // Source Record answers "started" but writes no file (any other encoder problem)
 	// StartDelay: StartRecord answers at once and the recording runs this much later (as real OBS,
 	// which starts it on its own thread). FailStart: StartRecord answers but nothing records (full disk).
+	// Lag: the running time OBS reports is this much behind (real OBS: about a second until the first frames
+	// are written, rig 2026-12-08); never below 0.
+	Lag time.Duration
 	StartDelay time.Duration
 	FailStart  bool
+	// RecEncoder: the encoder OBS records with (Simple mode name, default "nvenc"). As real NVENC H.264, Source
+	// Record's H.264 encoders write nothing for a source wider or taller than 4096 px, also when scaled down
+	// (rig 2026-12-08); its HEVC encoders take up to 8192 px.
+	RecEncoder string
+	InputSet   map[string]map[string]any // settings of the sources SetupMan made or changed
 	srcRec     string // file Source Record writes now
 
 	ln        net.Listener
@@ -290,12 +299,12 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		return map[string]any{"obsVersion": s.OBS, "obsWebSocketVersion": "5.5.4", "rpcVersion": 1, "platform": "windows",
 			"availableRequests": []string{"GetVersion", "GetRecordStatus", "StartRecord", "StopRecord", "CreateRecordChapter",
 				"GetRecordDirectory", "SetRecordDirectory", "GetProfileParameter", "SetProfileParameter", "GetStreamStatus",
-				"GetSceneList", "SetCurrentProgramScene", "GetInputList", "GetSourceFilterKindList", "GetSourceFilter", "CreateSourceFilter",
+				"GetSceneList", "SetCurrentProgramScene", "GetInputList", "CreateInput", "SetInputSettings", "GetSceneItemList", "RemoveSceneItem", "RemoveSourceFilter", "GetSourceFilterKindList", "GetSourceFilter", "CreateSourceFilter",
 				"SetSourceFilterSettings", "CallVendorRequest"}}, 100, ""
 	case "GetRecordStatus":
 		var d int64
 		if s.rec {
-			d = time.Since(s.started).Milliseconds()
+			d = max(0, (time.Since(s.started) - s.Lag).Milliseconds())
 		}
 		return map[string]any{"outputActive": s.rec, "outputPaused": false, "outputDuration": d, "outputBytes": d * 1000, "outputTimecode": ""}, 100, ""
 	case "GetStreamStatus":
@@ -348,6 +357,12 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 				c = "NV12"
 			}
 			return map[string]any{"parameterValue": c, "defaultParameterValue": "NV12"}, 100, ""
+		case cat == "SimpleOutput" && name == "RecEncoder":
+			e := s.RecEncoder
+			if e == "" {
+				e = "nvenc"
+			}
+			return map[string]any{"parameterValue": e, "defaultParameterValue": "x264"}, 100, ""
 		case cat == "SimpleOutput" && name == "RecFormat2":
 			return map[string]any{"parameterValue": s.Format, "defaultParameterValue": "hybrid_mp4"}, 100, ""
 		}
@@ -387,6 +402,65 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		}
 		s.SceneItems[scene] = append(s.SceneItems[scene], src)
 		return map[string]any{"sceneItemId": len(s.SceneItems[scene])}, 100, ""
+	case "CreateInput":
+		scene, _ := in["sceneName"].(string)
+		name, _ := in["inputName"].(string)
+		for _, x := range s.InputList {
+			if x == name {
+				return nil, 601, "a source with that name already exists"
+			}
+		}
+		if s.InputList == nil {
+			s.InputList = []string{"Game Capture", "Webcam"}
+		}
+		s.InputList = append(s.InputList, name)
+		if s.InputSet == nil {
+			s.InputSet = map[string]map[string]any{}
+		}
+		set, _ := in["inputSettings"].(map[string]any)
+		s.InputSet[name] = set
+		if s.SceneItems == nil {
+			s.SceneItems = map[string][]string{}
+		}
+		s.SceneItems[scene] = append(s.SceneItems[scene], name)
+		return map[string]any{"sceneItemId": len(s.SceneItems[scene])}, 100, ""
+	case "SetInputSettings":
+		name, _ := in["inputName"].(string)
+		if s.InputSet == nil {
+			s.InputSet = map[string]map[string]any{}
+		}
+		if s.InputSet[name] == nil {
+			s.InputSet[name] = map[string]any{}
+		}
+		set, _ := in["inputSettings"].(map[string]any)
+		for k, v := range set {
+			s.InputSet[name][k] = v
+		}
+		return nil, 100, ""
+	case "GetSceneItemList":
+		scene, _ := in["sceneName"].(string)
+		var items []map[string]any
+		for i, x := range s.SceneItems[scene] {
+			if x != "" {
+				items = append(items, map[string]any{"sceneItemId": i + 1, "sourceName": x})
+			}
+		}
+		return map[string]any{"sceneItems": items}, 100, ""
+	case "RemoveSceneItem":
+		scene, _ := in["sceneName"].(string)
+		if i := toInt(in["sceneItemId"]) - 1; i >= 0 && i < len(s.SceneItems[scene]) {
+			s.SceneItems[scene][i] = "" // ids stay as they are
+			return nil, 100, ""
+		}
+		return nil, 600, "no such scene item"
+	case "RemoveSourceFilter":
+		key := fmt.Sprint(in["sourceName"], "/", in["filterName"])
+		if _, ok := s.Filters[key]; !ok {
+			return nil, 600, "no filter"
+		}
+		delete(s.Filters, key)
+		delete(s.FilterSet, key)
+		return nil, 100, ""
 	case "GetVideoSettings":
 		return map[string]any{"baseWidth": 2560, "baseHeight": 1080, "outputWidth": 2560, "outputHeight": 1080, "fpsNumerator": 60, "fpsDenominator": 1}, 100, ""
 	case "SetSceneItemTransform":
@@ -449,6 +523,9 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 			return nil, 600, "no filter"
 		}
 		set, _ := in["filterSettings"].(map[string]any)
+		if overlay, _ := in["overlay"].(bool); !overlay {
+			s.FilterSet[key] = map[string]any{}
+		}
 		for k, v := range set {
 			s.FilterSet[key][k] = v
 		}
@@ -465,11 +542,16 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 			if set == nil {
 				return map[string]any{"vendorName": "source-record", "requestType": "record_start", "responseData": map[string]any{"error": "filter not found", "success": false}}, 100, ""
 			}
-			w, h := s.sourceSize()
-			if on, _ := set["scale"].(bool); on {
+			w, h := s.sourceSize() // scaling down does not help H.264 (rig 2026-12-08)
+			enc, _ := set["encoder"].(string)
+			maxSide := 4096
+			if strings.Contains(enc, "hevc") || strings.Contains(enc, "av1") {
+				maxSide = 8192
+			}
+			if on, _ := set["scale"].(bool); on && !strings.Contains(enc, "nvenc") {
 				w, h = toInt(set["width"]), toInt(set["height"])
 			}
-			if w > 4096 || h > 4096 || s.SourceFail { // the encoder refuses the size: "success", but nothing records
+			if w > maxSide || h > maxSide || s.SourceFail { // the encoder refuses the size: "success", but nothing records
 				break
 			}
 			dir, _ := set["path"].(string)
@@ -541,4 +623,18 @@ func (s *Server) SourceRecording() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.srcRec
+}
+
+// StartedAt is when the recording started (the first frame).
+func (s *Server) StartedAt() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.started
+}
+
+// SetLag changes how far the reported running time is behind.
+func (s *Server) SetLag(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Lag = d
 }

@@ -261,3 +261,6 @@ func trackOnly(name string) string {
 
 // SteamApp: the game's id on Steam (logo).
 func (g *Game) SteamApp() string { return SteamAppID }
+
+// Programs are the game's program file names (lap video's game capture, D-301).
+func (g *Game) Programs() []string { return []string{"acs.exe", "acs_x86.exe"} }

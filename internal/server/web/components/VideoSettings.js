@@ -109,43 +109,26 @@ export const VideoSettings = {
     const setKeep = (key, on) => setVideo((x) => { x[key] = on; });
     const gb = (b) => (b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + " GB" : Math.round(b / (1 << 20)) + " MB");
     const usedPct = computed(() => Math.min(100, ((v.value?.usedBytes || 0) / ((s.value.limitGB || 100) * (1 << 30))) * 100));
-    // Picture: what OBS shows, or the game only (D-292)
-    const lists = ref(null);
+    // Picture: what OBS shows, or the game only (D-292); SetupMan sets up its own scene and game capture (D-301)
+    const lists = ref(null); // how far game-only recording is set up in OBS
     const listError = ref("");
     const confirmSetup = ref(false);
     const settingUp = ref(false);
     async function loadLists() {
       if (!v.value || !v.value.connected || s.value.picture !== "game") return;
-      try { lists.value = await get("/api/video/obs-lists"); listError.value = ""; }
+      try { lists.value = await get("/api/video/game-setup"); listError.value = ""; }
       catch (e) { listError.value = e.message; }
     }
-    watch(() => [v.value && v.value.connected, s.value.picture, s.value.gameSource], loadLists, { immediate: true });
+    watch(() => [v.value && v.value.connected, s.value.picture], loadLists, { immediate: true });
     const setPicture = (p) => setVideo((x) => { x.picture = p; });
-    const setGameSource = (src) => { confirmSetup.value = false; confirmScene.value = false; setVideo((x) => { x.gameSource = src; }); };
-    const setGameScene = (sc) => setVideo((x) => { x.gameScene = sc; });
     async function setupGame() {
       settingUp.value = true;
-      try { lists.value = await post("/api/video/game-setup", { source: s.value.gameSource }); confirmSetup.value = false; solved(); showToast("OBS records the game only from the next recording on."); }
+      try { lists.value = await post("/api/video/game-setup", {}); confirmSetup.value = false; solved(); showToast("OBS records the game only from the next recording on."); }
       catch (e) { fail(e); }
       finally { settingUp.value = false; }
     }
-    // without the plugin: SetupMan makes the game-only scene itself (D-299), after the user confirms
-    const confirmScene = ref(false);
-    const makingScene = ref(false);
-    async function makeScene() {
-      makingScene.value = true;
-      try {
-        const r = await post("/api/video/game-scene", { source: s.value.gameSource });
-        lists.value = r.lists;
-        confirmScene.value = false;
-        await setVideo((x) => { x.gameScene = r.scene; });
-        solved();
-        showToast("Scene “" + r.scene + "” is ready in OBS. SetupMan shows it while it records (never while you stream).");
-      } catch (e) { fail(e); }
-      finally { makingScene.value = false; }
-    }
     const formatName = (f) => ({ hybrid_mp4: "Hybrid MP4", mp4: "MP4", fragmented_mp4: "Fragmented MP4", mkv: "MKV", mov: "MOV", flv: "FLV" }[f] || (f || "").toUpperCase());
-    return { s, v, address, password, showPw, delay, testing, fixing, confirmFix, picker, setEnabled, setMode, saveConnection, connDirty, saveDelay, useFolder, defaultFolder, test, fixOBS, formatName, capturing, learning, onShortcutKey, clearHotkey, learnButton, clearButton, limit, keepLast, saveLimit, saveKeepLast, setKeep, gb, usedPct, lists, listError, confirmSetup, settingUp, setPicture, setGameSource, setGameScene, setupGame, problem, solved, confirmScene, makingScene, makeScene };
+    return { s, v, address, password, showPw, delay, testing, fixing, confirmFix, picker, setEnabled, setMode, saveConnection, connDirty, saveDelay, useFolder, defaultFolder, test, fixOBS, formatName, capturing, learning, onShortcutKey, clearHotkey, learnButton, clearButton, limit, keepLast, saveLimit, saveKeepLast, setKeep, gb, usedPct, lists, listError, confirmSetup, settingUp, setPicture, setupGame, problem, solved };
   },
   template: `
     <section class="settings-section">
@@ -222,7 +205,7 @@ export const VideoSettings = {
         <div class="setting setting-stack">
           <div class="setting-text">
             <h3>Picture</h3>
-            <p v-if="s.picture === 'game'">Only the game, without webcam, chat or overlays. Choose the OBS source that captures the game. Best with the free Source Record plugin for OBS, which records that source by itself, also while you stream. Without the plugin SetupMan shows a scene with only the game while it records (it can make that scene for you), but only when you are not streaming.</p>
+            <p v-if="s.picture === 'game'">Only the game, without webcam, chat or overlays, in every game. SetupMan adds its own capture of the game to OBS and points it at whichever game runs. With the free Source Record plugin for OBS (by Exeldro) the game is recorded by itself, also while you stream, and your scenes never change. Without the plugin SetupMan shows its game-only scene while it records, but never while you stream.</p>
             <p v-else>The same picture OBS records and streams, with everything in your scene.</p>
           </div>
           <div class="segmented video-seg" role="radiogroup" aria-label="Picture">
@@ -230,43 +213,22 @@ export const VideoSettings = {
             <button type="button" role="radio" :aria-checked="s.picture === 'game'" :class="{ on: s.picture === 'game' }" @click="setPicture('game')">Game only</button>
           </div>
           <div v-if="s.picture === 'game'" class="video-inputs">
-            <p v-if="!v || !v.connected" class="video-input-hint">Connect to OBS to choose the game source.</p>
+            <p v-if="!v || !v.connected" class="video-input-hint">Connect to OBS to set up game-only recording.</p>
             <p v-else-if="listError" class="video-input-error">{{ listError }}</p>
             <template v-else-if="lists">
               <div class="video-input-row">
-                <span class="video-input-label">Game source</span>
-                <select :value="s.gameSource || ''" @change="setGameSource($event.target.value)" aria-label="OBS source of the game">
-                  <option value="">Choose…</option>
-                  <option v-for="x in lists.sources" :key="x" :value="x">{{ x }}</option>
-                </select>
-                <span v-if="s.gameSource && lists.sourceRecord && lists.filter" class="video-ready">Ready: Source Record</span>
-                <template v-else-if="s.gameSource && lists.sourceRecord">
-                  <button v-if="!confirmSetup" type="button" class="btn btn-sm" @click="confirmSetup = true">Set up</button>
+                <span v-if="lists.ready" class="video-ready">Ready: {{ lists.filter ? 'Source Record records the game by itself' : 'the game-only scene is shown while SetupMan records' }}</span>
+                <template v-else>
+                  <button v-if="!confirmSetup" type="button" class="btn btn-sm btn-primary" @click="confirmSetup = true">Set up game-only recording</button>
                   <span v-else class="video-confirm">
-                    <span>Add a Source Record filter named “SetupMan video” to {{ s.gameSource }} in OBS? It records only while SetupMan records.</span>
-                    <button type="button" class="btn btn-sm btn-primary" :disabled="settingUp" @click="setupGame">Add filter</button>
+                    <span>Add a scene “SetupMan game only” to OBS with SetupMan's own game capture “SetupMan game”<template v-if="lists.sourceRecord"> and a Source Record filter “SetupMan video” on it, which records only while SetupMan records</template>? Your own scenes and sources stay as they are.</span>
+                    <button type="button" class="btn btn-sm btn-primary" :disabled="settingUp" @click="setupGame">Set up</button>
                     <button type="button" class="btn btn-sm" @click="confirmSetup = false">Cancel</button>
                   </span>
                 </template>
               </div>
-              <p v-if="!lists.sourceRecord" class="video-input-hint">The Source Record plugin is not installed in OBS. With it (obsproject.com, by Exeldro) SetupMan records the game only also while you stream, without switching scenes.</p>
-              <div class="video-input-row">
-                <span class="video-input-label">Game-only scene</span>
-                <select :value="s.gameScene || ''" @change="setGameScene($event.target.value)" aria-label="OBS scene with only the game">
-                  <option value="">None</option>
-                  <option v-for="x in lists.scenes" :key="x" :value="x">{{ x }}</option>
-                </select>
-                <template v-if="s.gameSource && !s.gameScene && !lists.scenes.includes('SetupMan game only')">
-                  <button v-if="!confirmScene" type="button" class="btn btn-sm" @click="confirmScene = true">Make the scene for me</button>
-                  <span v-else class="video-confirm">
-                    <span>Add a scene “SetupMan game only” to OBS with only {{ s.gameSource }} in it, filling the picture? Your own scenes stay as they are.</span>
-                    <button type="button" class="btn btn-sm btn-primary" :disabled="makingScene" @click="makeScene">Make scene</button>
-                    <button type="button" class="btn btn-sm" @click="confirmScene = false">Cancel</button>
-                  </span>
-                </template>
-                <span v-else class="video-input-hint">{{ lists.sourceRecord ? 'Used when Source Record is not set up.' : 'Shown while SetupMan records, never while you stream.' }}</span>
-              </div>
-              <p v-if="!s.gameSource && !s.gameScene" class="video-input-hint">Choose the game source above and SetupMan can make the game-only scene for you.</p>
+              <p v-if="!lists.sourceRecord" class="video-input-hint">The Source Record plugin is not installed in OBS. With it SetupMan records the game also while you stream, without switching scenes. After installing it, restart OBS and press Set up again.</p>
+              <p v-if="lists.ready && lists.sourceRecord && !lists.filter" class="video-input-hint"><button type="button" class="btn btn-sm" :disabled="settingUp" @click="setupGame">Add the Source Record filter</button></p>
             </template>
             <p v-if="v && v.pictureNote" class="video-input-hint" role="status">Last recording: {{ v.pictureNote }}</p>
           </div>

@@ -32,11 +32,18 @@ const (
 	videoReqWait  = 3 * time.Second  // one OBS request
 	videoAnchorN  = 5                // first recording-status readings used to place the video in time
 	videoAnchorOK = 150 * time.Millisecond
+	// videoDriftN: this many readings in a row that put the first frame elsewhere (OBS dropped frames)
+	// move it for the laps that follow; logged once.
+	videoDriftN = 5
 )
 
 // videoPitStop: auto mode stops a recording after the car was this long in the pits or the menus
 // (outside races), or this long after a stage run is over (D-299, was 30 s).
 var videoPitStop = 10 * time.Second
+
+// videoAnchorFrom: OBS reports a running time that lags about a second until its first frames are written
+// (rig 2026-12-08, D-302): readings below this running time (ms) are not used to place the video in time.
+var videoAnchorFrom int64 = 2000
 
 // videoConfirm: a recording SetupMan started must be running in OBS within this time (a variable for tests).
 var videoConfirm = 10 * time.Second
@@ -126,6 +133,7 @@ type videoCtl struct {
 	heldGame  string    // the game of that session
 	startFail time.Time // auto mode: the last start that failed (or a recording OBS ended at once)
 	fails     int       // failed starts in a row: the wait before the next try doubles (15 s … 4 min)
+	aimed     string    // the window SetupMan's game capture was last pointed at ("" after a reconnect)
 	srFailed  bool      // Source Record wrote no file: OBS's recording is used until OBS reconnects or Settings are saved (D-300)
 	lostRec   *videoRec // the recording in progress when the connection to OBS broke; picked up again on reconnect
 	sessions  map[string]int64
@@ -173,6 +181,7 @@ type videoRec struct {
 	started time.Time // when SetupMan saw it start
 	anchors int       // recording-status readings used for the time of the first frame
 	bestRTT time.Duration
+	drift   []time.Duration // readings in a row that put the first frame elsewhere
 	laps    int
 	pathAt  time.Time // when to look for the file in the video folder
 	// confirmed: OBS reported it running (a recording SetupMan just asked for may not be yet)
@@ -366,7 +375,7 @@ func (v *videoCtl) handle(m videoMsg) {
 	case m.apply:
 		old := v.cfg
 		v.cfg = v.l.Settings().Video
-		v.srFailed = false // the user may have fixed what stopped Source Record
+		v.srFailed, v.aimed = false, "" // the user may have fixed what stopped Source Record
 		v.showConfig()
 		if !v.cfg.Enabled {
 			if v.cur != nil && v.cur.owned {
@@ -442,7 +451,7 @@ func (v *videoCtl) connect(now bool) error {
 		v.setStatus(func(s *VideoStatus) { s.Connected, s.Error = false, err.Error() })
 		return err
 	}
-	v.cli, v.ver, v.srFailed = c, ver, false
+	v.cli, v.ver, v.srFailed, v.aimed = c, ver, false, ""
 	log.Printf("lap video: connected to OBS %s (obs-websocket %s)", ver.OBS, ver.WebSocket)
 	v.refresh(ctx)
 	// a recording that is already going: SetupMan's own (it restarted) or the user's
@@ -462,7 +471,7 @@ func (v *videoCtl) connect(now bool) error {
 		if own != nil && own.Mode == recSource {
 			// SetupMan restarted during a Source Record recording: stop SetupMan's own filter and close the
 			// row; OBS's main recording (if any) is the user's, never SetupMan's
-			if _, err := c.Vendor(ctx, "source-record", "record_stop", map[string]any{"source": v.cfg.GameSource, "filter": srFilter}); err != nil {
+			if _, err := c.Vendor(ctx, "source-record", "record_stop", map[string]any{"source": GameInputName, "filter": srFilter}); err != nil {
 				log.Printf("lap video: stopping Source Record after a restart: %v", err)
 			}
 			v.closeOld(*own)
@@ -710,11 +719,17 @@ func (v *videoCtl) start(gameID string, session int64) error {
 			v.setStatus(func(s *VideoStatus) { s.Error = "the video folder can't be created: " + err.Error() })
 			return err
 		}
-		if err := v.startSource(ctx, gameID, session, dir); !errors.Is(err, errSRNoFile) {
+		if err := v.startSource(gameID, session, dir); !errors.Is(err, errSRNoFile) {
 			return err
 		}
-		how = v.pictureNow(ctx) // Source Record wrote nothing: OBS records instead, and says why (D-300)
-		log.Printf("lap video: %s", how.note)
+		// Source Record wrote nothing: OBS records instead, and says why (D-300); its wait used up the request time
+		cancel()
+		ctx, cancel = v.ctx()
+		defer cancel()
+		how = v.pictureNow(ctx)
+		if how.note != "" {
+			log.Printf("lap video: %s", how.note)
+		}
 		v.setStatus(func(s *VideoStatus) { s.PictureNote = how.note })
 	}
 	st, err := v.cli.RecordStatus(ctx)
@@ -731,8 +746,9 @@ func (v *videoCtl) start(gameID string, session int64) error {
 	}
 	scene := ""
 	if how.mode == recScene {
-		if cur, _, err := v.cli.Scenes(ctx); err == nil && cur != v.cfg.GameScene {
-			if err := v.cli.SetScene(ctx, v.cfg.GameScene); err == nil {
+		v.aim(gameID)
+		if cur, _, err := v.cli.Scenes(ctx); err == nil && cur != GameSceneName {
+			if err := v.cli.SetScene(ctx, GameSceneName); err == nil {
 				scene = cur
 			}
 		}
@@ -844,21 +860,45 @@ func (v *videoCtl) anchor() {
 		return
 	}
 	c.confirmed = true
+	if st.DurationMs < videoAnchorFrom { // the first frames are not written yet: the running time lags
+		return
+	}
 	rtt := t1.Sub(t0)
 	zero := t0.Add(rtt / 2).Add(-time.Duration(st.DurationMs) * time.Millisecond)
-	if c.anchors < videoAnchorN && rtt <= videoAnchorOK && (c.anchors == 0 || rtt < c.bestRTT) {
+	switch {
+	case c.anchors < videoAnchorN:
+		if rtt > videoAnchorOK {
+			return
+		}
+		if c.anchors == 0 || rtt < c.bestRTT {
+			c.bestRTT = rtt
+			c.file.Zero = zero
+			if err := v.l.db.SetVideoZero(c.file.ID, zero); err != nil {
+				log.Printf("lap video: %v", err)
+			}
+		}
 		c.anchors++
-		c.bestRTT = rtt
-		c.file.Zero = zero
-		if err := v.l.db.SetVideoZero(c.file.ID, zero); err != nil {
+	case rtt > videoAnchorOK:
+	default:
+		d := zero.Sub(c.file.Zero)
+		if d <= 250*time.Millisecond && d >= -250*time.Millisecond {
+			c.drift = c.drift[:0]
+			return
+		}
+		c.drift = append(c.drift, d)
+		if len(c.drift) < videoDriftN {
+			return
+		}
+		// OBS dropped or skipped frames: the laps that follow are placed with the new time (the median)
+		ds := append([]time.Duration(nil), c.drift...)
+		sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
+		move := ds[len(ds)/2]
+		c.drift = c.drift[:0]
+		c.file.Zero = c.file.Zero.Add(move)
+		if err := v.l.db.SetVideoZero(c.file.ID, c.file.Zero); err != nil {
 			log.Printf("lap video: %v", err)
 		}
-	} else if c.anchors >= videoAnchorN {
-		if d := zero.Sub(c.file.Zero); d > 250*time.Millisecond || d < -250*time.Millisecond {
-			log.Printf("lap video: recording %d is %v off the clock (OBS skipped or dropped frames?)", c.file.ID, d.Round(time.Millisecond))
-		}
-	} else if rtt <= videoAnchorOK {
-		c.anchors++
+		log.Printf("lap video: recording %d is %v off the clock (OBS skipped or dropped frames?): the next laps are placed accordingly", c.file.ID, move.Round(time.Millisecond))
 	}
 }
 
@@ -887,7 +927,7 @@ func (v *videoCtl) placeLap(s *videoSnap, lp videoLap) {
 		ctx, cancel := v.ctx()
 		name := fmt.Sprintf("Lap %d", s.completed+1)
 		if c.mode == recSource {
-			v.cli.Vendor(ctx, "source-record", "record_add_chapter", map[string]any{"source": v.cfg.GameSource, "filter": srFilter, "chapter_name": name})
+			v.cli.Vendor(ctx, "source-record", "record_add_chapter", map[string]any{"source": GameInputName, "filter": srFilter, "chapter_name": name})
 		} else if v.ver.Has("CreateRecordChapter") {
 			_ = v.cli.RecordChapter(ctx, name)
 		}
@@ -1249,32 +1289,6 @@ func (l *Library) LapVideos(lapIDs []int64) (map[int64]LapVideo, error) {
 		}
 		out[id] = LapVideo{LapID: id, FileID: v.FileID, StartMs: v.StartMs + int64(d+v.File.Delay), LapMs: v.LapMs, Starred: v.Starred,
 			DelayMs: v.File.Delay, Ready: v.File.Status == store.VideoDone && v.File.Path != "", Format: v.File.Format}
-	}
-	return out, nil
-}
-
-// FileLapVideos returns every lap placed in one recording, oldest first, with the same start times
-// as LapVideos (both delays included): auto sync looks at all of them (D-296).
-func (l *Library) FileLapVideos(fileID int64) ([]LapVideo, error) {
-	if l.db == nil {
-		return nil, os.ErrNotExist
-	}
-	f, err := l.db.VideoFile(fileID)
-	if err != nil {
-		return nil, err
-	}
-	laps, err := l.db.VideoLapsOfFile(fileID)
-	if err != nil {
-		return nil, err
-	}
-	d := l.Settings().Video.DelayMs
-	if f.Kind == "pack" {
-		d = 0
-	}
-	out := make([]LapVideo, 0, len(laps))
-	for _, v := range laps {
-		out = append(out, LapVideo{LapID: v.LapID, FileID: fileID, StartMs: v.StartMs + int64(d+f.Delay), LapMs: v.LapMs, Starred: v.Starred,
-			DelayMs: f.Delay, Ready: f.Status == store.VideoDone && f.Path != "", Format: f.Format})
 	}
 	return out, nil
 }

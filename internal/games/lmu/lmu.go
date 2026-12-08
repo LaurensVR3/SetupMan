@@ -229,3 +229,6 @@ func trackName(folder string) string {
 	}
 	return gamekit.Words(folder)
 }
+
+// Programs are the game's program file names (lap video's game capture, D-301).
+func (g *Game) Programs() []string { return []string{exe} }

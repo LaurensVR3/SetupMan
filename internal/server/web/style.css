@@ -1350,7 +1350,7 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .pk-check { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; cursor: pointer; overflow-wrap: anywhere; }
 .pk-track { margin-top: 10px; }
 .pk-track-head { display: flex; gap: 12px; align-items: baseline; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
-.pk-laps { max-height: 420px; overflow: auto; }
+.pk-laps { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
 .pk-changes ul { margin: 4px 0 8px; padding-left: 20px; }
 @media (max-width: 860px) { .pk-layout { grid-template-columns: minmax(0, 1fr); } .pk-side { position: static; } }
 .sess-fix { max-width: 100%; flex-wrap: wrap; }
@@ -1486,3 +1486,6 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .ta-sync-unit { font-size: 12px; margin-right: 2px; }
 .ta-keep.on { color: var(--dup); font-weight: 600; }
 .ta-lap-novideo { color: var(--ink-3); }
+.pk-lap-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.pk-laps .tt-table tbody tr { cursor: pointer; }
+.pk-laps .tt-table td.tt-pick input { accent-color: var(--lap-0); width: 16px; height: 16px; }

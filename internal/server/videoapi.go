@@ -21,14 +21,12 @@ func (s *Server) registerVideo() {
 	s.mux.HandleFunc("POST /api/video/record", s.handleVideoRecord)
 	s.mux.HandleFunc("POST /api/video/obs-settings", s.handleVideoFixOBS)
 	s.mux.HandleFunc("POST /api/video/learn", s.handleVideoLearn)
-	s.mux.HandleFunc("GET /api/video/obs-lists", s.handleVideoOBSLists)
+	s.mux.HandleFunc("GET /api/video/game-setup", s.handleVideoGameState)
 	s.mux.HandleFunc("POST /api/video/game-setup", s.handleVideoGameSetup)
-	s.mux.HandleFunc("POST /api/video/game-scene", s.handleVideoGameScene)
 	s.mux.HandleFunc("GET /api/video/laps", s.handleLapVideos)
 	s.mux.HandleFunc("PUT /api/video/laps/{id}/star", s.handleStarLapVideo)
 	s.mux.HandleFunc("PUT /api/video/files/{id}/delay", s.handleVideoDelay)
 	s.mux.HandleFunc("GET /api/video/files/{id}", s.handleVideoFile)
-	s.mux.HandleFunc("GET /api/video/files/{id}/laps", s.handleVideoFileLaps)
 }
 
 func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request) {
@@ -174,62 +172,24 @@ func (s *Server) handleVideoLearn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, b)
 }
 
-// handleVideoOBSLists returns OBS's scenes and sources for the game-only choices.
-func (s *Server) handleVideoOBSLists(w http.ResponseWriter, r *http.Request) {
-	lists, err := s.lib.VideoOBSLists()
+// handleVideoGameState says how far game-only recording is set up in OBS (D-301).
+func (s *Server) handleVideoGameState(w http.ResponseWriter, r *http.Request) {
+	st, err := s.lib.VideoGameSetup()
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, lists)
+	writeJSON(w, http.StatusOK, st)
 }
 
-// handleVideoGameSetup adds SetupMan's Source Record filter to an OBS source (confirmed on the page).
+// handleVideoGameSetup sets up game-only recording in OBS: SetupMan's scene, game capture and Source Record
+// filter (confirmed on the page, D-301).
 func (s *Server) handleVideoGameSetup(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Source string `json:"source"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Source) == "" {
-		writeError(w, http.StatusBadRequest, "Choose the OBS source of the game first.")
-		return
-	}
-	if err := s.lib.VideoSetupGame(req.Source); err != nil {
-		writeError(w, http.StatusConflict, err.Error())
-		return
-	}
-	lists, _ := s.lib.VideoOBSLists()
-	writeJSON(w, http.StatusOK, lists)
-}
-
-// handleVideoGameScene makes the game-only scene in OBS from one source (confirmed on the page, D-299).
-func (s *Server) handleVideoGameScene(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Source string `json:"source"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Source) == "" {
-		writeError(w, http.StatusBadRequest, "Choose the OBS source of the game first.")
-		return
-	}
-	scene, err := s.lib.VideoMakeGameScene(req.Source)
+	st, err := s.lib.VideoSetupGame()
 	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	lists, _ := s.lib.VideoOBSLists()
-	writeJSON(w, http.StatusOK, map[string]any{"scene": scene, "lists": lists})
+	writeJSON(w, http.StatusOK, st)
 }
 
-// handleVideoFileLaps lists every lap placed in one recording (auto sync, D-296).
-func (s *Server) handleVideoFileLaps(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(r)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "No such video.")
-		return
-	}
-	laps, err := s.lib.FileLapVideos(id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "No such video.")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"laps": laps})
-}

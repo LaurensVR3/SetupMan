@@ -541,3 +541,6 @@ func (g *Game) TrackFolder(id string) string {
 	}
 	return id
 }
+
+// Programs are the game's program file names (lap video's game capture, D-301).
+func (g *Game) Programs() []string { return exes }

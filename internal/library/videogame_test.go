@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"setupman/internal/game"
+	"setupman/internal/games/gamekit"
 	"setupman/internal/obs/obstest"
 	"setupman/internal/settings"
 	"setupman/internal/store"
@@ -33,13 +34,14 @@ func gameOnlyLib(t *testing.T, plugin bool) (*Library, *settings.Store, *obstest
 	return l, st, fake, dir
 }
 
-// With Source Record: the filter is added only on request, then the game is recorded by it while
-// OBS's own recording stays off (the user's stream and recordings are untouched).
+// With Source Record: Set up (on request) adds SetupMan's scene, its own game capture and the filter on it
+// (D-301); then the game is recorded by Source Record while OBS's own recording stays off (the user's
+// stream and recordings are untouched).
 func TestVideoGameOnlySourceRecord(t *testing.T) {
-	l, st, fake, dir := gameOnlyLib(t, true)
-	lists, err := l.VideoOBSLists()
-	if err != nil || !lists.SourceRecord || len(lists.Sources) != 2 || len(lists.Scenes) != 2 || lists.Filter {
-		t.Fatalf("lists %+v %v", lists, err)
+	l, _, fake, dir := gameOnlyLib(t, true)
+	gs, err := l.VideoGameSetup()
+	if err != nil || !gs.SourceRecord || gs.Scene || gs.Filter || gs.Ready {
+		t.Fatalf("before setting up: %+v %v", gs, err)
 	}
 	// not set up yet: what OBS shows, and it says why
 	if err := l.VideoRecord(true); err != nil {
@@ -50,15 +52,14 @@ func TestVideoGameOnlySourceRecord(t *testing.T) {
 	}
 	l.VideoRecord(false)
 
-	if err := l.VideoSetupGame("Game Capture"); err != nil {
-		t.Fatal(err)
+	if gs, err = l.VideoSetupGame(); err != nil || !gs.Ready || !gs.Filter || !gs.Scene {
+		t.Fatalf("after setting up: %+v %v", gs, err)
 	}
-	s := st.Load()
-	s.Video.GameSource = "Game Capture"
-	st.Save(s)
-	l.Apply()
-	if lists, _ = l.VideoOBSLists(); !lists.Filter {
-		t.Fatal("the filter is not seen after setting it up")
+	if items := fake.ItemsOf(GameSceneName); len(items) != 1 || items[0] != GameInputName {
+		t.Fatalf("SetupMan's scene holds %v", items)
+	}
+	if set := fake.InputSet[GameInputName]; set["method"] != float64(2) {
+		t.Fatalf("game capture settings %v", set)
 	}
 	if err := l.VideoRecord(true); err != nil {
 		t.Fatal(err)
@@ -68,6 +69,9 @@ func TestVideoGameOnlySourceRecord(t *testing.T) {
 	}
 	if vs := l.VideoStatus(); !vs.Recording || !vs.Owned || vs.PictureNote != "" {
 		t.Fatalf("status %+v", vs)
+	}
+	if set := fake.FilterSet[GameInputName+"/"+srFilter]; set["encoder"] != "nvenc" || set["keyint_sec"] != float64(1) {
+		t.Fatalf("filter settings %v", set)
 	}
 	file := fake.SourceRecording()
 	if err := l.VideoRecord(false); err != nil {
@@ -83,21 +87,22 @@ func TestVideoGameOnlySourceRecord(t *testing.T) {
 	if _, err := os.Stat(file); err != nil {
 		t.Fatal(err)
 	}
+	// setting up again changes nothing
+	if gs, err = l.VideoSetupGame(); err != nil || !gs.Ready || len(fake.ItemsOf(GameSceneName)) != 1 {
+		t.Fatalf("again: %+v %v, scene %v", gs, err, fake.ItemsOf(GameSceneName))
+	}
 }
 
-// Without the plugin: the game-only scene is shown while recording and the usual one afterwards;
-// never while streaming, and when streaming starts the usual scene comes back at once.
+// Without the plugin: Set up makes SetupMan's scene with its game capture; it is shown while recording and
+// the usual one afterwards; never while streaming, and when streaming starts the usual scene comes back.
 func TestVideoGameOnlyScene(t *testing.T) {
-	l, st, fake, _ := gameOnlyLib(t, false)
-	if err := l.VideoSetupGame("Game Capture"); err == nil {
-		t.Error("filter set up without the plugin")
+	l, _, fake, _ := gameOnlyLib(t, false)
+	gs, err := l.VideoSetupGame()
+	if err != nil || !gs.Ready || gs.Filter || gs.SourceRecord {
+		t.Fatalf("set up without the plugin: %+v %v", gs, err)
 	}
-	s := st.Load()
-	s.Video.GameScene = "Game only"
-	st.Save(s)
-	l.Apply()
 	l.VideoRecord(true)
-	if !fake.Recording() || fake.CurrentScene() != "Game only" {
+	if !fake.Recording() || fake.CurrentScene() != GameSceneName {
 		t.Fatalf("recording %v in scene %q", fake.Recording(), fake.CurrentScene())
 	}
 	l.VideoRecord(false)
@@ -114,7 +119,7 @@ func TestVideoGameOnlyScene(t *testing.T) {
 	fake.SetStreaming(false)
 	// streaming starts during a game-only recording
 	l.VideoRecord(true)
-	waitFor(t, "the game-only scene", func() bool { return fake.CurrentScene() == "Game only" })
+	waitFor(t, "the game-only scene", func() bool { return fake.CurrentScene() == GameSceneName })
 	fake.SetStreaming(true)
 	waitFor(t, "the usual scene back for the stream", func() bool { return fake.CurrentScene() == "Stream" })
 	if !fake.Recording() {
@@ -123,36 +128,66 @@ func TestVideoGameOnlyScene(t *testing.T) {
 	l.VideoRecord(false)
 }
 
-// Without the plugin SetupMan makes the game-only scene on request (D-299): one new scene with
-// only the chosen source; asking again leaves it as it is; an unknown source is refused.
-func TestVideoMakeGameScene(t *testing.T) {
-	l, _, fake, _ := gameOnlyLib(t, false)
-	if _, err := l.VideoMakeGameScene("No such source"); err == nil {
-		t.Error("a scene was made from a source OBS doesn't have")
-	}
-	name, err := l.VideoMakeGameScene("Game Capture")
-	if err != nil || name != GameSceneName {
-		t.Fatalf("scene %q, %v", name, err)
-	}
-	if items := fake.ItemsOf(GameSceneName); len(items) != 1 || items[0] != "Game Capture" {
-		t.Fatalf("scene holds %v", items)
-	}
-	lists, err := l.VideoOBSLists()
-	if err != nil {
+// An older version's setup (D-299/D-300): SetupMan's scene held the user's own source, and SetupMan's
+// filter was on it. Set up takes the source out of SetupMan's scene (it stays in OBS) and removes the old
+// filter; the user's own scenes are untouched.
+func TestVideoSetupGameOlderSetup(t *testing.T) {
+	l, st, fake, _ := gameOnlyLib(t, true)
+	fake.SceneList = []string{"Stream", "Game only", GameSceneName}
+	fake.SceneItems = map[string][]string{GameSceneName: {"Game Capture"}}
+	fake.Filters = map[string]string{"Game Capture/" + srFilter: srKind}
+	fake.FilterSet = map[string]map[string]any{"Game Capture/" + srFilter: {}}
+	s := st.Load()
+	s.Video.GameSource, s.Video.GameScene = "Game Capture", GameSceneName
+	st.Save(s)
+	l.Apply()
+	if _, err := l.VideoSetupGame(); err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, s := range lists.Scenes {
-		found = found || s == GameSceneName
+	if items := fake.ItemsOf(GameSceneName); len(items) != 2 || items[0] != "" || items[1] != GameInputName {
+		t.Fatalf("SetupMan's scene holds %v", items)
 	}
-	if !found {
-		t.Fatalf("scenes %v", lists.Scenes)
+	if _, old := fake.Filters["Game Capture/"+srFilter]; old {
+		t.Error("the old filter is still on the user's source")
 	}
-	if _, err := l.VideoMakeGameScene("Game Capture"); err != nil {
-		t.Fatal(err)
+	if _, ok := fake.Filters[GameInputName+"/"+srFilter]; !ok {
+		t.Error("no filter on SetupMan's game capture")
 	}
-	if items := fake.ItemsOf(GameSceneName); len(items) != 1 {
-		t.Fatalf("asking again changed the scene: %v", items)
+}
+
+func TestOBSWindow(t *testing.T) {
+	w := gamekit.Window{Title: "AC2  ", Class: "UnrealWindow", Exe: "AC2-Win64-Shipping.exe"}
+	if got := obsWindow(w); got != "AC2  :UnrealWindow:AC2-Win64-Shipping.exe" {
+		t.Errorf("got %q", got)
+	}
+	w = gamekit.Window{Title: "Race #1: Spa", Class: "x", Exe: "a.exe"}
+	if got := obsWindow(w); got != "Race #221#3A Spa:x:a.exe" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// Source Record's encoder (D-302): the make of OBS's own; HEVC for a picture wider than H.264 takes;
+// scaled down only when no HEVC encoder is known.
+func TestSREncoder(t *testing.T) {
+	for _, c := range []struct {
+		obs   string
+		w, h  int
+		enc   string
+		scale bool
+	}{
+		{"obs_nvenc_h264_tex", 5120, 1440, "nvenc_hevc", false}, // the rig
+		{"obs_nvenc_h264_tex", 2560, 1080, "nvenc", false},
+		{"nvenc", 1920, 1080, "nvenc", false},
+		{"h264_texture_amf", 7680, 1440, "amd_hevc", false},
+		{"amd", 2560, 1440, "amd", false},
+		{"obs_qsv11_v2", 5120, 1440, "qsv_av1", false},
+		{"obs_x264", 5120, 1440, "x264", true},
+		{"", 1920, 1080, "x264", false},
+	} {
+		enc, scale := srEncoder(c.obs, c.w, c.h)
+		if enc != c.enc || scale != c.scale {
+			t.Errorf("srEncoder(%q, %d, %d) = %q, %v; want %q, %v", c.obs, c.w, c.h, enc, scale, c.enc, c.scale)
+		}
 	}
 }
 
@@ -202,24 +237,21 @@ func TestFitInside(t *testing.T) {
 	}
 }
 
-// startGameOnly sets up Source Record on "Game Capture" (D-300 tests).
-func startGameOnly(t *testing.T, l *Library, st *settings.Store) {
+// startGameOnly sets up game-only recording with Source Record (D-300 tests).
+func startGameOnly(t *testing.T, l *Library) {
 	t.Helper()
-	if err := l.VideoSetupGame("Game Capture"); err != nil {
+	if _, err := l.VideoSetupGame(); err != nil {
 		t.Fatal(err)
 	}
-	s := st.Load()
-	s.Video.GameSource = "Game Capture"
-	st.Save(s)
-	l.Apply()
 }
 
-// A game picture wider than the encoder takes (5120 × 1440 on the rig, D-300) is scaled down to fit
-// OBS's output size, so Source Record does write a file.
+// A game picture wider than H.264 takes (5120 × 1440 on the rig): NVENC H.264 refused it even scaled down
+// (rig 2026-12-08), so Source Record records it at full size with HEVC (D-302); a game that fits is
+// recorded with H.264. Without a known HEVC encoder the picture is scaled down to OBS's output size.
 func TestVideoGameOnlySuperWide(t *testing.T) {
-	l, st, fake, dir := gameOnlyLib(t, true)
+	l, _, fake, dir := gameOnlyLib(t, true)
 	fake.SourceW, fake.SourceH = 5120, 1440
-	startGameOnly(t, l, st)
+	startGameOnly(t, l)
 	if err := l.VideoRecord(true); err != nil {
 		t.Fatal(err)
 	}
@@ -227,8 +259,9 @@ func TestVideoGameOnlySuperWide(t *testing.T) {
 	if file == "" || filepath.Dir(file) != dir || fake.Recording() {
 		t.Fatalf("Source Record writes %q, OBS records %v", file, fake.Recording())
 	}
-	if set := fake.FilterSet["Game Capture/"+srFilter]; set["scale"] != true || set["resolution"] != "2560x720" {
-		t.Fatalf("filter settings %v, want scaled to 2560x720", set)
+	key := GameInputName + "/" + srFilter
+	if set := fake.FilterSet[key]; set["encoder"] != "nvenc_hevc" || set["scale"] != nil {
+		t.Fatalf("filter settings %v, want HEVC at full size", set)
 	}
 	if vs := l.VideoStatus(); !vs.Recording || vs.PictureNote != "" {
 		t.Fatalf("status %+v", vs)
@@ -239,13 +272,26 @@ func TestVideoGameOnlySuperWide(t *testing.T) {
 		t.Fatalf("files %+v, want one at %s", files, file)
 	}
 
-	// a game that fits is recorded at its own size
+	// a game that fits is recorded with H.264 at its own size
 	fake.SourceW, fake.SourceH = 1920, 1080
 	if err := l.VideoRecord(true); err != nil {
 		t.Fatal(err)
 	}
-	if set := fake.FilterSet["Game Capture/"+srFilter]; set["scale"] != false {
-		t.Fatalf("filter settings %v, want no scaling", set)
+	if set := fake.FilterSet[key]; set["encoder"] != "nvenc" || set["scale"] != nil {
+		t.Fatalf("filter settings %v, want H.264 without scaling", set)
+	}
+	l.VideoRecord(false)
+
+	// OBS records with x264: scaled down to OBS's output size
+	fake.SourceW, fake.SourceH, fake.RecEncoder = 5120, 1440, "x264"
+	if err := l.VideoRecord(true); err != nil {
+		t.Fatal(err)
+	}
+	if set := fake.FilterSet[key]; set["encoder"] != "x264" || set["scale"] != true || set["resolution"] != "2560x720" {
+		t.Fatalf("filter settings %v, want x264 scaled to 2560x720", set)
+	}
+	if fake.SourceRecording() == "" {
+		t.Fatal("Source Record writes nothing")
 	}
 	l.VideoRecord(false)
 }
@@ -257,9 +303,9 @@ func TestVideoGameOnlyNoFile(t *testing.T) {
 	old := srWait
 	srWait = 300 * time.Millisecond
 	defer func() { srWait = old }()
-	l, st, fake, _ := gameOnlyLib(t, true)
+	l, _, fake, _ := gameOnlyLib(t, true)
 	fake.SourceFail = true
-	startGameOnly(t, l, st)
+	startGameOnly(t, l)
 	if err := l.VideoRecord(true); err != nil {
 		t.Fatal(err)
 	}
@@ -271,8 +317,8 @@ func TestVideoGameOnlyNoFile(t *testing.T) {
 	}
 	l.VideoRecord(false)
 	all, _ := l.db.VideoFilesByStatus(store.VideoDone)
-	if len(all) != 1 || all[0].Mode != recMain {
-		t.Fatalf("files %+v, want only OBS's recording", all)
+	if len(all) != 1 || all[0].Mode != recScene { // OBS records SetupMan's game-only scene
+		t.Fatalf("files %+v, want only OBS's recording of the game-only scene", all)
 	}
 
 	// the next recording goes straight to OBS (no wait for Source Record again)
@@ -295,6 +341,45 @@ func TestVideoGameOnlyNoFile(t *testing.T) {
 	}
 	if fake.SourceRecording() == "" || l.VideoStatus().PictureNote != "" {
 		t.Fatalf("Source Record writes %q, note %q", fake.SourceRecording(), l.VideoStatus().PictureNote)
+	}
+	l.VideoRecord(false)
+}
+
+// OBS reports a running time that lags until its first frames are written (rig 2026-12-08, D-302): such
+// readings don't place the video in time. Later, when OBS drops frames, readings that stay off for a
+// while move the time for the laps that follow.
+func TestVideoAnchorAfterFirstFrames(t *testing.T) {
+	oldFrom := videoAnchorFrom
+	videoAnchorFrom = 400
+	defer func() { videoAnchorFrom = oldFrom }()
+	l, _, fake, _ := gameOnlyLib(t, false)
+	fake.SetLag(300 * time.Millisecond)
+	if err := l.VideoRecord(true); err != nil {
+		t.Fatal(err)
+	}
+	v := l.video()
+	read := func(n int) time.Time {
+		for range n {
+			time.Sleep(60 * time.Millisecond)
+			v.ask(videoMsg{fn: func() error { v.anchor(); return nil }})
+		}
+		files, _ := l.db.VideoFilesByStatus(store.VideoRecording)
+		if len(files) != 1 {
+			t.Fatalf("recordings %+v", files)
+		}
+		return files[0].Zero
+	}
+	// a reading in the first moments would put the first frame 300 ms early
+	want := fake.StartedAt().Add(300 * time.Millisecond)
+	if d := read(12 + videoAnchorN).Sub(want); d < -60*time.Millisecond || d > 60*time.Millisecond {
+		t.Fatalf("first frame %v off", d)
+	}
+	// OBS drops 600 ms of frames: after a few readings the next laps are placed with the new time
+	time.Sleep(time.Second) // the running time stays above videoAnchorFrom with the larger lag
+	fake.SetLag(900 * time.Millisecond)
+	want = want.Add(600 * time.Millisecond)
+	if d := read(videoDriftN + 1).Sub(want); d < -60*time.Millisecond || d > 60*time.Millisecond {
+		t.Fatalf("after the dropped frames: %v off", d)
 	}
 	l.VideoRecord(false)
 }
