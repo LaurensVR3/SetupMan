@@ -27,8 +27,7 @@
 </p>
 
 > [!NOTE]
-> **Built on a real sim rig and driven every day.** Since November 2026 SetupMan has run next to ACC, AC, AC EVO, AC Rally
-> and Le Mans Ultimate on the developer's rig, in practice and in online ACC races on Low Fuel Motorsport: more than 500 laps
+> SetupMan runs next to ACC, AC, AC EVO, AC Rally and Le Mans Ultimate on the developer's sim rig, in practice and in online ACC races on Low Fuel Motorsport: more than 500 laps
 > and 90 sessions recorded, 900 setups kept with every version, 1,200 telemetry files (22 GB) and the first lap videos. Every
 > change passes more than 400 automated tests and a rig test list of about 100 checks, and every design decision is written down
 > (300+ in the [spec](SetupMan%20Spec.md)). The screenshots on this page are the developer's own data.
