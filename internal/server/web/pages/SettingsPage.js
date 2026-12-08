@@ -14,7 +14,9 @@ import { ExtBadge, openPackFile } from "../components/DataPack.js";
 import { lapTime } from "../components/LapTimes.js";
 import { VideoSettings } from "../components/VideoSettings.js";
 
-const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemetry"], ["video", "Video telemetry"], ["compare", "Comparing & history"], ["backups", "Backups & bin"], ["packs", "Data packs"], ["platforms", "External platforms"], ["network", "Network"], ["about", "About"]];
+// Settings → Telemetry in three parts (owner 2026-12-08, D-306)
+const TELE_TABS = [["3d", "3D track view"], ["games", "Games"], ["video", "Video"]];
+const TABS = [["general", "General"], ["games", "Games"], ["telemetry", "Telemetry"], ["compare", "Comparing & history"], ["backups", "Backups & bin"], ["packs", "Data packs"], ["platforms", "External platforms"], ["network", "Network"], ["about", "About"]];
 
 // External platforms: key = its place in the settings. A new platform is one entry here and one field in settings.go.
 const PLATFORMS = [
@@ -53,8 +55,11 @@ export const SettingsPage = {
     const checks = reactive({});            // folder check results, per game
     const route = useRoute();
     const router = useRouter();
-    const tab = computed(() => (TABS.some((t) => t[0] === route.query.tab) ? route.query.tab : "general"));
-    const setTab = (t) => router.replace({ query: { ...route.query, tab: t === "general" ? undefined : t, game: undefined } });
+    // an older link to the Video telemetry tab (?tab=video) opens Telemetry → Video
+    const tab = computed(() => (route.query.tab === "video" ? "telemetry" : TABS.some((t) => t[0] === route.query.tab) ? route.query.tab : "general"));
+    const setTab = (t) => router.replace({ query: { ...route.query, tab: t === "general" ? undefined : t, game: undefined, sub: undefined } });
+    const teleTab = computed(() => (route.query.tab === "video" ? "video" : TELE_TABS.some((t) => t[0] === route.query.sub) ? route.query.sub : TELE_TABS[0][0]));
+    const setTeleTab = (t) => router.replace({ query: { ...route.query, tab: "telemetry", sub: t === TELE_TABS[0][0] ? undefined : t } });
     // Games tab: one tab per game (user request), in the address as &game=acc. Default: the
     // first game found on this PC.
     const gameTab = computed(() => {
@@ -550,7 +555,7 @@ export const SettingsPage = {
     return { save, issueUrl, PLATFORMS, platformIds, savePlatform, mapTilerKey, showKey, saveMapTiler, keptPhotos, trackLabel, kb, deleteKept, teleGames, initials, saveInitials, FOUR, SINGLE, label, tempAuthors, tempWords, newWord, addWordRule, removeRule, defaultRule, ownRule, setTempRule, fitText, s, games, draft, checks, saved, error, picker, setTheme, setVisibility, setLogos, setThreshold, useFolder, browse, picked, visLabel,
       hist, preview, applyHistory, countNodes, setEndurance, autostart, setAutostart,
       manage, setManaged, setTidy, setAutoRename, teleLapsDlg, teleLapsGame, openTeleLaps, backups, backupBusy, createBackup, allBackups, backUpNow, downloadFull, plural, bfGame, setBfTele, teleBack, teleBackDlg, askTeleBack, doTeleBack, binGames, confirmDlg, restore, askRestore, closeRestore, doRestore, dateTime,
-      teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, markThisPC, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, target, setTarget, setPitStill, TABS, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
+      teleValue, useTeleFolder, browseTele, setExtraLog, bf, useBf, runBf, browseBf, restoreBf, full, fullDlg, size, createFull, uploadFull, askFull, doFull, bin, undelete, binDlg, askBin, doBin, openFolder, markThisPC, network, setNetwork, setPort, setHostName, pinDlg, askRequirePin, setRequirePin, target, setTarget, setPitStill, TABS, TELE_TABS, teleTab, setTeleTab, FEATURE_GAMES, FEATURES, packs, packDlg, askRemovePack, removePack, openPack, packText, tab, setTab, gameTab, setGameTab, app: computed(() => store.app) };
   },
   template: `
     <main class="page page-narrow">
@@ -734,9 +739,13 @@ export const SettingsPage = {
           </article>
         </section>
 
-        <VideoSettings v-if="tab === 'video'" :save="save" />
+        <nav v-if="tab === 'telemetry'" class="tabs tabs-sub" role="tablist" aria-label="Telemetry">
+          <button v-for="t in TELE_TABS" :key="t[0]" type="button" role="tab" :aria-selected="teleTab === t[0]" :class="{ on: teleTab === t[0] }" @click="setTeleTab(t[0])">{{ t[1] }}</button>
+        </nav>
 
-        <section v-if="tab === 'telemetry'" class="settings-section">
+        <VideoSettings v-if="tab === 'telemetry' && teleTab === 'video'" :save="save" />
+
+        <section v-if="tab === 'telemetry' && teleTab === '3d'" class="settings-section">
           <h2>3D track view</h2>
             <div class="setting setting-stack">
               <div class="setting-text">
@@ -757,7 +766,7 @@ export const SettingsPage = {
             </div>
         </section>
 
-        <section v-if="tab === 'telemetry'" class="settings-section">
+        <section v-if="tab === 'telemetry' && teleTab === 'games'" class="settings-section">
           <h2>Telemetry per game</h2>
           <p v-if="!teleGames.length" class="setting-hint">None of your games has telemetry SetupMan can read yet.</p>
           <article v-for="g in teleGames" :key="g.id" class="game-setting">

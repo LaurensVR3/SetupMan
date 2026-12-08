@@ -268,7 +268,7 @@ func (l *Library) cutVideoClips(f *store.VideoFile, laps []store.VideoKeepLap) (
 			return made, bytes, err
 		}
 		clip := &store.VideoFile{Game: f.Game, SessionID: f.SessionID, Path: dst, Owned: true, Zero: f.Zero.Add(res.Start),
-			EndedAt: time.Now(), Status: store.VideoDone, Kind: "clip", Bytes: res.Bytes, SourceID: f.ID, Delay: f.Delay, Format: "mp4", OBS: f.OBS}
+			EndedAt: time.Now(), Status: store.VideoDone, Kind: "clip", Bytes: res.Bytes, SourceID: f.ID, Delay: f.Delay, Sync: f.Sync, Format: "mp4", OBS: f.OBS}
 		if err := l.db.InsertVideoFile(clip); err != nil {
 			os.Remove(dst)
 			return made, bytes, err

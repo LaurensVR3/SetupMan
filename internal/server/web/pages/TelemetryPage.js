@@ -99,7 +99,7 @@ export const TelemetryPage = {
             <p v-if="g.files" class="page-sub">{{ plural(g.files, 'session') }} with {{ plural(g.laps, 'full lap') }} {{ period }}, <template v-if="g.recorded">recorded by SetupMan while you drove {{ g.short }}</template><template v-else>read from {{ g.short }}'s MoTeC files</template>.</p>
             <p v-else-if="g.recorded" class="page-sub">No full laps yet. SetupMan records {{ g.short }}'s telemetry while you drive, and every session appears here after you finish driving.</p>
             <p v-else-if="g.folder" class="page-sub">No full laps yet. {{ g.short }} writes a MoTeC file for every session while its telemetry option is on.</p>
-            <p v-else class="page-sub">{{ g.short }}'s MoTeC folder was not found. Choose it in <router-link to="/settings?tab=telemetry">Settings → Telemetry</router-link>.</p>
+            <p v-else class="page-sub">{{ g.short }}'s MoTeC folder was not found. Choose it in <router-link to="/settings?tab=telemetry&sub=games">Settings → Telemetry → Games</router-link>.</p>
           </div>
           <div class="page-actions">
             <input v-model="q" type="search" class="search" placeholder="Find a track or car" aria-label="Find a track or car">
@@ -167,7 +167,7 @@ export const TelemetryPage = {
         <footer class="tl-foot">
           <p v-if="g.folder">Telemetry folder <code>{{ g.folder }}</code>, {{ bytes(g.diskBytes) }} in {{ g.diskFiles.toLocaleString() }} files.<template v-if="g.recorded"> SetupMan records these files itself while you drive.</template><template v-else> {{ g.short }} saves a session several times while you drive; SetupMan puts the saves of a session together and shows every lap once.</template><template v-if="g.empty">{{ ' ' + plural(g.empty, 'session') }} without a full lap (only an out-lap, or a file without {{ g.short }}'s lap clock, as in the oldest files) {{ g.empty === 1 ? 'is' : 'are' }} not listed.</template></p>
           <p v-if="g.extraOn">Extra telemetry log enabled: SetupMan adds car position, fuel, lap validity, slip, brake pressure, brake wear and ride height while you drive<template v-if="g.extraFiles"> ({{ plural(g.extraFiles, 'session') }} so far, {{ bytes(g.extraBytes) }})</template>.</p>
-          <p v-else>Extra telemetry log disabled. Enable it in <router-link to="/settings?tab=telemetry">Settings → Telemetry</router-link> for car position, fuel and lap validity.</p>
+          <p v-else>Extra telemetry log disabled. Enable it in <router-link to="/settings?tab=telemetry&sub=games">Settings → Telemetry → Games</router-link> for car position, fuel and lap validity.</p>
         </footer>
       </template>
     </main>`,

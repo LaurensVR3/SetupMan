@@ -82,9 +82,14 @@ func TestStage(t *testing.T) {
 			t.Fatalf("%v paused: %+v", step, v)
 		}
 		s.drive(st, 40*time.Second, step, 30, true, true)
+		crossed := s.now                                      // the clock stops on the line
 		v = s.drive(st, 8*time.Second, step, 25, false, true) // over the line, rolling on
 		if v.phase != finished || v.done != 1 || v.lastMs != 100000 {
 			t.Fatalf("%v finished: %+v", step, v)
+		}
+		// the finish is the last reading that saw the clock move, not the one that saw it stand still (D-305)
+		if !v.finishAt.Equal(crossed) {
+			t.Errorf("%v: finish at %v, want %v", step, v.finishAt.Sub(crossed), time.Duration(0))
 		}
 		run := v.run
 		s.drive(st, 10*time.Second, step, 0, false, true)

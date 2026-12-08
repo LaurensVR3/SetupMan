@@ -424,8 +424,10 @@ func (r *liveReader) step(d *driveState) (wait time.Duration) {
 		r.leader(nil)
 		return gameCheckEvery
 	}
-	r.state.Store(d.update(s, time.Now()))
+	now := time.Now()
+	r.state.Store(d.update(s, now))
 	t := s.t
+	t.ReadAt = now
 	r.leader(&t)
 	r.tele.Store(&t)
 	return sampleEvery

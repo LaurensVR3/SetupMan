@@ -25,6 +25,9 @@ type fakeGame struct {
 
 func (f *fakeGame) ID() string   { return "acc" }
 func (f *fakeGame) Name() string { return "Assetto Corsa Competizione" }
+
+// Programs: the game-only capture looks for this program's window (gameOnlyLib finds none unless a test says so).
+func (f *fakeGame) Programs() []string { return []string{"AC2-Win64-Shipping.exe"} }
 func (f *fakeGame) Detect() game.Detection {
 	f.mu.Lock()
 	defer f.mu.Unlock()

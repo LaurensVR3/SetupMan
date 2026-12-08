@@ -1424,7 +1424,17 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .lv-frame { position: relative; margin: 0; min-width: 0; border-radius: 6px; overflow: hidden; background: #000; box-shadow: inset 0 0 0 2px var(--c); }
 .lv-ghost .lv-frame { box-shadow: none; }
 .lv-top { opacity: var(--ghost); pointer-events: none; }
-.lv-diff { opacity: 1; mix-blend-mode: difference; }
+/* Split (owner 2026-12-08, D-306): the left part of the first lap, the right part of the second, the slider moves the line */
+.lv-split { opacity: 1; clip-path: inset(0 0 0 calc(var(--split) * 100%)); }
+/* Auto sync (D-306): marking the lap timer on the first video, and the small video it reads that nobody sees */
+.lv-mark { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; background: rgba(0, 0, 0, .15); }
+.lv-mark i { position: absolute; border: 2px solid #ffd400; background: rgba(255, 212, 0, .12); pointer-events: none; }
+.lv-mark i.lv-mark-old { border-style: dashed; opacity: .7; }
+.lv-scan { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+.lv-sync-busy { font-size: 13px; color: var(--ink-2, #666); font-variant-numeric: tabular-nums; }
+.lv-sync-hint { margin: 0 0 8px; }
+.lv-split-line { grid-area: a; position: relative; z-index: 3; pointer-events: none; }
+.lv-split-line::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--split) * 100%); width: 2px; margin-left: -1px; background: rgba(255, 255, 255, .85); box-shadow: 0 0 3px rgba(0, 0, 0, .6); }
 .video-inputs { display: grid; gap: 10px; }
 .video-input-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .video-input-label { min-width: 140px; font-weight: 600; font-size: 13px; }

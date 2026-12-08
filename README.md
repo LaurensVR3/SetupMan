@@ -131,7 +131,8 @@ The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.co
 - **3D view** on real terrain: circuits, modded tracks, street circuits and rally stages that exist in real life.
 - **Extra telemetry log**: car position, fuel, tyres, slip and more, which the games' own files lack.
 - **Video telemetry** (opt-in) with OBS Studio: SetupMan starts and stops the recording, and Lap analysis plays each lap with its
-  telemetry on the picture, side by side or as an overlay, in step with the graphs. Game only leaves out webcam and overlays, in every game.
+  telemetry on the picture, side by side or as an overlay, in step with the graphs. Auto sync reads the game's own lap timer on the
+  picture (you mark it once). Game only leaves out webcam and overlays, in every game, with the game's sound.
   A disk limit keeps your best and starred laps and removes the rest.
 - **Delete telemetry** you no longer need: files go to the Recycle Bin after you confirm, and laps you want to keep are cut out first.
 

@@ -99,7 +99,7 @@ export const TeleStint = {
       </div>
       <p v-if="error" class="notice notice-error">{{ error }}</p>
       <template v-if="data">
-        <p v-if="!data.hasExtra" class="panel-hint">Brake wear needs SetupMan's extra telemetry log, which records it while you drive (Settings → Telemetry). This session was driven without it<template v-if="hasTemp">; the brake temperatures below come from ACC's own files<template v-if="tempLaps < laps.length">, which kept them for the last {{ tempLaps === 1 ? 'lap' : tempLaps + ' laps' }} of this session only</template></template>.</p>
+        <p v-if="!data.hasExtra" class="panel-hint">Brake wear needs SetupMan's extra telemetry log, which records it while you drive (Settings → Telemetry → Games). This session was driven without it<template v-if="hasTemp">; the brake temperatures below come from ACC's own files<template v-if="tempLaps < laps.length">, which kept them for the last {{ tempLaps === 1 ? 'lap' : tempLaps + ' laps' }} of this session only</template></template>.</p>
         <div v-if="hasPad || hasTemp" class="stint-legend">
           <span v-for="(w, i) in data.wheels" :key="w" :style="{ '--c': 'var(--lap-' + i + ')' }">{{ w }}</span>
         </div>

@@ -47,25 +47,31 @@ type LiveHinter interface {
 // Telemetry is one snapshot of live data, used to record laps per setup (spec D-44, D-48).
 // Fields a game can't provide (or that look implausible) are marked unknown.
 type Telemetry struct {
-	Live          bool    // a session is running (not menu, pause or replay)
-	Off           bool    // no session at all: the game's main menu, e.g. after leaving a server (D-177)
-	Session       string  // "practice", "qualifying", "race", "hotlap", … or ""
-	Stage         bool    // a rally stage, from a start to a finish line: it counts as a lap, and there are no pits (D-228)
-	Car, Track    string  // as the game names them (e.g. "ferrari_296_gt3", "spa")
-	CompletedLaps int     // laps completed in this session
-	LastLapMs     int     // last completed lap time
-	CurrentLapMs  int     // the lap clock: time in the current lap (only meaningful when CurrentKnown)
-	CurrentKnown  bool    //
-	InPit         bool    // in the pit box
-	InPitLane     bool    // in the pit lane (only meaningful when PitLaneKnown)
-	PitLaneKnown  bool    //
-	ValidLap      bool    // current lap is still valid (only meaningful when ValidKnown)
-	ValidKnown    bool    //
-	Fuel          float64 // litres in the tank
-	AirTemp       float64 // °C (only meaningful when TempsKnown)
-	RoadTemp      float64 // °C
-	TempsKnown    bool    //
-	TC, ABS, Map  int     // electronics as shown in the car (-1 = unknown)
+	Live          bool   // a session is running (not menu, pause or replay)
+	Off           bool   // no session at all: the game's main menu, e.g. after leaving a server (D-177)
+	Session       string // "practice", "qualifying", "race", "hotlap", … or ""
+	Stage         bool   // a rally stage, from a start to a finish line: it counts as a lap, and there are no pits (D-228)
+	Car, Track    string // as the game names them (e.g. "ferrari_296_gt3", "spa")
+	CompletedLaps int    // laps completed in this session
+	LastLapMs     int    // last completed lap time
+	CurrentLapMs  int    // the lap clock: time in the current lap (only meaningful when CurrentKnown)
+	CurrentKnown  bool   //
+	// LapEndAt: when the latest lap ended on the wall clock, from a game that times it more closely than SetupMan's
+	// check every 2 s (AC Rally's stage clock, D-305); zero = unknown
+	LapEndAt time.Time
+	// ReadAt: when the game was read. SetupMan reads a game once a second and hands on the latest reading, so it
+	// can be up to a second old (rig 2026-12-08: an ACC lap placed 1.0 s late in its video, D-305); zero = just now
+	ReadAt       time.Time
+	InPit        bool    // in the pit box
+	InPitLane    bool    // in the pit lane (only meaningful when PitLaneKnown)
+	PitLaneKnown bool    //
+	ValidLap     bool    // current lap is still valid (only meaningful when ValidKnown)
+	ValidKnown   bool    //
+	Fuel         float64 // litres in the tank
+	AirTemp      float64 // °C (only meaningful when TempsKnown)
+	RoadTemp     float64 // °C
+	TempsKnown   bool    //
+	TC, ABS, Map int     // electronics as shown in the car (-1 = unknown)
 	// SetupName: the setup file the game says is loaded ("" = the game doesn't say), as its own text gives it
 	// (iRacing: "spa race.sto", D-281); SetupChanged: changed in the garage since it was loaded.
 	SetupName    string

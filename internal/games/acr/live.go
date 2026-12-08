@@ -74,6 +74,9 @@ func (g *Game) sample(ph, gr, st []byte, now time.Time) acc.Sample {
 		t.CurrentLapMs = v.ms
 	}
 	t.CurrentKnown = true
+	if v.done > 0 {
+		t.LapEndAt = v.finishAt
+	}
 	if air, road := celsius(f32(ph, 288)), celsius(f32(ph, 292)); air > -40 && air < 60 && road > -40 && road < 80 && (air != 0 || road != 0) {
 		t.AirTemp, t.RoadTemp, t.TempsKnown = air, road, true
 	}

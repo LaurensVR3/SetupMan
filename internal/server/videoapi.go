@@ -106,17 +106,21 @@ func (s *Server) handleStarLapVideo(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleVideoDelay(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	var req struct {
-		Ms int `json:"ms"`
+		Ms  int    `json:"ms"`
+		How string `json:"how"` // "auto", "none" or "hand" (the default)
 	}
 	if !ok || json.NewDecoder(r.Body).Decode(&req) != nil {
 		writeError(w, http.StatusBadRequest, "The request could not be read.")
 		return
 	}
-	if err := s.lib.SetVideoDelay(id, req.Ms); err != nil {
+	if req.How == "" {
+		req.How = "hand"
+	}
+	if err := s.lib.SetVideoDelay(id, req.Ms, req.How); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"delayMs": req.Ms})
+	writeJSON(w, http.StatusOK, map[string]any{"delayMs": req.Ms, "sync": req.How})
 }
 
 // videoTypes are the containers served to the browser.

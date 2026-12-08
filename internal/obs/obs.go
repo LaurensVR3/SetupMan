@@ -41,7 +41,7 @@ const (
 
 // Errors with a plain explanation for the user.
 var (
-	ErrPassword = errors.New("OBS refused the password: check the password in Settings → Video telemetry (OBS: Tools → WebSocket Server Settings)")
+	ErrPassword = errors.New("OBS refused the password: check the password in Settings → Telemetry → Video (OBS: Tools → WebSocket Server Settings)")
 	ErrNoServer = errors.New("OBS is not reachable: start OBS and switch on its WebSocket server (Tools → WebSocket Server Settings)")
 	ErrClosed   = errors.New("the connection to OBS ended")
 )
@@ -149,7 +149,7 @@ func Dial(ctx context.Context, addr, password string) (*Client, error) {
 	id := map[string]any{"rpcVersion": 1, "eventSubscriptions": subscribe}
 	if hello.Auth != nil {
 		if password == "" {
-			return fail(errors.New("OBS asks for a password: enter it in Settings → Video telemetry (OBS: Tools → WebSocket Server Settings)"))
+			return fail(errors.New("OBS asks for a password: enter it in Settings → Telemetry → Video (OBS: Tools → WebSocket Server Settings)"))
 		}
 		id["authentication"] = authString(password, hello.Auth.Salt, hello.Auth.Challenge)
 	}
@@ -605,6 +605,21 @@ func (c *Client) Inputs(ctx context.Context) ([]Input, error) {
 	}
 	err := c.Request(ctx, "GetInputList", nil, &r)
 	return r.Inputs, err
+}
+
+// InputKinds lists the kinds of source OBS can make, such as "window_capture" (plugins add theirs).
+func (c *Client) InputKinds(ctx context.Context) ([]string, error) {
+	var r struct {
+		Kinds []string `json:"inputKinds"`
+	}
+	err := c.Request(ctx, "GetInputKindList", map[string]any{"unversioned": true}, &r)
+	return r.Kinds, err
+}
+
+// NotFound tells whether OBS refused a request because the source, scene or filter named in it is not there.
+func NotFound(err error) bool {
+	var re *RequestError
+	return errors.As(err, &re) && re.Code == 600
 }
 
 // FilterKinds lists the kinds of filter OBS has (plugins add theirs; obs-websocket 5.4).

@@ -112,3 +112,40 @@ func TestCircuitKeepsItsDistance(t *testing.T) {
 		t.Error("no extra log")
 	}
 }
+
+// The game's positions come a little unevenly: at 44 m/s one step of 3.8 m followed by one of 5.2 m is no reset
+// (rig 2026-12-08, D-305).
+func TestUnevenReadingsAreNoReset(t *testing.T) {
+	x, l := drive()
+	old := x.Data[2][199]
+	for r := 100; r < 200; r++ { // up to 44 m/s from 10 s on, with one short and one long step at 15 s
+		step := float32(2 + 2.4*min(1, float64(r-100)/40)) // speeding up at 6 m/s²
+		switch r {
+		case 150:
+			step = 3.8
+		case 151:
+			step = 5.15
+		}
+		x.Data[2][r] = x.Data[2][r-1] + step
+	}
+	moved := x.Data[2][199] - old
+	for r := 200; r < len(x.T); r++ { // the rest of the drive moves along
+		x.Data[2][r] += moved
+	}
+	for r := range x.T {
+		x.Data[1][r] = x.Data[2][r] + 4000
+	}
+	s, ok := readStage(x, &l)
+	if !ok {
+		t.Fatal("not seen as a stage")
+	}
+	rs := s.resets()
+	for _, r := range rs {
+		if r.T < 25 {
+			t.Errorf("reset at %.1f s: %+v", r.T, r)
+		}
+	}
+	if len(rs) != 2 {
+		t.Errorf("%d resets, want the drive's 2: %+v", len(rs), rs)
+	}
+}

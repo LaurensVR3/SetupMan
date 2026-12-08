@@ -98,10 +98,18 @@ func (s stageLap) resets() (out []StageReset) {
 	far := 0.0
 	for i := range s.t {
 		if i >= 2 {
-			dt, dp := s.real[i]-s.real[i-1], s.real[i-1]-s.real[i-2]
-			d, p := math.Hypot(s.x[i]-s.x[i-1], s.z[i]-s.z[i-1]), math.Hypot(s.x[i-1]-s.x[i-2], s.z[i-1]-s.z[i-2])
+			dt := s.real[i] - s.real[i-1]
+			d := math.Hypot(s.x[i]-s.x[i-1], s.z[i]-s.z[i-1])
 			turn := math.Abs(math.Remainder(s.head[i]-s.head[i-1], 2*math.Pi)) * 180 / math.Pi
-			jump := dt < 2 && dp > 0 && d > p/dp*dt+12.5*dt*dt+1
+			// the speed before: the fastest of the last three steps, as the game's positions come a little
+			// unevenly (one step 3.8 m, the next 5.2 m at the same speed, rig 2026-12-08, D-305)
+			v := -1.0
+			for k := i - 1; k >= max(1, i-3); k-- {
+				if dp := s.real[k] - s.real[k-1]; dp > 0 {
+					v = max(v, math.Hypot(s.x[k]-s.x[k-1], s.z[k]-s.z[k-1])/dp)
+				}
+			}
+			jump := dt < 2 && v >= 0 && d > v*dt+12.5*dt*dt+1
 			if jump || turn > 60 && d < 0.5 {
 				if n := len(out); n > 0 && s.t[i]-out[n-1].T < 2 { // the move, then the turn: one reset
 					out[n-1].Moved = max(out[n-1].Moved, d)

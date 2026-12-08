@@ -23,6 +23,9 @@ func gameOnlyLib(t *testing.T, plugin bool) (*Library, *settings.Store, *obstest
 	}
 	t.Cleanup(fake.Close)
 	fake.SourceRecord = plugin
+	oldWindow := gameWindow // never a real game window that may be open on the PC
+	gameWindow = func(...string) (gamekit.Window, bool) { return gamekit.Window{}, false }
+	t.Cleanup(func() { gameWindow = oldWindow })
 	dir := t.TempDir()
 	s := st.Load()
 	s.Video = settings.VideoDefaults()
@@ -55,10 +58,11 @@ func TestVideoGameOnlySourceRecord(t *testing.T) {
 	if gs, err = l.VideoSetupGame(); err != nil || !gs.Ready || !gs.Filter || !gs.Scene {
 		t.Fatalf("after setting up: %+v %v", gs, err)
 	}
-	if items := fake.ItemsOf(GameSceneName); len(items) != 1 || items[0] != GameInputName {
+	if items := fake.ItemsOf(GameSceneName); len(items) != 2 || items[0] != GameInputName || items[1] != GameSoundName {
 		t.Fatalf("SetupMan's scene holds %v", items)
 	}
-	if set := fake.InputSet[GameInputName]; set["method"] != float64(2) {
+	// the picture's capture leaves the sound to SetupMan's sound capture, so the scene doesn't play the game twice (D-305)
+	if set := fake.InputSet[GameInputName]; set["method"] != float64(2) || set["capture_audio"] != false {
 		t.Fatalf("game capture settings %v", set)
 	}
 	if err := l.VideoRecord(true); err != nil {
@@ -72,6 +76,10 @@ func TestVideoGameOnlySourceRecord(t *testing.T) {
 	}
 	if set := fake.FilterSet[GameInputName+"/"+srFilter]; set["encoder"] != "nvenc" || set["keyint_sec"] != float64(1) {
 		t.Fatalf("filter settings %v", set)
+	}
+	// Source Record records the game's sound from SetupMan's sound capture (D-305)
+	if set := fake.FilterSet[GameInputName+"/"+srFilter]; set["different_audio"] != true || set["audio_track"] != float64(0) || set["audio_source"] != GameSoundName {
+		t.Fatalf("filter sound settings %v", set)
 	}
 	file := fake.SourceRecording()
 	if err := l.VideoRecord(false); err != nil {
@@ -88,7 +96,7 @@ func TestVideoGameOnlySourceRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	// setting up again changes nothing
-	if gs, err = l.VideoSetupGame(); err != nil || !gs.Ready || len(fake.ItemsOf(GameSceneName)) != 1 {
+	if gs, err = l.VideoSetupGame(); err != nil || !gs.Ready || len(fake.ItemsOf(GameSceneName)) != 2 {
 		t.Fatalf("again: %+v %v, scene %v", gs, err, fake.ItemsOf(GameSceneName))
 	}
 }
@@ -144,7 +152,7 @@ func TestVideoSetupGameOlderSetup(t *testing.T) {
 	if _, err := l.VideoSetupGame(); err != nil {
 		t.Fatal(err)
 	}
-	if items := fake.ItemsOf(GameSceneName); len(items) != 2 || items[0] != "" || items[1] != GameInputName {
+	if items := fake.ItemsOf(GameSceneName); len(items) != 3 || items[0] != "" || items[1] != GameInputName || items[2] != GameSoundName {
 		t.Fatalf("SetupMan's scene holds %v", items)
 	}
 	if _, old := fake.Filters["Game Capture/"+srFilter]; old {
@@ -382,4 +390,38 @@ func TestVideoAnchorAfterFirstFrames(t *testing.T) {
 		t.Fatalf("after the dropped frames: %v off", d)
 	}
 	l.VideoRecord(false)
+}
+
+// A setup from 1.0.21 has no sound capture (silent recordings, rig 2026-12-08): Settings asks to set up again, which
+// adds it; SetupMan points it at the game with the picture. OBS without Application Audio Capture needs none (D-305).
+func TestVideoGameSound(t *testing.T) {
+	l, _, fake, _ := gameOnlyLib(t, true)
+	fake.NoAppAudio = true
+	gs, err := l.VideoSetupGame()
+	if err != nil || !gs.Ready || !gs.Sound || len(fake.ItemsOf(GameSceneName)) != 1 {
+		t.Fatalf("without Application Audio Capture: %+v %v, scene %v", gs, err, fake.ItemsOf(GameSceneName))
+	}
+	fake.NoAppAudio = false
+	if gs, err = l.VideoGameSetup(); err != nil || gs.Ready || gs.Sound {
+		t.Fatalf("a setup without sound: %+v %v", gs, err)
+	}
+	if gs, err = l.VideoSetupGame(); err != nil || !gs.Ready || !gs.Sound {
+		t.Fatalf("set up again: %+v %v", gs, err)
+	}
+	if set := fake.InputSet[GameSoundName]; set["priority"] != float64(2) {
+		t.Fatalf("sound capture settings %v", set)
+	}
+	old := gameWindow
+	gameWindow = func(exes ...string) (gamekit.Window, bool) {
+		return gamekit.Window{Title: "AC2  ", Class: "UnrealWindow", Exe: "AC2-Win64-Shipping.exe", W: 1920, H: 1080}, true
+	}
+	defer func() { gameWindow = old }()
+	v := l.video()
+	done := make(chan struct{})
+	v.ask(videoMsg{fn: func() error { v.aim("acc"); close(done); return nil }})
+	<-done
+	want := "AC2  :UnrealWindow:AC2-Win64-Shipping.exe"
+	if fake.InputSet[GameInputName]["window"] != want || fake.InputSet[GameSoundName]["window"] != want {
+		t.Fatalf("picture %v, sound %v, want both at the game", fake.InputSet[GameInputName], fake.InputSet[GameSoundName])
+	}
 }

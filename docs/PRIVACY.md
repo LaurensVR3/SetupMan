@@ -43,10 +43,11 @@ Nothing is sent anywhere automatically. The log only leaves your PC if you attac
 - **OBS Studio** (only with **Video telemetry** enabled): SetupMan connects to OBS's WebSocket server at the address you enter
   (this PC unless you enter another) to start and stop recordings, set the recording folder for its own recordings (and put
   yours back right after) and, for **Game only**, after you confirm, add its own scene "SetupMan game only" with its own window capture
-  "SetupMan game" (pointed at the running game before each recording) and a filter named "SetupMan video" on that capture. It never stops a recording or stream you started yourself, and never switches scenes while you stream.
+  "SetupMan game" and sound capture "SetupMan game sound" (both pointed at the running game before each recording) and a filter named "SetupMan video" on that capture. It never stops a recording or stream you started yourself, and never switches scenes while you stream.
 - **Videos** (Video telemetry): SetupMan's recordings are in `Videos\SetupMan` unless you choose another folder. Over the disk
   limit you set, SetupMan deletes the oldest of its **own** recordings (kept laps are cut out first); recordings you made in OBS
-  yourself are never deleted. Nothing leaves your PC. Videos are in a data
+  yourself are never deleted. Auto sync reads the videos in your browser (the lap timer box you mark is kept in
+  `settings.json`). Nothing leaves your PC. Videos are in a data
   pack only when you tick **Include videos**.
 - **Keyboard, wheel and button box**: only with Video telemetry enabled and a shortcut or button chosen, SetupMan listens for
   that one shortcut or button to start and stop recording. Other keys and buttons are not recorded.

@@ -102,6 +102,21 @@ func TestVideoAutoRecording(t *testing.T) {
 	if p, err := l.VideoPath(f.ID); err != nil || p != f.Path {
 		t.Fatalf("video path %q, %v", p, err)
 	}
+
+	// auto sync (D-306) stores the correction and how it was found; the lap shows both and moves with it
+	if v := vids[laps[1].LapID]; v.Sync != "" || v.DelayMs != 0 {
+		t.Fatalf("a new recording is synced already: %+v", v)
+	}
+	if err := l.SetVideoDelay(f.ID, -1180, "auto"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetVideoDelay(f.ID, 0, "guess"); err == nil {
+		t.Error("an unknown way of syncing was accepted")
+	}
+	vids, _ = l.LapVideos([]int64{laps[1].LapID})
+	if v := vids[laps[1].LapID]; v.Sync != "auto" || v.DelayMs != -1180 || v.StartMs != laps[1].StartMs-1180 {
+		t.Errorf("after auto sync: %+v (placed at %d)", v, laps[1].StartMs)
+	}
 }
 
 // A recording the user started in OBS is used for laps but never stopped by SetupMan.
@@ -214,7 +229,9 @@ func TestVideoRallyStage(t *testing.T) {
 		t.Fatal("a pause during the run stopped the recording")
 	}
 	feed(tel(true, 0, 0, 700))
-	feed(tel(true, 1, 300, 0)) // finish (a 300 ms run, shorter than the time since the start)
+	finish := tel(true, 1, 300, 0)                            // finish (a 300 ms run, shorter than the time since the start), crossed 150 ms before
+	finish.LapEndAt = time.Now().Add(-150 * time.Millisecond) // SetupMan saw it: the game timed it (D-305)
+	feed(finish)
 	waitFor(t, "the stage run placed", func() bool { return l.VideoStatus().Laps == 1 })
 	for i := 0; i < 25 && l.VideoStatus().Recording; i++ { // standing after the finish
 		feed(tel(true, 1, 300, 0))
@@ -235,6 +252,9 @@ func TestVideoRallyStage(t *testing.T) {
 	laps, _ := l.db.VideoLapsOfFile(files[0].ID)
 	if len(laps) != 1 || laps[0].LapMs != 300 || laps[0].StartMs < 0 {
 		t.Fatalf("stage run in the video: %+v", laps)
+	}
+	if want := finish.LapEndAt.Add(-300 * time.Millisecond).Sub(files[0].Zero).Milliseconds(); laps[0].StartMs < want-1 || laps[0].StartMs > want+1 {
+		t.Errorf("the run starts at %d ms in the video, want %d (by the finish the game timed)", laps[0].StartMs, want)
 	}
 }
 

@@ -1,4 +1,4 @@
-// Settings → Video telemetry (D-287, D-288): OBS connection, when to record, where recordings go, sync.
+// Settings → Telemetry → Video (D-287, D-288): OBS connection, when to record, where recordings go, sync.
 import { ref, computed, watch } from "vue";
 import { get, post } from "../api.js";
 import { store, showToast, loadVideo } from "../store.js";
@@ -219,9 +219,10 @@ export const VideoSettings = {
               <div class="video-input-row">
                 <span v-if="lists.ready" class="video-ready">Ready: {{ lists.filter ? 'Source Record records the game by itself' : 'the game-only scene is shown while SetupMan records' }}</span>
                 <template v-else>
+                  <p v-if="lists.scene && !lists.sound && !confirmSetup" class="video-input-hint">Recordings of the game only have no sound yet: Set up adds SetupMan's capture of the game's sound.</p>
                   <button v-if="!confirmSetup" type="button" class="btn btn-sm btn-primary" @click="confirmSetup = true">Set up game-only recording</button>
                   <span v-else class="video-confirm">
-                    <span>Add a scene “SetupMan game only” to OBS with SetupMan's own game capture “SetupMan game”<template v-if="lists.sourceRecord"> and a Source Record filter “SetupMan video” on it, which records only while SetupMan records</template>? Your own scenes and sources stay as they are.</span>
+                    <span>Add a scene “SetupMan game only” to OBS with SetupMan's own captures of the game's picture (“SetupMan game”) and sound (“SetupMan game sound”)<template v-if="lists.sourceRecord">, and a Source Record filter “SetupMan video” that records them only while SetupMan records</template>? Your own scenes and sources stay as they are.</span>
                     <button type="button" class="btn btn-sm btn-primary" :disabled="settingUp" @click="setupGame">Set up</button>
                     <button type="button" class="btn btn-sm" @click="confirmSetup = false">Cancel</button>
                   </span>

@@ -1,6 +1,6 @@
 package library
 
-// Game-only picture for lap video (spec D-288 Q-VID5, D-292, D-301). Settings → Video telemetry → Set up adds
+// Game-only picture for lap video (spec D-288 Q-VID5, D-292, D-301). Settings → Telemetry → Video → Set up adds
 // SetupMan's own scene "SetupMan game only" to OBS with its own window capture "SetupMan game", which
 // SetupMan points at the running game before each recording. Then, in this order:
 //   - the Source Record plugin records that capture by itself, beside whatever OBS records or streams
@@ -61,7 +61,7 @@ func (v *videoCtl) pictureNow(ctx context.Context) picture {
 	if failNote != "" {
 		return picture{recMain, failNote}
 	}
-	return picture{recMain, "Game only is not set up yet (Settings → Video telemetry → Set up): this recording shows what OBS shows."}
+	return picture{recMain, "Game only is not set up yet (Settings → Telemetry → Video → Set up): this recording shows what OBS shows."}
 }
 
 // hasGameScene: SetupMan's game-only scene is in OBS.
@@ -125,6 +125,10 @@ func (v *videoCtl) aim(gameID string) (int, int) {
 	}
 	v.aimed = target
 	log.Printf("lap video: SetupMan's game capture shows %s (%d × %d)", win.Exe, win.W, win.H)
+	// the game's sound, from the same program (not there before the user set it up again)
+	if err := v.cli.SetInputSettings(ctx, GameSoundName, map[string]any{"window": target, "priority": 2}); err != nil && !obs.NotFound(err) {
+		log.Printf("lap video: pointing SetupMan's game sound at %s: %v", win.Exe, err)
+	}
 	// the capture starts again: give OBS a moment to show the picture before recording it
 	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(150 * time.Millisecond) {
 		if w, _, err := v.cli.SourceSize(ctx, GameInputName); err != nil || w > 0 {
@@ -188,6 +192,10 @@ func (v *videoCtl) srSettings(ctx context.Context, dir string, w, h int) map[str
 	set := map[string]any{"path": dir, "rec_format": format, "filename_formatting": srName, "record_mode": 0,
 		"split_file": false, "record_max_seconds": 0, "remove_after_record": false,
 		"encoder": enc, "keyint_sec": 1, "bitrate": min(25000, max(8000, w*h/400))}
+	// the game's sound from SetupMan's sound capture; without it Source Record takes the game capture's own (silent)
+	if v.inputThere(ctx, GameSoundName) {
+		set["different_audio"], set["audio_track"], set["audio_source"] = true, 0, GameSoundName
+	}
 	if scale {
 		bw, bh, err := v.cli.Output(ctx)
 		if err != nil || bw <= 0 || bh <= 0 {
@@ -201,6 +209,34 @@ func (v *videoCtl) srSettings(ctx context.Context, dir string, w, h int) map[str
 	}
 	log.Printf("lap video: Source Record records the game at %d × %d with %s (OBS records with %q)", w, h, enc, obsEnc)
 	return set
+}
+
+// inputThere: OBS has a source of that name.
+func (v *videoCtl) inputThere(ctx context.Context, name string) bool {
+	inputs, err := v.cli.Inputs(ctx)
+	if err != nil {
+		return false
+	}
+	for _, in := range inputs {
+		if in.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// canSound: OBS can capture one program's sound (Application Audio Capture, OBS 28 and later on Windows).
+func (v *videoCtl) canSound(ctx context.Context) bool {
+	kinds, err := v.cli.InputKinds(ctx)
+	if err != nil {
+		return false
+	}
+	for _, k := range kinds {
+		if k == appAudioKind {
+			return true
+		}
+	}
+	return false
 }
 
 // errSRNoFile: Source Record started without writing a file; the recording is made by OBS instead.
@@ -243,6 +279,13 @@ func (v *videoCtl) startSource(gameID string, session int64, dir string) error {
 		log.Printf("lap video: Source Record said it started but wrote no file in %s within %s (OBS's log names the cause); using OBS's recording", dir, srWait)
 		return errSRNoFile
 	}
+	// Source Record opens its file when its first frame goes out, often 0.2 s after it answered (rig
+	// 2026-12-08): the file's creation time is closer to the first frame (D-305).
+	if fi, err := os.Stat(path); err == nil {
+		if c := createdAt(fi); c.After(t0) && c.Before(t1.Add(srWait)) {
+			zero = c
+		}
+	}
 	f := store.VideoFile{Game: gameID, SessionID: session, Owned: true, Zero: zero, Status: store.VideoRecording, Format: set["rec_format"].(string), OBS: v.ver.OBS, Mode: recSource, Path: path}
 	if err := v.l.db.InsertVideoFile(&f); err != nil {
 		log.Printf("lap video: %v", err)
@@ -284,6 +327,10 @@ func (v *videoCtl) sceneBack(c *videoRec) {
 const (
 	GameSceneName = "SetupMan game only"
 	GameInputName = "SetupMan game"
+	// GameSoundName: SetupMan's capture of the game's own sound (OBS's Application Audio Capture), recorded by Source
+	// Record: it records nothing of the sound a window capture passes on (silent files, rig 2026-12-08, D-305)
+	GameSoundName = "SetupMan game sound"
+	appAudioKind  = "wasapi_process_output_capture"
 )
 
 // VideoGameSetup says how far game-only recording is set up in OBS, for Settings.
@@ -291,6 +338,7 @@ type VideoGameSetup struct {
 	SourceRecord bool `json:"sourceRecord"` // the Source Record plugin is installed
 	Scene        bool `json:"scene"`        // SetupMan's scene with its game capture is there
 	Filter       bool `json:"filter"`       // the game capture has SetupMan's Source Record filter
+	Sound        bool `json:"sound"`        // SetupMan's capture of the game's sound is there (or OBS cannot make one)
 	Ready        bool `json:"ready"`        // everything SetupMan can set up is there
 }
 
@@ -301,16 +349,18 @@ func (v *videoCtl) gameSetup(ctx context.Context) (VideoGameSetup, error) {
 	if err != nil {
 		return out, err
 	}
-	hasInput := false
+	hasInput, hasSound := false, false
 	for _, in := range inputs {
 		hasInput = hasInput || in.Name == GameInputName
+		hasSound = hasSound || in.Name == GameSoundName
 	}
 	out.Scene = hasInput && v.hasGameScene(ctx)
+	out.Sound = hasSound || !v.canSound(ctx)
 	out.SourceRecord = v.hasSourceRecord(ctx)
 	if out.SourceRecord && hasInput {
 		out.Filter, _ = v.cli.FilterExists(ctx, GameInputName, srFilter)
 	}
-	out.Ready = out.Scene && (out.Filter || !out.SourceRecord)
+	out.Ready = out.Scene && out.Sound && (out.Filter || !out.SourceRecord)
 	return out, nil
 }
 
@@ -363,8 +413,8 @@ func (v *videoCtl) hasSourceRecord(ctx context.Context) bool {
 
 // VideoSetupGame sets up game-only recording in OBS (D-301; the user confirmed it on the page, it changes
 // the OBS scene collection): the scene "SetupMan game only" with SetupMan's own window capture "SetupMan
-// game", scaled to fill OBS's picture, and with the Source Record plugin the filter "SetupMan video" on
-// that capture. Before each recording SetupMan points the capture at the running game's window, so it
+// game", scaled to fill OBS's picture, its capture of the game's sound "SetupMan game sound" (D-305), and with
+// the Source Record plugin the filter "SetupMan video" on the picture's capture. Before each recording SetupMan points the capture at the running game's window, so it
 // works for every game. Whatever is there already is kept; other sources in SetupMan's scene (an older
 // version put the user's own game source there) are taken out of it, never deleted. SetupMan's filter on
 // the user's own source from an older version is removed.
@@ -387,26 +437,32 @@ func (l *Library) VideoSetupGame() (VideoGameSetup, error) {
 		if err != nil {
 			return err
 		}
-		hasInput := false
+		hasInput, hasSound := false, false
 		for _, in := range inputs {
 			hasInput = hasInput || in.Name == GameInputName
+			hasSound = hasSound || in.Name == GameSoundName
 		}
 		items, err := v.cli.SceneItems(ctx, GameSceneName)
 		if err != nil {
 			return err
 		}
-		item := 0
+		item, soundItem := 0, 0
 		for _, it := range items {
-			if it.Source == GameInputName {
+			switch {
+			case it.Source == GameInputName:
 				item = it.ID
-			} else if err := v.cli.RemoveSceneItem(ctx, GameSceneName, it.ID); err != nil {
-				log.Printf("lap video: taking %q out of %q: %v", it.Source, GameSceneName, err)
+			case it.Source == GameSoundName:
+				soundItem = it.ID
+			default:
+				if err := v.cli.RemoveSceneItem(ctx, GameSceneName, it.ID); err != nil {
+					log.Printf("lap video: taking %q out of %q: %v", it.Source, GameSceneName, err)
+				}
 			}
 		}
 		switch {
 		case !hasInput:
-			// Windows Graphics Capture (method 2) of the game's window; the game's own sound too
-			item, err = v.cli.CreateInput(ctx, GameSceneName, GameInputName, "window_capture", map[string]any{"method": 2, "priority": 2, "capture_audio": true, "cursor": false})
+			// Windows Graphics Capture (method 2) of the game's window
+			item, err = v.cli.CreateInput(ctx, GameSceneName, GameInputName, "window_capture", map[string]any{"method": 2, "priority": 2, "capture_audio": false, "cursor": false})
 			if err != nil {
 				return fmt.Errorf("adding SetupMan's game capture: %w", err)
 			}
@@ -414,6 +470,26 @@ func (l *Library) VideoSetupGame() (VideoGameSetup, error) {
 		case item == 0:
 			if item, err = v.cli.AddToScene(ctx, GameSceneName, GameInputName); err != nil {
 				return fmt.Errorf("adding SetupMan's game capture to the scene: %w", err)
+			}
+		}
+		// the game's sound comes from its own capture (D-305): Source Record records that one, and the
+		// picture's capture leaves its sound out, so the scene does not play the game twice
+		if v.canSound(ctx) {
+			switch {
+			case !hasSound:
+				if _, err := v.cli.CreateInput(ctx, GameSceneName, GameSoundName, appAudioKind, map[string]any{"priority": 2}); err != nil {
+					return fmt.Errorf("adding SetupMan's game sound: %w", err)
+				}
+				log.Printf("lap video: OBS source %q made", GameSoundName)
+			case soundItem == 0:
+				if _, err := v.cli.AddToScene(ctx, GameSceneName, GameSoundName); err != nil {
+					return fmt.Errorf("adding SetupMan's game sound to the scene: %w", err)
+				}
+			}
+			if hasInput {
+				if err := v.cli.SetInputSettings(ctx, GameInputName, map[string]any{"capture_audio": false}); err != nil {
+					log.Printf("lap video: leaving the sound out of the game capture: %v", err)
+				}
 			}
 		}
 		if w, h, err := v.cli.Canvas(ctx); err == nil && w > 0 && h > 0 {

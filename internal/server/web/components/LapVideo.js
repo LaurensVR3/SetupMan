@@ -3,18 +3,22 @@
 // its lap time moves the cursor, and the other videos keep to the same track position (or the same
 // lap time), nudging their speed to stay in step. The overlay is drawn by SetupMan, not burned in.
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
-import { showToast } from "../store.js";
+import { showToast, store } from "../store.js";
 import { signed } from "../telemetry.js";
+import { put } from "../api.js";
+import { syncFile } from "../videosync.js";
 
 const PREF_KEY = "setupman.video.view";
 // what the telemetry on the picture shows (D-295), each switchable
 const HUD = [["clock", "Lap time"], ["gap", "Gap"], ["speed", "Speed"], ["gear", "Gear"], ["pedals", "Pedals"], ["steer", "Steering"]];
 const readPrefs = () => {
   const hud = Object.fromEntries(HUD.map((h) => [h[0], true]));
-  const def = { mode: "side", sync: "position", overlay: true, ghost: 0.5, blend: "normal", rate: 1, size: "fit", hud };
+  const def = { mode: "side", sync: "position", overlay: true, ghost: 0.5, blend: "normal", split: 0.5, rate: 1, size: "fit", hud };
   try {
     const st = JSON.parse(localStorage.getItem(PREF_KEY)) || {};
-    return { ...def, ...st, hud: { ...hud, ...(st.hud || {}) } };
+    const out = { ...def, ...st, hud: { ...hud, ...(st.hud || {}) } };
+    if (out.blend !== "split") out.blend = "normal"; // Difference was replaced by Split (D-306)
+    return out;
   } catch { return def; }
 };
 const PRE = 1.5; // seconds shown before the line, so the lap's start can be seen coming
@@ -81,7 +85,7 @@ export const LapVideo = {
       }
       return { cols: best.cols, h: Math.max(60, Math.floor(best.h)), w: Math.max(60, Math.floor(best.h * a)) };
     });
-    const stageStyle = computed(() => ({ "--ghost": prefs.ghost, ...(mode.value === "side" ? { gridTemplateColumns: `repeat(${fit.value.cols}, auto)` } : {}) }));
+    const stageStyle = computed(() => ({ "--ghost": prefs.ghost, "--split": prefs.split, ...(mode.value === "side" ? { gridTemplateColumns: `repeat(${fit.value.cols}, auto)` } : {}) }));
     const videoStyle = computed(() => (box.w ? { width: fit.value.w + "px", height: fit.value.h + "px", maxWidth: "100%", maxHeight: "none" } : {}));
     function toggleFullscreen() {
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -226,11 +230,105 @@ export const LapVideo = {
     const onError = (l, ev) => {
       const code = ev && ev.target && ev.target.error ? ev.target.error.code : 0;
       failed[l.key] = code === 3 || code === 4
-        ? "This browser can't play the video. Either the file was removed or moved, or this device can't decode OBS's picture format (often the case on phones and tablets). Settings → Video telemetry shows how to record so every device can play it."
+        ? "This browser can't play the video. Either the file was removed or moved, or this device can't decode OBS's picture format (often the case on phones and tablets). Settings → Telemetry → Video shows how to record so every device can play it."
         : "The video file can't be played (removed, moved, or a format the browser can't play).";
     };
     const recordingNow = computed(() => props.laps.filter((l) => !l.video.ready).map((l) => l.label));
+
+    // Auto sync (D-306): the game's lap timer on the picture, marked by the user per game and car (a HUD can be anywhere,
+    // a dashboard display differs per car), puts each recording in step
+    // with its telemetry. It runs by itself for a recording that was never synced, in a small video nobody sees.
+    const sync = reactive({ busy: "", progress: 0, marking: false, rect: null, note: "" });
+    const scanEl = ref(null), scanSrc = ref("");
+    const game = computed(() => props.laps[0]?.game || "");
+    const carKey = computed(() => game.value + "/" + (props.laps[0]?.car || ""));
+    // this car's area, else the last one marked in this game (a HUD timer is in the same place for every car)
+    const ownArea = computed(() => store.settings?.video?.timers?.[carKey.value] || null);
+    const area = computed(() => ownArea.value || store.settings?.video?.timers?.[game.value] || null);
+    const loaded = (el) => new Promise((ok, fail) => {
+      if (el.readyState >= 1) return ok();
+      el.addEventListener("loadedmetadata", () => ok(), { once: true });
+      el.addEventListener("error", () => fail(new Error("the video can't be read")), { once: true });
+    });
+    async function runSync(again) {
+      if (sync.busy || sync.marking || !area.value) return;
+      const files = new Map(); // each recording with its laps shown here
+      for (const l of ready.value) {
+        if (!files.has(l.video.fileId)) files.set(l.video.fileId, []);
+        files.get(l.video.fileId).push(l);
+      }
+      const notes = [];
+      let changed = false;
+      for (const [fileId, ls] of files) {
+        const v0 = ls[0].video, names = ls.map((l) => l.label).join(", ");
+        if (!again && (v0.sync || v0.delayMs)) continue; // synced before, or set by hand
+        sync.busy = names; sync.progress = 0;
+        try {
+          scanSrc.value = "/api/video/files/" + fileId;
+          await nextTick();
+          const el = scanEl.value;
+          await loaded(el);
+          const a = area.value, vw = el.videoWidth, vh = el.videoHeight;
+          if (!vw || !vh) throw new Error("the video has no picture");
+          if (Math.abs(a.aspect - vw / vh) > 0.02) {
+            notes.push(names + ": this recording has another picture shape than the one the lap timer was marked on. Mark it again on this one.");
+            continue;
+          }
+          const box = { x: Math.round(a.x * vw), y: Math.round(a.y * vh), w: Math.max(4, Math.round(a.w * vw)), h: Math.max(4, Math.round(a.h * vh)) };
+          const res = await syncFile(el, box, ls.map((l) => ({ startS: l.video.startMs / 1000, lapS: l.lapS })), !!ls[0].stage, (p) => { sync.progress = p; });
+          const before = v0.delayMs || 0, ms = res ? Math.round(before + res.offset * 1000) : before;
+          if (res && Math.abs(ms) <= 5000) {
+            await put("/api/video/files/" + fileId + "/delay", { ms, how: "auto" });
+            notes.push(names + ": in step with the game's lap timer" + (Math.abs(ms - before) >= 10 ? " (moved " + signed((ms - before) / 1000) + " s)." : "."));
+          } else {
+            await put("/api/video/files/" + fileId + "/delay", { ms: before, how: "none" });
+            notes.push(names + (ownArea.value ? ": the lap timer was not found clearly enough. Check where it is marked, or set the sync by hand on the lap card." : ": no lap timer where it was marked for another car. Mark the lap timer for this car."));
+          }
+          changed = true;
+        } catch (e) {
+          notes.push(names + ": auto sync could not read the video (" + e.message + ").");
+        }
+      }
+      sync.busy = ""; scanSrc.value = "";
+      if (notes.length) sync.note = notes.join(" ");
+      if (changed) store.videoVersion++; // the lap cards and videos take the new place
+    }
+    watch(() => ready.value.map((l) => l.video.fileId + ":" + l.video.sync + ":" + l.video.delayMs).join() + "|" + JSON.stringify(area.value), () => runSync(false), { immediate: true });
+    // marking: drag a box around the timer on the first video
+    let dragFrom = null;
+    const markAt = (ev) => {
+      const r = ev.currentTarget.getBoundingClientRect();
+      return { x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)) };
+    };
+    function startMark() { pause(); sync.note = ""; sync.rect = null; sync.marking = true; }
+    function markDown(ev) {
+      ev.preventDefault();
+      if (ev.currentTarget.setPointerCapture) ev.currentTarget.setPointerCapture(ev.pointerId);
+      dragFrom = markAt(ev);
+      sync.rect = { x: dragFrom.x, y: dragFrom.y, w: 0, h: 0 };
+    }
+    function markMove(ev) {
+      if (!dragFrom) return;
+      const p = markAt(ev);
+      sync.rect = { x: Math.min(p.x, dragFrom.x), y: Math.min(p.y, dragFrom.y), w: Math.abs(p.x - dragFrom.x), h: Math.abs(p.y - dragFrom.y) };
+    }
+    async function markUp() {
+      if (!dragFrom) return;
+      dragFrom = null;
+      const r = sync.rect, el = els.value[0];
+      if (!r || r.w < 0.004 || r.h < 0.004 || !el || !el.videoWidth) return; // a click, not a box
+      const next = JSON.parse(JSON.stringify(store.settings));
+      const marked = { x: r.x, y: r.y, w: r.w, h: r.h, aspect: el.videoWidth / el.videoHeight };
+      next.video.timers = { ...(next.video.timers || {}), [carKey.value]: marked, [game.value]: marked }; // this car, and the game's latest
+      try {
+        store.settings = await put("/api/settings", next);
+        sync.marking = false;
+        runSync(true);
+      } catch (e) { showToast(e.message); }
+    }
+    const markStyle = (r) => (r ? { left: r.x * 100 + "%", top: r.y * 100 + "%", width: r.w * 100 + "%", height: r.h * 100 + "%" } : null);
     return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, onError, recordingNow, signed, HUD,
+      sync, scanEl, scanSrc, area, ownArea, runSync, startMark, markDown, markMove, markUp, markStyle,
       card, main, controls, onMeta, stageStyle, videoStyle, fullscreen, toggleFullscreen, canFullscreen };
   },
   template: `
@@ -255,10 +353,22 @@ export const LapVideo = {
         </div>
         <div v-if="mode === 'ghost'" class="lv-group">
           <span class="lv-label">Overlay</span>
-          <input type="range" class="lv-range" min="0.15" max="0.85" step="0.05" v-model.number="prefs.ghost" aria-label="See-through amount of the second lap">
+          <input v-if="prefs.blend === 'split'" type="range" class="lv-range" min="0" max="1" step="0.01" v-model.number="prefs.split" aria-label="Where the picture changes from the first lap to the second">
+          <input v-else type="range" class="lv-range" min="0.15" max="0.85" step="0.05" v-model.number="prefs.ghost" aria-label="See-through amount of the second lap">
           <div class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Overlay blend">
-            <button type="button" role="radio" :aria-checked="prefs.blend !== 'difference'" :class="{ on: prefs.blend !== 'difference' }" @click="prefs.blend = 'normal'">See-through</button>
-            <button type="button" role="radio" :aria-checked="prefs.blend === 'difference'" :class="{ on: prefs.blend === 'difference' }" @click="prefs.blend = 'difference'" title="Only what differs between the two pictures stays visible">Difference</button>
+            <button type="button" role="radio" :aria-checked="prefs.blend !== 'split'" :class="{ on: prefs.blend !== 'split' }" @click="prefs.blend = 'normal'" title="The second lap see-through over the first">See-through</button>
+            <button type="button" role="radio" :aria-checked="prefs.blend === 'split'" :class="{ on: prefs.blend === 'split' }" @click="prefs.blend = 'split'" title="The first lap on the left, the second on the right; the slider moves the line">Split</button>
+          </div>
+        </div>
+        <div v-if="shown.length" class="lv-group">
+          <span class="lv-label">Auto sync</span>
+          <div class="lv-buttons">
+            <span v-if="sync.busy" class="lv-sync-busy" role="status">Reading the lap timer… {{ Math.round(sync.progress * 100) }}%</span>
+            <template v-else-if="!sync.marking">
+              <button type="button" class="btn btn-sm" :class="{ 'btn-primary': !ownArea }" @click="startMark" title="Show SetupMan where the game's lap timer is on the picture (once per game)">{{ ownArea ? 'Mark the lap timer again' : 'Mark the lap timer' }}</button>
+              <button v-if="area" type="button" class="btn btn-sm" @click="runSync(true)" title="Read the lap timer again for the recordings shown">Sync again</button>
+            </template>
+            <button v-else type="button" class="btn btn-sm" @click="sync.marking = false">Cancel</button>
           </div>
         </div>
         <div class="lv-group">
@@ -291,11 +401,18 @@ export const LapVideo = {
       </div>
 
       <div ref="main" class="lv-main">
+        <p v-if="sync.marking" class="panel-hint lv-sync-hint" role="status">Drag a box around the game's lap timer on the {{ shown.length > 1 ? 'first ' : '' }}video: the running time of the current lap (or stage), as tight around the digits as you can. A timer fixed on the screen (the game's HUD) works best; one on the car's dashboard moves with the camera. SetupMan remembers it for this car, and tries it for other cars of this game until you mark theirs.</p>
+        <p v-else-if="sync.note" class="panel-hint lv-sync-hint" role="status">{{ sync.note }} <button type="button" class="btn-link" @click="sync.note = ''">Hide</button></p>
+        <video v-if="scanSrc" ref="scanEl" :src="scanSrc" class="lv-scan" muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
         <p v-if="recordingNow.length && !ready.length" class="panel-hint">{{ recordingNow.join(', ') }}: still being recorded. The video can be watched once the recording stops.</p>
         <div v-if="shown.length" class="lv-stage" :class="'lv-' + mode" :style="stageStyle">
-          <figure v-for="(l, i) in shown" :key="l.key" class="lv-frame" :class="{ 'lv-top': mode === 'ghost' && i === 1, 'lv-diff': mode === 'ghost' && i === 1 && prefs.blend === 'difference' }" :style="{ '--c': l.color }">
+          <figure v-for="(l, i) in shown" :key="l.key" class="lv-frame" :class="{ 'lv-top': mode === 'ghost' && i === 1, 'lv-split': mode === 'ghost' && i === 1 && prefs.blend === 'split' }" :style="{ '--c': l.color }">
             <video :ref="(el) => { els[i] = el; }" :src="url(l)" preload="auto" playsinline :muted="i > 0" :style="videoStyle" @loadedmetadata="onMeta($event, i)" @seeked="onSeeked" @error="onError(l, $event)" @click="toggle"></video>
             <p v-if="failed[l.key]" class="lv-failed">{{ failed[l.key] }}</p>
+            <div v-if="sync.marking && i === 0" class="lv-mark" @pointerdown="markDown" @pointermove="markMove" @pointerup="markUp" @pointercancel="markUp">
+              <i v-if="area && !sync.rect" class="lv-mark-old" :style="markStyle(area)"></i>
+              <i v-if="sync.rect" :style="markStyle(sync.rect)"></i>
+            </div>
             <figcaption v-if="prefs.overlay && at[i] && !(mode === 'ghost' && i === 1)" class="lv-hud">
               <span class="lv-tag"><i :style="{ background: l.color }"></i>{{ l.label }}</span>
               <span v-if="prefs.hud.clock" class="lv-clock">{{ clock(at[i].t) }}</span>
@@ -308,6 +425,7 @@ export const LapVideo = {
               </span>
             </figcaption>
           </figure>
+          <div v-if="mode === 'ghost' && prefs.blend === 'split'" class="lv-split-line" aria-hidden="true"></div>
           <div v-if="prefs.overlay && mode === 'ghost' && shown[1] && at[1]" class="lv-ghost-hud">
             <div class="lv-hud lv-hud-ghost">
               <span class="lv-tag"><i :style="{ background: shown[1].color }"></i>{{ shown[1].label }}</span>

@@ -111,6 +111,7 @@ type stage struct {
 	frozenAt  float64 // distance where the clock was last seen to run
 	changedAt time.Time
 	endedAt   time.Time
+	finishAt  time.Time // the clock last moved: the finish line crossing, to one reading (D-305)
 	tailOver  bool
 
 	packet   int
@@ -125,6 +126,7 @@ type view struct {
 	ms, lastMs  int
 	done, run   int
 	sinceFinish time.Duration
+	finishAt    time.Time // the latest finish line crossing (zero: none yet)
 }
 
 // reset forgets everything: the game started anew.
@@ -132,6 +134,7 @@ func (s *stage) reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.phase, s.ms, s.lastMs, s.done = waiting, 0, 0, 0
+	s.finishAt = time.Time{}
 	s.run++
 	s.tailOver, s.seen, s.packet = false, false, 0
 }
@@ -141,7 +144,7 @@ func (s *stage) update(ph, gr []byte, now time.Time) view {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(ph) < physicsSize || len(gr) < graphicsSize {
-		return view{phase: s.phase, lastMs: s.lastMs, done: s.done, run: s.run}
+		return view{phase: s.phase, lastMs: s.lastMs, done: s.done, run: s.run, finishAt: s.finishAt}
 	}
 	p := i32(ph, 0)
 	fresh := s.seen && p != s.packet
@@ -159,7 +162,7 @@ func (s *stage) update(ph, gr []byte, now time.Time) view {
 		s.tailOver = true
 		s.run++ // the recording of this run ends here
 	}
-	return view{live: live, phase: s.phase, ms: s.ms, lastMs: s.lastMs, done: s.done, run: s.run, sinceFinish: now.Sub(s.endedAt)}
+	return view{live: live, phase: s.phase, ms: s.ms, lastMs: s.lastMs, done: s.done, run: s.run, sinceFinish: now.Sub(s.endedAt), finishAt: s.finishAt}
 }
 
 // step moves on with the clock. fresh: the physics moved on since the previous reading (a replay runs the clock too).
@@ -186,6 +189,7 @@ func (s *stage) step(ms int, dist float64, live, fresh bool, now time.Time) {
 		s.frozenAt, s.changedAt = dist, now
 	case s.phase == running && live && now.Sub(s.changedAt) >= frozenFor && dist-s.frozenAt >= rolledOn:
 		s.phase, s.endedAt = finished, now
+		s.finishAt = s.changedAt // the finish is noticed only once the clock stood still a while
 		s.lastMs = ms
 		s.done++
 	case s.phase == finished && ms != s.ms: // another run began without showing 0 in between

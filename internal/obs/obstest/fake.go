@@ -56,7 +56,9 @@ type Server struct {
 	// (rig 2026-12-08); its HEVC encoders take up to 8192 px.
 	RecEncoder string
 	InputSet   map[string]map[string]any // settings of the sources SetupMan made or changed
-	srcRec     string                    // file Source Record writes now
+	// NoAppAudio: OBS has no Application Audio Capture (before OBS 28), so SetupMan can't add the game's own sound.
+	NoAppAudio bool
+	srcRec     string // file Source Record writes now
 
 	ln        net.Listener
 	mu        sync.Mutex
@@ -299,7 +301,7 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		return map[string]any{"obsVersion": s.OBS, "obsWebSocketVersion": "5.5.4", "rpcVersion": 1, "platform": "windows",
 			"availableRequests": []string{"GetVersion", "GetRecordStatus", "StartRecord", "StopRecord", "CreateRecordChapter",
 				"GetRecordDirectory", "SetRecordDirectory", "GetProfileParameter", "SetProfileParameter", "GetStreamStatus",
-				"GetSceneList", "SetCurrentProgramScene", "GetInputList", "CreateInput", "SetInputSettings", "GetSceneItemList", "RemoveSceneItem", "RemoveSourceFilter", "GetSourceFilterKindList", "GetSourceFilter", "CreateSourceFilter",
+				"GetSceneList", "SetCurrentProgramScene", "GetInputList", "GetInputKindList", "CreateInput", "SetInputSettings", "GetSceneItemList", "RemoveSceneItem", "RemoveSourceFilter", "GetSourceFilterKindList", "GetSourceFilter", "CreateSourceFilter",
 				"SetSourceFilterSettings", "CallVendorRequest"}}, 100, ""
 	case "GetRecordStatus":
 		var d int64
@@ -424,8 +426,17 @@ func (s *Server) handle(typ string, raw json.RawMessage) (any, int, string) {
 		}
 		s.SceneItems[scene] = append(s.SceneItems[scene], name)
 		return map[string]any{"sceneItemId": len(s.SceneItems[scene])}, 100, ""
+	case "GetInputKindList":
+		kinds := []string{"window_capture", "game_capture", "monitor_capture", "wasapi_input_capture", "wasapi_output_capture"}
+		if !s.NoAppAudio {
+			kinds = append(kinds, "wasapi_process_output_capture")
+		}
+		return map[string]any{"inputKinds": kinds}, 100, ""
 	case "SetInputSettings":
 		name, _ := in["inputName"].(string)
+		if !s.hasInput(name) {
+			return nil, 600, "no such source"
+		}
 		if s.InputSet == nil {
 			s.InputSet = map[string]map[string]any{}
 		}
@@ -637,4 +648,17 @@ func (s *Server) SetLag(d time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Lag = d
+}
+
+// hasInput: a source of that name is there (the default sources, or one made over obs-websocket). Called with s.mu held.
+func (s *Server) hasInput(name string) bool {
+	if s.InputList == nil {
+		s.InputList = []string{"Game Capture", "Webcam"}
+	}
+	for _, x := range s.InputList {
+		if x == name {
+			return true
+		}
+	}
+	return false
 }

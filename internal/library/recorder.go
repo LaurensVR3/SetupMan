@@ -153,6 +153,9 @@ func (l *Library) recordTick() {
 		}
 		t, running := src.Telemetry()
 		at := time.Now()
+		if !t.ReadAt.IsZero() && t.ReadAt.Before(at) {
+			at = t.ReadAt // the reading, not this moment: lap starts in a video are placed by it (D-305)
+		}
 		l.feedTelemetry(g, t, running)
 		l.videoFeed(g, t, running, at) // lap video (D-287)
 	}
@@ -447,7 +450,11 @@ func (l *Library) feedTelemetry(g game.Game, t game.Telemetry, running bool) {
 			if len(r.newLaps) >= 8 {
 				r.newLaps = r.newLaps[1:]
 			}
-			r.newLaps = append(r.newLaps, videoLap{id: lap.ID, ms: lap.LapMs})
+			vl := videoLap{id: lap.ID, ms: lap.LapMs}
+			if end := t.LapEndAt; !end.IsZero() && time.Since(end) < 10*time.Second { // the game timed the line crossing (D-305)
+				vl.start = end.Add(-time.Duration(lap.LapMs) * time.Millisecond)
+			}
+			r.newLaps = append(r.newLaps, vl)
 		}
 		logLap(g, t.CompletedLaps, lap, t)
 		r.laps++

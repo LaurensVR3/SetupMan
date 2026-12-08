@@ -85,3 +85,18 @@ func TestDamagedSettingsAreKept(t *testing.T) {
 		t.Errorf("%q", b)
 	}
 }
+
+// The lap timer area for auto sync (D-306) must lie on the picture.
+func TestTimerArea(t *testing.T) {
+	v := VideoDefaults()
+	v.Timers = map[string]TimerArea{"acc": {X: 0.3, Y: 0.05, W: 0.04, H: 0.04, Aspect: 32.0 / 9}}
+	if err := v.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []TimerArea{{X: 0.98, Y: 0, W: 0.05, H: 0.1, Aspect: 1.7}, {X: 0.1, Y: 0.1, W: 0, H: 0.1, Aspect: 1.7}, {X: 0.1, Y: 0.1, W: 0.1, H: 0.1}} {
+		v.Timers = map[string]TimerArea{"acc": a}
+		if v.Validate() == nil {
+			t.Errorf("%+v accepted", a)
+		}
+	}
+}

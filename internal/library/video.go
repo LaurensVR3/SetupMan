@@ -1267,6 +1267,7 @@ type LapVideo struct {
 	LapMs   int    `json:"lapMs"`
 	Starred bool   `json:"starred"`
 	DelayMs int    `json:"delayMs"` // the file's own sync correction (already in StartMs)
+	Sync    string `json:"sync"`    // how it was found: "" not yet, "auto", "hand", "none" (D-306)
 	Ready   bool   `json:"ready"`   // the recording is finished and can be played
 	Format  string `json:"format"`
 }
@@ -1288,7 +1289,7 @@ func (l *Library) LapVideos(lapIDs []int64) (map[int64]LapVideo, error) {
 			d = 0 // the sender's correction is in the pack's lap start already
 		}
 		out[id] = LapVideo{LapID: id, FileID: v.FileID, StartMs: v.StartMs + int64(d+v.File.Delay), LapMs: v.LapMs, Starred: v.Starred,
-			DelayMs: v.File.Delay, Ready: v.File.Status == store.VideoDone && v.File.Path != "", Format: v.File.Format}
+			DelayMs: v.File.Delay, Sync: v.File.Sync, Ready: v.File.Status == store.VideoDone && v.File.Path != "", Format: v.File.Format}
 	}
 	return out, nil
 }
@@ -1313,15 +1314,21 @@ func (l *Library) StarLapVideo(lapID int64, on bool) error {
 	return l.db.StarVideoLap(lapID, on)
 }
 
-// SetVideoDelay stores the sync correction of one recording (ms, + = the picture comes later).
-func (l *Library) SetVideoDelay(fileID int64, ms int) error {
+// SetVideoDelay stores the sync correction of one recording (ms, + = the picture comes later) and how it was found:
+// "auto" from the game's lap timer on the picture, "hand" by the user, "none" the lap timer was not found (D-306).
+func (l *Library) SetVideoDelay(fileID int64, ms int, how string) error {
 	if l.db == nil {
 		return os.ErrNotExist
 	}
 	if ms < -5000 || ms > 5000 {
 		return errors.New("the correction must be between -5000 and 5000 ms")
 	}
-	return l.db.SetVideoDelay(fileID, ms)
+	switch how {
+	case "auto", "hand", "none":
+	default:
+		return errors.New("unknown way of syncing")
+	}
+	return l.db.SetVideoDelay(fileID, ms, how)
 }
 
 // watcher returns the hotkey and controller watcher, started when first needed.

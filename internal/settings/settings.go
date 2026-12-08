@@ -120,6 +120,18 @@ type Video struct {
 	// SetupMan uses its own scene and game capture; GameSource only tells Set up where to remove the old filter.
 	GameSource string `json:"gameSource,omitempty"`
 	GameScene  string `json:"gameScene,omitempty"`
+	// Timers: where the lap timer is on the picture, marked by the user for auto sync (D-306): by "game/car" (a dashboard
+	// display differs per car), and by game id the latest one marked in that game (tried for cars not marked yet).
+	Timers map[string]TimerArea `json:"timers,omitempty"`
+}
+
+// TimerArea is a part of the picture, in parts of its width and height (0 … 1).
+type TimerArea struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Aspect float64 `json:"aspect"` // the picture's width / height when it was marked (another shape moves the HUD)
 }
 
 // VideoButton is a button on a game controller (wheel, button box) chosen with "learn".
@@ -221,6 +233,11 @@ func (v Video) Validate() error {
 	}
 	if v.DelayMs < -5000 || v.DelayMs > 5000 {
 		return errors.New("video telemetry: the video delay must be between -5000 and 5000 ms")
+	}
+	for id, a := range v.Timers {
+		if a.W <= 0 || a.H <= 0 || a.X < 0 || a.Y < 0 || a.X+a.W > 1.0001 || a.Y+a.H > 1.0001 || a.Aspect <= 0 {
+			return fmt.Errorf("video telemetry: the lap timer area of %s is not on the picture", id)
+		}
 	}
 	if strings.ContainsAny(v.Address, " /\\") {
 		return errors.New("video telemetry: the OBS address must look like localhost:4455")

@@ -409,7 +409,7 @@ export const AnalysisPage = {
       return laps.value.map((l) => {
         const v = videos.value[l.meta.lapId], c = cache[l.key], al = alignOf(l);
         if (!v || !c?.track || !al) return null;
-        return { key: l.key, label: l.label, color: l.color, lapId: l.meta.lapId, video: v, lapS: c.track.lapS,
+        return { key: l.key, label: l.label, color: l.color, lapId: l.meta.lapId, video: v, lapS: c.track.lapS, game: l.file.game, car: l.file.car, stage: l.kind === "stage",
           timeAt: (x) => c.track.timeAt(al.fromRef(x)),
           refAt: (t) => al.toRef(c.track.distAt(t)),
           value: (name, x) => { const sr = seriesOf(l, name); return sr ? valueAt(sr, x, name === "GEAR") : null; } };

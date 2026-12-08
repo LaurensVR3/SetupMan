@@ -613,7 +613,7 @@ export const Tele3D = {
         </span>
         <div v-if="scene" class="segmented seg-sm t3d-photo" role="radiogroup" aria-label="Photo">
           <button type="button" role="radio" :aria-checked="photo === 'maptiler'" :class="{ on: photo === 'maptiler' }" :disabled="!scene.mapTilerKey || !online"
-            :title="!scene.mapTilerKey ? 'Add your free MapTiler key in Settings → Telemetry' : !online ? 'Needs an internet connection' : 'Sharp satellite photos from MapTiler (online)'" @click="photo = 'maptiler'">Satellite</button>
+            :title="!scene.mapTilerKey ? 'Add your free MapTiler key in Settings → Telemetry → 3D track view' : !online ? 'Needs an internet connection' : 'Sharp satellite photos from MapTiler (online)'" @click="photo = 'maptiler'">Satellite</button>
           <button v-if="offline.source" type="button" role="radio" :aria-checked="photo === 'offline'" :class="{ on: photo === 'offline' }" :disabled="!offlineReady"
             :title="offlineReady ? offline.source.credit : 'Download the aerial photo first'" @click="photo = 'offline'">Aerial</button>
           <button type="button" role="radio" :aria-checked="photo === 'none'" :class="{ on: photo === 'none' }" @click="photo = 'none'">None</button>
