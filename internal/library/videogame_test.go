@@ -188,7 +188,7 @@ func TestSREncoder(t *testing.T) {
 		{"nvenc", 1920, 1080, "nvenc", false},
 		{"h264_texture_amf", 7680, 1440, "amd_hevc", false},
 		{"amd", 2560, 1440, "amd", false},
-		{"obs_qsv11_v2", 5120, 1440, "qsv_av1", false},
+		{"obs_qsv11_v2", 5120, 1440, "obs_qsv11_hevc", false},
 		{"obs_x264", 5120, 1440, "x264", true},
 		{"", 1920, 1080, "x264", false},
 	} {

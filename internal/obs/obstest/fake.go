@@ -662,3 +662,15 @@ func (s *Server) hasInput(name string) bool {
 	}
 	return false
 }
+
+// Split starts a new file as OBS's Split Recording does: the running time goes on counting from the
+// first file's start, and OBS sends RecordFileChanged with the new file.
+func (s *Server) Split() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.file = filepath.Join(s.dir, time.Now().Format("2006-01-02 15-04-05.000")+" split.mp4")
+	_ = os.WriteFile(s.file, nil, 0o644)
+	s.Files = append(s.Files, s.file)
+	s.event("RecordFileChanged", map[string]any{"newOutputPath": s.file})
+	return s.file
+}

@@ -168,8 +168,8 @@ func srEncoder(obsEnc string, w, h int) (enc string, scale bool) {
 		}
 		return "amd", false
 	case strings.Contains(e, "qsv"):
-		if big {
-			return "qsv_av1", false
+		if big { // OBS's own id: Source Record passes it on; HEVC is in far more Intel graphics than AV1 (cloud review 2026-12-08)
+			return "obs_qsv11_hevc", false
 		}
 		return "qsv", false
 	}

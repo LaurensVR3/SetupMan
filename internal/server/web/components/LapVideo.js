@@ -151,11 +151,14 @@ export const LapVideo = {
     let raf = 0;
     const jumped = new WeakMap(); // video -> when it was last made to jump while playing
     let holding = false;          // a video is still loading: the others wait for it
-    const loadingNow = (v) => v.seeking || v.readyState < 3;
+    // an ended or broken video is not loading: it would hold the others for ever (cloud review 2026-12-08)
+    const loadingNow = (v) => !v.ended && !v.error && (v.seeking || v.readyState < 3);
     function frame() {
       const lead = els.value[0], l0 = shown.value[0];
       if (!lead || !l0 || !playing.value) return;
       const vs = els.value.slice(0, shown.value.length).filter(Boolean);
+      const t = lead.currentTime - start(l0);
+      if (t > l0.lapS + 1 || lead.ended) { pause(); return; }
       // Keep together (D-299): while any video loads (after a jump, or a slow network or decoder), the
       // others pause. A recording with keyframes seconds apart takes a while to show a new place, and
       // jumping again before it got there kept the second lap frozen.
@@ -165,8 +168,6 @@ export const LapVideo = {
         return;
       }
       if (holding) { holding = false; for (const v of vs) if (v.paused && !v.ended) v.play().catch(() => {}); }
-      const t = lead.currentTime - start(l0);
-      if (t > l0.lapS + 1 || lead.ended) { pause(); return; }
       const x = l0.refAt(Math.max(0, Math.min(l0.lapS, t)));
       props.view.cursor = x;
       follow(x);
@@ -268,18 +269,22 @@ export const LapVideo = {
     // with its telemetry. It runs by itself for a recording that was never synced, in a small video nobody sees.
     const sync = reactive({ busy: "", progress: 0, marking: false, rect: null, note: "" });
     const scanEl = ref(null), scanSrc = ref("");
-    const game = computed(() => props.laps[0]?.game || "");
-    const carKey = computed(() => game.value + "/" + (props.laps[0]?.car || ""));
+    // each lap's own game and car (Lap analysis may compare two cars; cloud review 2026-12-08)
+    const timers = () => store.settings?.video?.timers || {};
+    const ownOf = (l) => (l ? timers()[(l.game || "") + "/" + (l.car || "")] || null : null);
     // this car's area, else the last one marked in this game (a HUD timer is in the same place for every car)
-    const ownArea = computed(() => store.settings?.video?.timers?.[carKey.value] || null);
-    const area = computed(() => ownArea.value || store.settings?.video?.timers?.[game.value] || null);
+    const areaOf = (l) => (l ? ownOf(l) || timers()[l.game || ""] || null : null);
+    // the marking is done on the first video shown: its lap's car
+    const ownArea = computed(() => ownOf(shown.value[0]));
+    const area = computed(() => ready.value.some((l) => areaOf(l)));
+    const markArea = computed(() => areaOf(shown.value[0])); // the box to show while marking the first video
     const loaded = (el) => new Promise((ok, fail) => {
       if (el.readyState >= 1) return ok();
       el.addEventListener("loadedmetadata", () => ok(), { once: true });
       el.addEventListener("error", () => fail(new Error("the video can't be read")), { once: true });
     });
     async function runSync(again) {
-      if (sync.busy || sync.marking || !area.value) return;
+      if (sync.busy || sync.marking) return;
       const files = new Map(); // each recording with its laps shown here
       for (const l of ready.value) {
         if (!files.has(l.video.fileId)) files.set(l.video.fileId, []);
@@ -290,27 +295,40 @@ export const LapVideo = {
       for (const [fileId, ls] of files) {
         const v0 = ls[0].video, names = ls.map((l) => l.label).join(", ");
         if (!again && (v0.sync || v0.delayMs)) continue; // synced before, or set by hand
+        const a = areaOf(ls[0]), own = !!ownOf(ls[0]);
+        if (!a) continue; // no lap timer marked in this game yet
         sync.busy = names; sync.progress = 0;
         try {
           scanSrc.value = "/api/video/files/" + fileId;
           await nextTick();
           const el = scanEl.value;
           await loaded(el);
-          const a = area.value, vw = el.videoWidth, vh = el.videoHeight;
+          const vw = el.videoWidth, vh = el.videoHeight;
           if (!vw || !vh) throw new Error("the video has no picture");
           if (Math.abs(a.aspect - vw / vh) > 0.02) {
             notes.push(names + ": this recording has another picture shape than the one the lap timer was marked on. Mark it again on this one.");
             continue;
           }
           const box = { x: Math.round(a.x * vw), y: Math.round(a.y * vh), w: Math.max(4, Math.round(a.w * vw)), h: Math.max(4, Math.round(a.h * vh)) };
-          const res = await syncFile(el, box, ls.map((l) => ({ startS: l.video.startMs / 1000, lapS: l.lapS })), !!ls[0].stage, (p) => { sync.progress = p; });
-          const before = v0.delayMs || 0, ms = res ? Math.round(before + res.offset * 1000) : before;
+          // searched around where the lap was before any correction of this recording: Sync again gives the same
+          // answer as the first time (a correction moved the search window onto the countdown before a stage start)
+          const before = v0.delayMs || 0;
+          const res = await syncFile(el, box, ls.map((l) => ({ startS: (l.video.startMs - before) / 1000, lapS: l.lapS })), !!ls[0].stage, (p) => { sync.progress = p; });
+          const ms = res && !res.short ? Math.round(res.offset * 1000) : before;
+          if (res?.short) {
+            notes.push(names + ": this video is too short around the lap to read the lap timer. Set the sync by hand on the lap card if it is off.");
+            continue; // nothing was read: nothing to remember
+          }
           if (res && Math.abs(ms) <= 5000) {
             await put("/api/video/files/" + fileId + "/delay", { ms, how: "auto" });
             notes.push(names + ": in step with the game's lap timer" + (Math.abs(ms - before) >= 10 ? " (moved " + signed((ms - before) / 1000) + " s)." : "."));
-          } else {
+          } else if (own) {
             await put("/api/video/files/" + fileId + "/delay", { ms: before, how: "none" });
-            notes.push(names + (ownArea.value ? ": the lap timer was not found clearly enough. Check where it is marked, or set the sync by hand on the lap card." : ": no lap timer where it was marked for another car. Mark the lap timer for this car."));
+            notes.push(names + ": the lap timer was not found clearly enough. Check where it is marked, or set the sync by hand on the lap card.");
+          } else {
+            // the area of another car: not remembered as failed, so marking this car's timer tries it again
+            notes.push(names + ": no lap timer where it was marked for another car. Mark the lap timer for this car.");
+            continue;
           }
           changed = true;
         } catch (e) {
@@ -321,7 +339,7 @@ export const LapVideo = {
       if (notes.length) sync.note = notes.join(" ");
       if (changed) store.videoVersion++; // the lap cards and videos take the new place
     }
-    watch(() => ready.value.map((l) => l.video.fileId + ":" + l.video.sync + ":" + l.video.delayMs).join() + "|" + JSON.stringify(area.value), () => runSync(false), { immediate: true });
+    watch(() => ready.value.map((l) => l.video.fileId + ":" + l.video.sync + ":" + l.video.delayMs).join() + "|" + JSON.stringify(timers()), () => runSync(false), { immediate: true });
     // marking: drag a box around the timer on the first video
     let dragFrom = null;
     const markAt = (ev) => {
@@ -343,11 +361,12 @@ export const LapVideo = {
     async function markUp() {
       if (!dragFrom) return;
       dragFrom = null;
-      const r = sync.rect, el = els.value[0];
-      if (!r || r.w < 0.004 || r.h < 0.004 || !el || !el.videoWidth) return; // a click, not a box
+      const r = sync.rect, el = els.value[0], l = shown.value[0];
+      if (!r || r.w < 0.004 || r.h < 0.004 || !el || !el.videoWidth || !l) return; // a click, not a box
       const next = JSON.parse(JSON.stringify(store.settings));
       const marked = { x: r.x, y: r.y, w: r.w, h: r.h, aspect: el.videoWidth / el.videoHeight };
-      next.video.timers = { ...(next.video.timers || {}), [carKey.value]: marked, [game.value]: marked }; // this car, and the game's latest
+      const g = l.game || "";
+      next.video.timers = { ...(next.video.timers || {}), [g + "/" + (l.car || "")]: marked, [g]: marked }; // the marked video's car, and the game's latest
       try {
         store.settings = await put("/api/settings", next);
         sync.marking = false;
@@ -356,7 +375,7 @@ export const LapVideo = {
     }
     const markStyle = (r) => (r ? { left: r.x * 100 + "%", top: r.y * 100 + "%", width: r.w * 100 + "%", height: r.h * 100 + "%" } : null);
     return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, onError, recordingNow, signed, HUD,
-      soundOf, sync, scanEl, scanSrc, area, ownArea, runSync, startMark, markDown, markMove, markUp, markStyle,
+      soundOf, sync, scanEl, scanSrc, area, markArea, ownArea, runSync, startMark, markDown, markMove, markUp, markStyle,
       card, main, controls, onMeta, stageStyle, videoStyle, fullscreen, toggleFullscreen, canFullscreen };
   },
   template: `
@@ -445,7 +464,7 @@ export const LapVideo = {
             <video :ref="(el) => { els[i] = el; }" :src="url(l)" preload="auto" playsinline :muted="soundOf !== i" :style="videoStyle" @loadedmetadata="onMeta($event, i)" @seeked="onSeeked" @error="onError(l, $event)" @click="toggle"></video>
             <p v-if="failed[l.key]" class="lv-failed">{{ failed[l.key] }}</p>
             <div v-if="sync.marking && i === 0" class="lv-mark" @pointerdown="markDown" @pointermove="markMove" @pointerup="markUp" @pointercancel="markUp">
-              <i v-if="area && !sync.rect" class="lv-mark-old" :style="markStyle(area)"></i>
+              <i v-if="markArea && !sync.rect" class="lv-mark-old" :style="markStyle(markArea)"></i>
               <i v-if="sync.rect" :style="markStyle(sync.rect)"></i>
             </div>
             <figcaption v-if="prefs.overlay && at[i] && !(mode === 'ghost' && i === 1)" class="lv-hud">

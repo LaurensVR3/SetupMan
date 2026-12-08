@@ -313,3 +313,99 @@ func TestVideoMenuStop(t *testing.T) {
 		t.Fatal("the recording went on in the menus")
 	}
 }
+
+// Auto mode: driving down the pit lane (a drive-through) does not stop a practice recording after the
+// short box time; the pit box does (cloud review 2026-12-08).
+func TestVideoPitLane(t *testing.T) {
+	oldBox, oldLane := videoPitStop, videoPitLane
+	videoPitStop, videoPitLane = 200*time.Millisecond, 3*time.Second
+	defer func() { videoPitStop, videoPitLane = oldBox, oldLane }()
+	g := &fakeGame{installed: true, folder: setupFolder(t), live: game.LiveUnknown}
+	l, st := newLib(t, g)
+	fake, err := obstest.Start(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fake.Close()
+	s := st.Load()
+	s.Video = settings.VideoDefaults()
+	s.Video.Enabled, s.Video.Address, s.Video.Folder = true, fake.Addr(), t.TempDir()
+	st.Save(s)
+	l.Apply()
+	waitFor(t, "the connection to OBS", func() bool { return l.VideoStatus().Connected })
+
+	tel := func(box, lane bool, curMs int) game.Telemetry {
+		return game.Telemetry{Live: true, Session: "practice", Car: "ferrari_296_gt3", Track: "Spa", CurrentLapMs: curMs, CurrentKnown: true,
+			InPit: box, PitLaneKnown: true, InPitLane: lane, Fuel: 30, TC: 4, ABS: 3, Map: 1}
+	}
+	feed := func(tl game.Telemetry) {
+		l.feedTelemetry(g, tl, true)
+		l.videoFeed(g, tl, true, time.Now())
+		time.Sleep(20 * time.Millisecond)
+	}
+	feed(tel(false, false, 100))
+	waitFor(t, "the recording to start", func() bool { return l.VideoStatus().Recording })
+	for i := 0; i < 5; i++ {
+		feed(tel(false, false, 200+i*20))
+	}
+	for i := 0; i < 25; i++ { // 0.5 s down the pit lane, longer than the box time
+		feed(tel(false, true, 400+i*20))
+	}
+	if !l.VideoStatus().Recording {
+		t.Fatal("driving down the pit lane stopped the recording")
+	}
+	for i := 0; i < 25 && l.VideoStatus().Recording; i++ { // in the box
+		feed(tel(true, true, 900))
+	}
+	if l.VideoStatus().Recording {
+		t.Fatal("the recording went on in the pit box")
+	}
+}
+
+// OBS splits the recording: the new file starts at the split. OBS's running time still counts from the
+// first file, which must not move the new file's start back (cloud review 2026-12-08).
+func TestVideoSplitFile(t *testing.T) {
+	oldFrom := videoAnchorFrom
+	videoAnchorFrom = 0
+	defer func() { videoAnchorFrom = oldFrom }()
+	g := &fakeGame{installed: true, folder: setupFolder(t), live: game.LiveUnknown}
+	l, st := newLib(t, g)
+	fake, err := obstest.Start(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fake.Close()
+	s := st.Load()
+	s.Video = settings.VideoDefaults()
+	s.Video.Enabled, s.Video.Address, s.Video.Folder = true, fake.Addr(), t.TempDir()
+	st.Save(s)
+	l.Apply()
+	waitFor(t, "the connection to OBS", func() bool { return l.VideoStatus().Connected })
+	tel := func(curMs int) game.Telemetry {
+		return game.Telemetry{Live: true, Session: "practice", Car: "ferrari_296_gt3", Track: "Spa", CurrentLapMs: curMs, CurrentKnown: true,
+			PitLaneKnown: true, Fuel: 30, TC: 4, ABS: 3, Map: 1}
+	}
+	feed := func(curMs int) {
+		l.feedTelemetry(g, tel(curMs), true)
+		l.videoFeed(g, tel(curMs), true, time.Now())
+		time.Sleep(20 * time.Millisecond)
+	}
+	feed(100)
+	waitFor(t, "the recording to start", func() bool { return l.VideoStatus().Recording })
+	for i := 0; i < 50; i++ { // 1 s of the first file
+		feed(200 + i*20)
+	}
+	split := time.Now()
+	fake.Split()
+	time.Sleep(100 * time.Millisecond)
+	for i := 0; i < 2*videoDriftN+5; i++ {
+		feed(1300 + i*20)
+	}
+	files, _ := l.db.VideoFilesByStatus(store.VideoRecording)
+	if len(files) != 1 {
+		t.Fatalf("recordings going on: %d", len(files))
+	}
+	if d := files[0].Zero.Sub(split); d < -50*time.Millisecond || d > 500*time.Millisecond {
+		t.Errorf("the split file starts %v from the split", d)
+	}
+}

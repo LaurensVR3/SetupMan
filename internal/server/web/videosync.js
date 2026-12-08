@@ -11,13 +11,15 @@
 
 export const WINDOW_S = 4;     // looked for this far either side of where SetupMan placed the lap's start and end
 const RATE = 2;                // the frames are read while the hidden video plays this fast
+const SLOW = 1;                // … read again this fast when the browser dropped too many frames
+const MAX_DROPPED = 0.15;      // more than this share of frames missing: read the window again more slowly
 const MAX_SIDE = 320;          // a larger timer area is read scaled down to this
 const RIVAL_S = 0.15;          // another answer is at least this far from the best one
 const MIN_LEAD = 0.35;         // the best answer beats every other by this much (each window counts at most 1)
 
 // readWindow plays video (hidden, muted) from `from` to `to` (s) and returns each frame's time and how much the
 // timer area (box in video pixels) changed from the frame before (mean grey difference, 0 … 255).
-export function readWindow(video, box, from, to) {
+export function readWindow(video, box, from, to, rate = RATE) {
   const scale = Math.min(1, MAX_SIDE / Math.max(box.w, box.h));
   const w = Math.max(8, Math.round(box.w * scale)), h = Math.max(4, Math.round(box.h * scale));
   const cv = document.createElement("canvas");
@@ -35,7 +37,7 @@ export function readWindow(video, box, from, to) {
       if (err) reject(err); else resolve(frames);
     };
     // a stuck video (slow disk, decoder) must not keep the page busy
-    const timer = setTimeout(() => finish(frames.length > 10 ? null : new Error("the video did not play")), ((to - from) / RATE + 8) * 1000);
+    const timer = setTimeout(() => finish(frames.length > 10 ? null : new Error("the video did not play")), ((to - from) / rate + 8) * 1000);
     const step = (_now, md) => {
       if (done) return;
       g.drawImage(video, box.x, box.y, box.w, box.h, 0, 0, w, h);
@@ -53,7 +55,7 @@ export function readWindow(video, box, from, to) {
       if (md.mediaTime >= to || video.ended) finish(); else video.requestVideoFrameCallback(step);
     };
     const go = () => {
-      video.playbackRate = RATE;
+      video.playbackRate = rate;
       video.requestVideoFrameCallback(step);
       video.play().catch(finish);
     };
@@ -136,12 +138,25 @@ export async function syncFile(video, box, laps, stage, onProgress) {
   }
   const dur = video.duration || Infinity;
   const todo = plan.filter((p) => p.at - WINDOW_S > 0 && p.at + WINDOW_S < dur);
+  // a short clip (a kept lap, a data pack video) leaves no room around the lap's start and end: nothing to read
+  if (!todo.length) return { short: true };
   const windows = [];
   for (let i = 0; i < todo.length; i++) {
-    const p = todo[i];
-    const frames = await readWindow(video, box, p.at - WINDOW_S - 0.2, p.at + WINDOW_S + 0.2);
+    const p = todo[i], from = p.at - WINDOW_S - 0.2, to = p.at + WINDOW_S + 0.2;
+    let frames = await readWindow(video, box, from, to);
+    // a busy browser skips frames while the video plays fast: the moment then hides between two frames read
+    if (dropped(frames) > MAX_DROPPED) frames = await readWindow(video, box, from, to, SLOW);
     windows.push({ at: p.at, ms: moments(frames, p.mode) });
     if (onProgress) onProgress((i + 1) / todo.length);
   }
   return offset(windows);
+}
+
+// dropped: the share of frames the reading skipped (gaps longer than one and a half frames)
+export function dropped(frames) {
+  const gaps = [];
+  for (let i = 1; i < frames.length; i++) gaps.push(frames[i].t - frames[i - 1].t);
+  if (gaps.length < 10) return 1;
+  const frame = quantile(gaps.filter((g) => g > 0), 0.2) || 1 / 60;
+  return gaps.filter((g) => g > 1.6 * frame).length / gaps.length;
 }

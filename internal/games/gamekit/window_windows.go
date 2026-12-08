@@ -1,6 +1,7 @@
 package gamekit
 
 import (
+	"runtime"
 	"strings"
 	"sync"
 	"unsafe"
@@ -44,6 +45,8 @@ var (
 	user32           = windows.NewLazySystemDLL("user32.dll")
 	procGetWindowTxt = user32.NewProc("GetWindowTextW")
 	procClientRect   = user32.NewProc("GetClientRect")
+	// procDpiContext: window sizes in real pixels, not scaled to 100 % (a game on a 125 % screen; cloud review 2026-12-08)
+	procDpiContext = user32.NewProc("SetThreadDpiAwarenessContext")
 )
 
 // windowHunt is the state of one MainWindow search. Go can make only a limited number of Windows
@@ -98,6 +101,14 @@ func MainWindow(exes ...string) (Window, bool) {
 	s.want, s.names, s.best = map[string]string{}, map[uint32]string{}, Window{}
 	for _, x := range exes {
 		s.want[strings.ToLower(x)] = x
+	}
+	if procDpiContext.Find() == nil { // Windows 10 1607 and newer
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		const perMonitorV2 = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
+		if old, _, _ := procDpiContext.Call(perMonitorV2); old != 0 {
+			defer procDpiContext.Call(old)
+		}
 	}
 	_ = windows.EnumWindows(enumWindowCB, nil)
 	return s.best, s.best.W > 0 && s.best.H > 0

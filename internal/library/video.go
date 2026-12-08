@@ -41,6 +41,13 @@ const (
 // (outside races), or this long after a stage run is over (D-299, was 30 s).
 var videoPitStop = 10 * time.Second
 
+// videoPitLane: driving down the pit lane (a drive-through, the way to the box) stops it only after this long
+// (cloud review 2026-12-08: some pit lanes take 15 to 30 s)
+var videoPitLane = 30 * time.Second
+
+// videoDriftMax: a reading this far off is not dropped or skipped frames, and moves nothing
+const videoDriftMax = 10 * time.Second
+
 // videoAnchorFrom: OBS reports a running time that lags about a second until its first frames are written
 // (rig 2026-12-08, D-302): readings below this running time (ms) are not used to place the video in time.
 var videoAnchorFrom int64 = 2000
@@ -87,6 +94,7 @@ type videoSnap struct {
 	kind      string
 	live      bool // driving (not paused, not in a menu or replay)
 	inPits    bool
+	inBox     bool      // in the pit box itself (the pit lane alone stops a recording only after videoPitLane)
 	at        time.Time // when the telemetry was read
 	lapMs     int       // the game's current lap clock, ms
 	lapKnown  bool
@@ -182,8 +190,11 @@ type videoRec struct {
 	anchors int       // recording-status readings used for the time of the first frame
 	bestRTT time.Duration
 	drift   []time.Duration // readings in a row that put the first frame elsewhere
-	laps    int
-	pathAt  time.Time // when to look for the file in the video folder
+	// split: a file OBS started by splitting the recording. OBS's running time still counts from the first
+	// file, so its readings say nothing about this file's first frame (cloud review 2026-12-08)
+	split  bool
+	laps   int
+	pathAt time.Time // when to look for the file in the video folder
 	// confirmed: OBS reported it running (a recording SetupMan just asked for may not be yet)
 	confirmed bool
 	asked     bool // SetupMan asked OBS to stop it
@@ -273,7 +284,7 @@ func (l *Library) videoFeed(g game.Game, t game.Telemetry, running bool, at time
 	if !l.Settings().Video.Enabled && !l.videoStarted() {
 		return
 	}
-	s := &videoSnap{game: g.ID(), running: running, at: at, live: running && t.Live && !t.Off, inPits: inPits(t),
+	s := &videoSnap{game: g.ID(), running: running, at: at, live: running && t.Live && !t.Off, inPits: inPits(t), inBox: t.InPit,
 		lapMs: t.CurrentLapMs, lapKnown: t.CurrentKnown, completed: t.CompletedLaps, stage: t.Stage}
 	l.recMu.Lock()
 	if r := l.recs[g.ID()]; r != nil {
@@ -647,7 +658,7 @@ func (v *videoCtl) tick(s *videoSnap) {
 		if v.cur != nil && v.cur.game == s.game {
 			v.cur.wentOut = true
 		}
-	case s.kind != "race" && v.autoStoppable(s.game) && time.Since(v.lastOut) >= videoPitStop:
+	case s.kind != "race" && v.autoStoppable(s.game) && (s.inBox && time.Since(v.lastOut) >= videoPitStop || time.Since(v.lastOut) >= videoPitLane):
 		v.stop("back in the pits")
 	}
 }
@@ -878,9 +889,12 @@ func (v *videoCtl) anchor() {
 			}
 		}
 		c.anchors++
-	case rtt > videoAnchorOK:
+	case rtt > videoAnchorOK, c.split:
 	default:
 		d := zero.Sub(c.file.Zero)
+		if d > videoDriftMax || d < -videoDriftMax {
+			return // far more than dropped frames: not a slip of this recording
+		}
 		if d <= 250*time.Millisecond && d >= -250*time.Millisecond {
 			c.drift = c.drift[:0]
 			return
@@ -1007,7 +1021,8 @@ func (v *videoCtl) end(path, why string, final bool) {
 		log.Printf("lap video: %v", err)
 	}
 	log.Printf("lap video: recording %d ended (%s): %d laps, %s", c.file.ID, why, c.laps, path)
-	if secs := time.Since(c.started).Seconds(); size > 0 && secs >= 30 {
+	// only for SetupMan's own recordings: of one it attached to, the start is not known (cloud review 2026-12-08)
+	if secs := time.Since(c.started).Seconds(); c.owned && size > 0 && secs >= 30 {
 		v.setStatus(func(s *VideoStatus) { s.RateNote = rateNote(size, secs) })
 	}
 	if final && c.owned && c.mode != recSource {
@@ -1126,7 +1141,7 @@ func (v *videoCtl) event(e obs.Event) {
 		f := store.VideoFile{Game: old.game, SessionID: old.file.SessionID, Owned: old.owned, Zero: time.Now(), Path: p, Status: store.VideoRecording,
 			Format: old.file.Format, OBS: v.ver.OBS, Mode: old.mode, Scene: old.scene}
 		if err := v.l.db.InsertVideoFile(&f); err == nil {
-			v.cur = &videoRec{file: f, owned: old.owned, mode: old.mode, scene: old.scene, game: old.game, started: time.Now(), anchors: videoAnchorN, confirmed: true}
+			v.cur = &videoRec{file: f, owned: old.owned, mode: old.mode, scene: old.scene, game: old.game, started: time.Now(), anchors: videoAnchorN, confirmed: true, split: true}
 		}
 		v.showRec()
 		return
