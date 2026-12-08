@@ -13,7 +13,7 @@ const PREF_KEY = "setupman.video.view";
 const HUD = [["clock", "Lap time"], ["gap", "Gap"], ["speed", "Speed"], ["gear", "Gear"], ["pedals", "Pedals"], ["steer", "Steering"]];
 const readPrefs = () => {
   const hud = Object.fromEntries(HUD.map((h) => [h[0], true]));
-  const def = { mode: "side", sync: "position", overlay: true, ghost: 0.5, blend: "normal", split: 0.5, rate: 1, size: "fit", hud };
+  const def = { mode: "side", sync: "position", overlay: true, ghost: 0.5, blend: "normal", split: 0.5, rate: 1, size: "fit", sound: 0, hud };
   try {
     const st = JSON.parse(localStorage.getItem(PREF_KEY)) || {};
     const out = { ...def, ...st, hud: { ...hud, ...(st.hud || {}) } };
@@ -116,6 +116,29 @@ export const LapVideo = {
       if (playing.value || x === null) return;
       targets(x).forEach((t, i) => seek(els.value[i], t));
     });
+    // a click in a graph: a playing video goes on from there (paused, the cursor watch above moves it)
+    watch(() => props.view.jump, (j) => {
+      followOn = true;
+      if (!j || !playing.value) return;
+      targets(j.x).forEach((t, i) => { const v = els.value[i]; if (v && isFinite(t)) { v.currentTime = Math.max(0, t); jumped.set(v, performance.now()); } });
+    });
+    watch(playing, (p) => { props.view.playing = p; });
+    onBeforeUnmount(() => { props.view.playing = false; });
+    // playing, zoomed in: the graphs scroll along with the video while its place is in view. Dragged elsewhere by the
+    // user, they stay there until a click in a graph or Play brings the video's place back.
+    let followOn = true;
+    function follow(x) {
+      const v = props.view, span = v.to - v.from;
+      if (span >= v.total - 1) return;
+      const inside = x >= v.from && x <= v.to;
+      if (!inside && followOn) {
+        const a = Math.max(0, Math.min(v.total - span, x - span * 0.1));
+        v.from = a; v.to = a + span;
+        return;
+      }
+      followOn = inside;
+    }
+    watch(() => props.view.pannedAt, () => { const v = props.view, x = v.cursor; followOn = x !== null && x >= v.from && x <= v.to; });
     // when the laps or the mode change, show the cursor's place again
     watch(() => shown.value.map((l) => l.key + l.video.startMs).join() + mode.value + prefs.sync, async () => {
       pause();
@@ -146,6 +169,7 @@ export const LapVideo = {
       if (t > l0.lapS + 1 || lead.ended) { pause(); return; }
       const x = l0.refAt(Math.max(0, Math.min(l0.lapS, t)));
       props.view.cursor = x;
+      follow(x);
       const tg = targets(x, t);
       const now = performance.now();
       for (let i = 1; i < shown.value.length; i++) {
@@ -173,6 +197,7 @@ export const LapVideo = {
       vs.forEach((v) => { v.playbackRate = prefs.rate; });
       try { await Promise.all(vs.map((v) => v.play())); } catch (e) { showToast("The video can't be played: " + e.message); return; }
       playing.value = true;
+      followOn = true;
       raf = requestAnimationFrame(frame);
     }
     function pause() {
@@ -234,6 +259,9 @@ export const LapVideo = {
         : "The video file can't be played (removed, moved, or a format the browser can't play).";
     };
     const recordingNow = computed(() => props.laps.filter((l) => !l.video.ready).map((l) => l.label));
+    // whose sound plays (owner 2026-12-08: "a toggle/mute so I can choose which audio track I hear"): one video at a
+    // time, -1 = none; a choice past the laps shown falls back to the first
+    const soundOf = computed(() => (prefs.sound === -1 ? -1 : prefs.sound < shown.value.length ? prefs.sound : 0));
 
     // Auto sync (D-306): the game's lap timer on the picture, marked by the user per game and car (a HUD can be anywhere,
     // a dashboard display differs per car), puts each recording in step
@@ -328,7 +356,7 @@ export const LapVideo = {
     }
     const markStyle = (r) => (r ? { left: r.x * 100 + "%", top: r.y * 100 + "%", width: r.w * 100 + "%", height: r.h * 100 + "%" } : null);
     return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, onError, recordingNow, signed, HUD,
-      sync, scanEl, scanSrc, area, ownArea, runSync, startMark, markDown, markMove, markUp, markStyle,
+      soundOf, sync, scanEl, scanSrc, area, ownArea, runSync, startMark, markDown, markMove, markUp, markStyle,
       card, main, controls, onMeta, stageStyle, videoStyle, fullscreen, toggleFullscreen, canFullscreen };
   },
   template: `
@@ -349,6 +377,13 @@ export const LapVideo = {
           <div class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Keep the videos at">
             <button type="button" role="radio" :aria-checked="prefs.sync === 'position'" :class="{ on: prefs.sync === 'position' }" @click="prefs.sync = 'position'" title="Every video shows the same point of the track">Same position</button>
             <button type="button" role="radio" :aria-checked="prefs.sync === 'time'" :class="{ on: prefs.sync === 'time' }" @click="prefs.sync = 'time'" title="Every video shows the same lap time: the gap grows as you watch">Same lap time</button>
+          </div>
+        </div>
+        <div v-if="shown.length" class="lv-group">
+          <span class="lv-label">Sound</span>
+          <div class="segmented seg-sm lv-seg" role="radiogroup" aria-label="Whose sound you hear">
+            <button v-for="(l, i) in shown" :key="l.key" type="button" role="radio" :aria-checked="soundOf === i" :class="{ on: soundOf === i }" @click="prefs.sound = i" :title="'Hear the sound of ' + l.label"><i class="lv-dot" :style="{ background: l.color }"></i>{{ shown.length > 1 ? l.label : 'On' }}</button>
+            <button type="button" role="radio" :aria-checked="soundOf === -1" :class="{ on: soundOf === -1 }" @click="prefs.sound = -1" title="No sound">Off</button>
           </div>
         </div>
         <div v-if="mode === 'ghost'" class="lv-group">
@@ -407,7 +442,7 @@ export const LapVideo = {
         <p v-if="recordingNow.length && !ready.length" class="panel-hint">{{ recordingNow.join(', ') }}: still being recorded. The video can be watched once the recording stops.</p>
         <div v-if="shown.length" class="lv-stage" :class="'lv-' + mode" :style="stageStyle">
           <figure v-for="(l, i) in shown" :key="l.key" class="lv-frame" :class="{ 'lv-top': mode === 'ghost' && i === 1, 'lv-split': mode === 'ghost' && i === 1 && prefs.blend === 'split' }" :style="{ '--c': l.color }">
-            <video :ref="(el) => { els[i] = el; }" :src="url(l)" preload="auto" playsinline :muted="i > 0" :style="videoStyle" @loadedmetadata="onMeta($event, i)" @seeked="onSeeked" @error="onError(l, $event)" @click="toggle"></video>
+            <video :ref="(el) => { els[i] = el; }" :src="url(l)" preload="auto" playsinline :muted="soundOf !== i" :style="videoStyle" @loadedmetadata="onMeta($event, i)" @seeked="onSeeked" @error="onError(l, $event)" @click="toggle"></video>
             <p v-if="failed[l.key]" class="lv-failed">{{ failed[l.key] }}</p>
             <div v-if="sync.marking && i === 0" class="lv-mark" @pointerdown="markDown" @pointermove="markMove" @pointerup="markUp" @pointercancel="markUp">
               <i v-if="area && !sync.rect" class="lv-mark-old" :style="markStyle(area)"></i>

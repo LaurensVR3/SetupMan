@@ -1433,6 +1433,7 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .lv-scan { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 .lv-sync-busy { font-size: 13px; color: var(--ink-2, #666); font-variant-numeric: tabular-nums; }
 .lv-sync-hint { margin: 0 0 8px; }
+.lv-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
 .lv-split-line { grid-area: a; position: relative; z-index: 3; pointer-events: none; }
 .lv-split-line::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--split) * 100%); width: 2px; margin-left: -1px; background: rgba(255, 255, 255, .85); box-shadow: 0 0 3px rgba(0, 0, 0, .6); }
 .video-inputs { display: grid; gap: 10px; }

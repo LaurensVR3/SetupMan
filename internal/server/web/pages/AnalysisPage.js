@@ -351,7 +351,8 @@ export const AnalysisPage = {
     watch([ready, shownChannels, wallChannels, videoChannels, () => laps.value.map((l) => l.key).join()], () => { failed = false; fetchMissing(); }, { immediate: true });
 
     // the shared view of all graphs and the map
-    const view = reactive({ from: 0, to: 1, total: 1, cursor: null, sel: null });
+    // playing: a lap video plays (it moves the cursor); jump: a click in a graph ({ x }); pannedAt: when the user last dragged a graph along the lap
+    const view = reactive({ from: 0, to: 1, total: 1, cursor: null, sel: null, playing: false, jump: null, pannedAt: 0 });
     const ref0 = computed(() => { ver.value; const l = laps.value[0]; return l && cache[l.key]?.track; });
     watch(() => ref0.value?.total, (t) => { if (t) { view.total = t; view.from = 0; view.to = t; } }, { immediate: true });
     // every lap is stretched to the length of the first one (telemetry.js, aligner)
@@ -694,7 +695,7 @@ export const AnalysisPage = {
               <button type="button" class="btn btn-sm" @click="picker = !picker" :aria-expanded="picker">Channels</button>
               <span class="ta-cursor">
                 <template v-if="atCursor"><b>{{ atCursor.km }} km</b><span v-for="(t, i) in atCursor.times" :key="i" :style="{ color: t.color }">{{ t.t !== null ? clock(t.t) : '' }}</span></template>
-                <span v-else class="ta-hint">Point at a graph or the map; drag or Ctrl + wheel to zoom, Shift + wheel to move, double-click for the whole lap</span>
+                <span v-else class="ta-hint">Point at a graph or the map; drag to move along the lap, Shift + drag or Ctrl + wheel to zoom, double-click for the whole lap; click a graph to play the video from there</span>
               </span>
             </div>
             <div v-if="picker" class="ta-picker">

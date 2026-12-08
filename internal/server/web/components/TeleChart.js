@@ -56,7 +56,7 @@ export const TeleChart = {
     label: String,
     unit: String,
     lines: Array,     // [{ s: {x, y}, color, name }]
-    view: Object,     // shared: { from, to, total, cursor, sel }
+    view: Object,     // shared: { from, to, total, cursor, sel, playing, jump, pannedAt }
     height: { type: Number, default: 130 },
     step: Boolean,    // values that jump (gear, levels)
     isDelta: Boolean, // time difference: centred on zero, values as ±s
@@ -248,24 +248,48 @@ export const TeleChart = {
       drawBase();
     }
 
-    // pointer: move = cursor, drag = zoom to the dragged part, double-click = whole lap,
-    // Ctrl + wheel = zoom, Shift + wheel = move along the lap
+    // pointer: move = cursor (not while a lap video plays: the video moves it), drag = move along the lap,
+    // click = put the cursor there (a playing video goes on from there, view.jump), Shift + drag = zoom to the
+    // dragged part, double-click = whole lap, Ctrl + wheel = zoom, Shift + wheel = move along the lap
     const toX = (e) => {
       const r = over.value.getBoundingClientRect();
       const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
       return props.view.from + f * (props.view.to - props.view.from);
     };
+    let pan = null; // dragging along the lap: { px, from, moved }
     function onMove(e) {
+      const v = props.view;
+      if (pan) {
+        const dx = e.clientX - pan.px;
+        if (Math.abs(dx) > 3) pan.moved = true;
+        if (!pan.moved) return;
+        const span = v.to - v.from;
+        const a = Math.max(0, Math.min(v.total - span, pan.from - (dx / Math.max(1, w)) * span));
+        v.from = a; v.to = a + span;
+        v.pannedAt = performance.now();
+        return;
+      }
       const x = toX(e);
-      props.view.cursor = x;
-      if (drag) props.view.sel = [drag, x];
+      if (!v.playing) v.cursor = x;
+      if (drag !== null) v.sel = [drag, x];
     }
     function onDown(e) {
       if (e.button !== 0) return;
       over.value.setPointerCapture(e.pointerId);
-      drag = toX(e);
+      if (e.shiftKey) drag = toX(e);
+      else pan = { px: e.clientX, from: props.view.from, moved: false };
     }
-    function onUp() {
+    function onUp(e) {
+      if (pan) {
+        const click = !pan.moved;
+        pan = null;
+        if (click) {
+          const x = toX(e);
+          props.view.cursor = x;
+          props.view.jump = { x }; // a new object every click: the lap video watches it
+        }
+        return;
+      }
       const sel = props.view.sel;
       drag = null;
       props.view.sel = null;
