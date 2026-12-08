@@ -42,7 +42,7 @@
 > [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan). Want to build with us? See
 > [Contributing](CONTRIBUTING.md).
 
-![Lap analysis in 3D: two laps on the real track at Watkins Glen, with the graphs below](docs/images/lap-analysis-3d.jpg)
+![Video telemetry: two laps at Laguna Seca as a split overlay, the left half one lap, the right half the other, with speed, gear and the gap on the picture](docs/images/lap-video.jpg)
 
 ## What it does
 
@@ -66,10 +66,10 @@ lap time, with the pressure change for today's temperature and a complete fuel a
 AC Rally, Le Mans Ultimate, iRacing, RaceRoom and AMS2. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road.
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/lap-video.jpg" alt="Video telemetry: two laps as a split overlay, with the graphs below"><br>
+<img src="docs/images/lap-analysis-3d.jpg" alt="Lap analysis in 3D: two laps on the real track at Laguna Seca"><br>
 <b>See what you did, not only the numbers.</b> New in 1.1: SetupMan has OBS record every lap and plays it in Lap
-analysis, in step with the telemetry. Compare two laps side by side or on top of each other, click a graph to jump
-there.
+analysis, in step with the telemetry, side by side or on top of each other (above). Or put the laps on the real track
+in 3D, turn by turn.
 </td>
 </tr>
 <tr>
