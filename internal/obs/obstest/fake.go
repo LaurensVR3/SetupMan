@@ -48,7 +48,7 @@ type Server struct {
 	// which starts it on its own thread). FailStart: StartRecord answers but nothing records (full disk).
 	// Lag: the running time OBS reports is this much behind (real OBS: about a second until the first frames
 	// are written, rig 2026-12-08); never below 0.
-	Lag time.Duration
+	Lag        time.Duration
 	StartDelay time.Duration
 	FailStart  bool
 	// RecEncoder: the encoder OBS records with (Simple mode name, default "nvenc"). As real NVENC H.264, Source
@@ -56,7 +56,7 @@ type Server struct {
 	// (rig 2026-12-08); its HEVC encoders take up to 8192 px.
 	RecEncoder string
 	InputSet   map[string]map[string]any // settings of the sources SetupMan made or changed
-	srcRec     string // file Source Record writes now
+	srcRec     string                    // file Source Record writes now
 
 	ln        net.Listener
 	mu        sync.Mutex
