@@ -42,6 +42,7 @@ const FEATURES = [
   ["Extra telemetry log (car position, slip, tyres)", true, true, true, true, true, "No car position", true, true],
   ["3D view on a real map", true, true, true, true, true, "From the worked-out line", true, true],
   ["Data packs: share and import setups and laps", true, true, true, false, true, true, true, false],
+  ["Video telemetry with OBS", true, "Not tried yet", "Not tried yet", true, "Not tried yet", "Not tried yet", "Not tried yet", "Not tried yet"],
   ["Backups: setups folder and telemetry files", true, true, true, true, true, true, true, "Made; restored by hand"],
 ];
 
@@ -1188,7 +1189,7 @@ export const SettingsPage = {
         <!-- Feedback (D-156): each button opens the matching GitHub form with this version filled in -->
         <section v-if="tab === 'about'" class="settings-section about">
           <h2>Feedback</h2>
-          <p>Version 1.0 is tested on one sim rig, with all five games. Your PC, cars, tracks and mods are different, so every report helps, also a short one that everything works. Each button opens a form on GitHub (a free GitHub account is needed) with your version already filled in.</p>
+          <p>SetupMan is driven every day on the developer's sim rig with ACC, AC, AC EVO, AC Rally and Le Mans Ultimate; iRacing, RaceRoom and AMS2 are waiting for their first drivers. Your PC, cars, tracks and mods are different, so every report helps, also a short one that everything works. Each button opens a form on GitHub (a free GitHub account is needed) with your version already filled in.</p>
           <div class="feedback-actions">
             <a class="btn btn-primary" :href="issueUrl('1-problem.yml')" target="_blank" rel="noopener">Report a problem</a>
             <a class="btn" :href="issueUrl('2-values.yml')" target="_blank" rel="noopener">A value differs from the game</a>

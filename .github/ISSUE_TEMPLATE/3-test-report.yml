@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        ACC, AC, AC EVO and AC Rally were driven on one sim rig, Le Mans Ultimate only a little, and iRacing, RaceRoom and AMS2 not at all yet. Your PC, cars, tracks and mods are different, so every report helps, most of all for those last four games. Tick what you tried and worked; about ten minutes of driving is enough. What to test first is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
+        SetupMan is driven every day on the developer's sim rig with ACC (also in online races), AC, AC EVO, AC Rally and Le Mans Ultimate; iRacing, RaceRoom and AMS2 are waiting for their first drivers. Your PC, cars, tracks and mods are different, so every report helps, most of all for LMU, iRacing, RaceRoom, AMS2 and video telemetry. Tick what you tried and worked; about ten minutes of driving is enough. What to test first is on [Help test SetupMan](https://github.com/LaurensVR3/SetupMan/wiki/Help-test-SetupMan).
   - type: dropdown
     id: game
     attributes:

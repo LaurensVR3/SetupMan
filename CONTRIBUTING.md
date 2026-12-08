@@ -1,6 +1,6 @@
 # Contributing to SetupMan
 
-Thanks for helping! SetupMan is made by one sim racer on one sim rig, so every extra pair of hands, eyes and
+Thanks for helping! SetupMan is made by one sim racer and driven on a sim rig every day; every extra pair of hands, eyes and
 wheels makes a difference. You don't need to be a programmer for most of it.
 
 ## Ways to help
