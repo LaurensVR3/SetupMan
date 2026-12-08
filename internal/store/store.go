@@ -817,6 +817,24 @@ func (q Q) GetKV(key string) (string, error) {
 	return v, err
 }
 
+// KVPrefix returns every value whose key starts with prefix.
+func (q Q) KVPrefix(prefix string) (map[string]string, error) {
+	rows, err := q.ex.Query(`SELECT key, value FROM kv WHERE substr(key, 1, ?) = ?`, len(prefix), prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
 // SetKV saves a value.
 func (q Q) SetKV(key, value string) error {
 	_, err := q.ex.Exec(`INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)

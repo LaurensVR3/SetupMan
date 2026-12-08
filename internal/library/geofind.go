@@ -329,6 +329,9 @@ func floats64[T ~[]float32](v T) []float64 {
 func placesTrack(g telemetry.GeoTrack, lines []geoLine) bool {
 	for _, ln := range lines {
 		f, ok := telemetry.FitToGeo(g, ln.x, ln.z, false)
+		if !ok {
+			log.Printf("3D: lap fits no place on these lines (best %.1f m off; up to 6 m counts)", f.RMS)
+		}
 		if ok && liesOn(g, f, ln) {
 			return true
 		}

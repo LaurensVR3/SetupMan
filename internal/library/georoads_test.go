@@ -1,9 +1,11 @@
 package library
 
 import (
+	"math"
 	"strings"
 	"testing"
 
+	"setupman/internal/game"
 	"setupman/internal/telemetry"
 )
 
@@ -42,5 +44,32 @@ func TestNearKeepsOnlyRoadsAroundTheLine(t *testing.T) {
 	}
 	if !ln.open() || ln.extent() != 1000 {
 		t.Error(ln.open(), ln.extent())
+	}
+}
+
+// Alsace Sommet is Petit Ballon driven the other way: Petit Ballon's placement puts Sommet's line on the right
+// roads, in the Vosges, while "Sommet" finds no such place by name (rig test 2026-12-08, D-312).
+func TestSiblingStagePlace(t *testing.T) {
+	g := &fakeGame{installed: true, folder: setupFolder(t), live: game.LiveUnknown}
+	l, _ := newLib(t, g)
+	pb := keptGeo{Geo: telemetry.GeoTrack{Lat: 47.9806263, Lon: 7.12603}, From: "its name: petit ballon, alsace", V: 2,
+		Fit: &telemetry.GeoFit{Mirror: true, Angle: 1.5188999203149756, Scale: 1.0014658254114674, E: -394.8744967325935, N: 5720.499753862836}}
+	if err := l.keepGeo("acr", "alsace petit ballon", pb); err != nil {
+		t.Fatal(err)
+	}
+	other := pb
+	other.Fit = &telemetry.GeoFit{Mirror: true, Angle: 1, Scale: 1}
+	l.keepGeo("acr", "sweden ransbysätter east", other) // another rally: not a sibling
+	l.keepGeo("ac", "alsace petit ballon", other)       // another game: not a sibling
+	ln := geoLine{x: []float64{-5896, -4000, -2571}, z: []float64{-1205, 0, 1207}, exact: true}
+	got := l.siblingPlaces("acr", "Alsace Sommet", []geoLine{ln})
+	if len(got) != 1 || got[0].track != "alsace petit ballon" {
+		t.Fatalf("siblings %+v", got)
+	}
+	if p := got[0].place; math.Abs(p.Lat-47.99399) > 0.0005 || math.Abs(p.Lon-7.11781) > 0.0005 {
+		t.Errorf("placed at %.5f, %.5f, want about 47.99399, 7.11781", p.Lat, p.Lon)
+	}
+	if s := l.siblingPlaces("acr", "alsace petit ballon", []geoLine{ln}); len(s) != 0 {
+		t.Errorf("a stage is its own sibling: %+v", s)
 	}
 }

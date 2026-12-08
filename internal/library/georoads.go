@@ -3,8 +3,10 @@ package library
 // Rally stages and street circuits in 3D (D-238): placed on ordinary roads.
 
 import (
+	"encoding/json"
 	"log"
 	"math"
+	"sort"
 	"strings"
 
 	"setupman/internal/game"
@@ -141,8 +143,13 @@ func (l *Library) tryNames(gameID, track string, names []string, lines []geoLine
 	return false, nil
 }
 
-// findStage looks a rally stage up by its name.
+// findStage looks a rally stage up: first where the other stages of the same rally lie, then by its name.
 func (l *Library) findStage(gameID, track, name string, lines []geoLine) error {
+	for _, s := range l.siblingPlaces(gameID, track, lines) {
+		if done, err := l.tryRoads(gameID, track, s.place, lines, "the map of "+s.track); done || err != nil {
+			return geoErr(err)
+		}
+	}
 	if done, err := l.tryNames(gameID, track, stageNames(name), lines); done || err != nil {
 		return geoErr(err)
 	}
@@ -155,6 +162,67 @@ func (l *Library) findStage(gameID, track, name string, lines []geoLine) error {
 	c.notFound[gameID+"/"+track] = msg
 	c.mu.Unlock()
 	return &NotPlacedError{msg}
+}
+
+// sibling is where another stage of the same rally puts this one.
+type sibling struct {
+	track string
+	place maps3d.Place
+}
+
+// siblingPlaces: a game builds the stages of one rally on one map, so the placement of a stage already found puts
+// the others of that rally (the same first word) where they really are, by its turn and shift alone. Alsace Sommet
+// is Petit Ballon driven the other way, and "Sommet" is no place name (rig test 2026-12-08, D-312). Whether a place
+// is right, the roads there decide (tryRoads).
+func (l *Library) siblingPlaces(gameID, track string, lines []geoLine) []sibling {
+	var ln geoLine
+	for _, x := range lines {
+		if x.exact {
+			ln = x
+			break
+		}
+	}
+	rally := firstWord(track)
+	if ln.x == nil || rally == "" || l.db == nil {
+		return nil
+	}
+	prefix := geoKV(gameID, "")
+	kv, err := l.db.KVPrefix(prefix)
+	if err != nil {
+		return nil
+	}
+	var out []sibling
+	for key, v := range kv {
+		other := strings.TrimPrefix(key, prefix)
+		if other == strings.ToLower(track) || firstWord(other) != rally || v == "" {
+			continue
+		}
+		var k keptGeo
+		if json.Unmarshal([]byte(v), &k) != nil || k.Fit == nil || k.V < 2 {
+			continue
+		}
+		out = append(out, sibling{other, siblingPlace(k, ln)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].track < out[j].track })
+	return out
+}
+
+// siblingPlace is where another stage's placement puts the middle of a line.
+func siblingPlace(k keptGeo, ln geoLine) maps3d.Place {
+	x0, x1, z0, z1 := math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)
+	for i := range ln.x {
+		x0, x1, z0, z1 = min(x0, ln.x[i]), max(x1, ln.x[i]), min(z0, ln.z[i]), max(z1, ln.z[i])
+	}
+	e, n := k.Fit.Apply((x0+x1)/2, (z0+z1)/2)
+	lat, lon := k.Geo.LatLon(e, n)
+	return maps3d.Place{Lat: lat, Lon: lon}
+}
+
+func firstWord(s string) string {
+	if w := strings.Fields(strings.ToLower(s)); len(w) > 1 {
+		return w[0]
+	}
+	return ""
 }
 
 // far: not close to a place that was tried already.
