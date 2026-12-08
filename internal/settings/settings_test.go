@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -98,5 +99,21 @@ func TestTimerArea(t *testing.T) {
 		if v.Validate() == nil {
 			t.Errorf("%+v accepted", a)
 		}
+	}
+}
+
+// A timer area marked as on the HUD keeps that mark through saving (D-312).
+func TestTimerAreaHUD(t *testing.T) {
+	b, err := json.Marshal(TimerArea{X: 0.3, Y: 0.05, W: 0.04, H: 0.04, Aspect: 32.0 / 9, HUD: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a TimerArea
+	if err := json.Unmarshal(b, &a); err != nil || !a.HUD {
+		t.Fatalf("%s gave %+v (%v)", b, a, err)
+	}
+	var old TimerArea // marked before 1.1.0: not on the HUD
+	if err := json.Unmarshal([]byte(`{"x":0.3,"y":0.05,"w":0.04,"h":0.04,"aspect":3.5}`), &old); err != nil || old.HUD {
+		t.Fatalf("%+v (%v)", old, err)
 	}
 }

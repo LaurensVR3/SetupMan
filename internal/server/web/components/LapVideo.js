@@ -267,13 +267,15 @@ export const LapVideo = {
     // Auto sync (D-306): the game's lap timer on the picture, marked by the user per game and car (a HUD can be anywhere,
     // a dashboard display differs per car), puts each recording in step
     // with its telemetry. It runs by itself for a recording that was never synced, in a small video nobody sees.
-    const sync = reactive({ busy: "", progress: 0, marking: false, rect: null, note: "" });
+    const sync = reactive({ busy: "", progress: 0, marking: false, rect: null, note: "", ask: null });
     const scanEl = ref(null), scanSrc = ref("");
     // each lap's own game and car (Lap analysis may compare two cars; cloud review 2026-12-08)
     const timers = () => store.settings?.video?.timers || {};
     const ownOf = (l) => (l ? timers()[(l.game || "") + "/" + (l.car || "")] || null : null);
-    // this car's area, else the last one marked in this game (a HUD timer is in the same place for every car)
-    const areaOf = (l) => (l ? ownOf(l) || timers()[l.game || ""] || null : null);
+    // this car's area, else the game's: only a timer marked as on the HUD is in the same place for every car.
+    // A box on one car's dashboard read on another car's picture gives a confident wrong answer (rig test 2026-12-08, D-312)
+    const hudOf = (l) => { const a = l ? timers()[l.game || ""] : null; return a && a.hud ? a : null; };
+    const areaOf = (l) => (l ? ownOf(l) || hudOf(l) : null);
     // the marking is done on the first video shown: its lap's car
     const ownArea = computed(() => ownOf(shown.value[0]));
     const area = computed(() => ready.value.some((l) => areaOf(l)));
@@ -327,7 +329,7 @@ export const LapVideo = {
             notes.push(names + ": the lap timer was not found clearly enough. Check where it is marked, or set the sync by hand on the lap card.");
           } else {
             // the area of another car: not remembered as failed, so marking this car's timer tries it again
-            notes.push(names + ": no lap timer where it was marked for another car. Mark the lap timer for this car.");
+            notes.push(names + ": no lap timer where it was marked on the HUD of another car. Mark the lap timer for this car.");
             continue;
           }
           changed = true;
@@ -346,9 +348,10 @@ export const LapVideo = {
       const r = ev.currentTarget.getBoundingClientRect();
       return { x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)) };
     };
-    function startMark() { pause(); sync.note = ""; sync.rect = null; sync.marking = true; }
+    function startMark() { pause(); sync.note = ""; sync.rect = null; sync.ask = null; sync.marking = true; }
     function markDown(ev) {
       ev.preventDefault();
+      sync.ask = null; // drawing again
       if (ev.currentTarget.setPointerCapture) ev.currentTarget.setPointerCapture(ev.pointerId);
       dragFrom = markAt(ev);
       sync.rect = { x: dragFrom.x, y: dragFrom.y, w: 0, h: 0 };
@@ -363,19 +366,25 @@ export const LapVideo = {
       dragFrom = null;
       const r = sync.rect, el = els.value[0], l = shown.value[0];
       if (!r || r.w < 0.004 || r.h < 0.004 || !el || !el.videoWidth || !l) return; // a click, not a box
+      // then: where is it? On the HUD it serves every car of the game, on the dashboard only this car (D-312)
+      sync.ask = { x: r.x, y: r.y, w: r.w, h: r.h, aspect: el.videoWidth / el.videoHeight };
+    }
+    async function saveMark(hud) {
+      const marked = sync.ask, l = shown.value[0];
+      if (!marked || !l) return;
       const next = JSON.parse(JSON.stringify(store.settings));
-      const marked = { x: r.x, y: r.y, w: r.w, h: r.h, aspect: el.videoWidth / el.videoHeight };
-      const g = l.game || "";
-      next.video.timers = { ...(next.video.timers || {}), [g + "/" + (l.car || "")]: marked, [g]: marked }; // the marked video's car, and the game's latest
+      const g = l.game || "", t = { ...(next.video.timers || {}), [g + "/" + (l.car || "")]: marked };
+      if (hud) t[g] = { ...marked, hud: true };
+      next.video.timers = t;
       try {
         store.settings = await put("/api/settings", next);
-        sync.marking = false;
+        sync.marking = false; sync.ask = null; sync.rect = null;
         runSync(true);
       } catch (e) { showToast(e.message); }
     }
     const markStyle = (r) => (r ? { left: r.x * 100 + "%", top: r.y * 100 + "%", width: r.w * 100 + "%", height: r.h * 100 + "%" } : null);
     return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, onError, recordingNow, signed, HUD,
-      soundOf, sync, scanEl, scanSrc, area, markArea, ownArea, runSync, startMark, markDown, markMove, markUp, markStyle,
+      soundOf, sync, scanEl, scanSrc, area, markArea, ownArea, runSync, startMark, markDown, markMove, markUp, saveMark, markStyle,
       card, main, controls, onMeta, stageStyle, videoStyle, fullscreen, toggleFullscreen, canFullscreen };
   },
   template: `
@@ -419,9 +428,16 @@ export const LapVideo = {
           <div class="lv-buttons">
             <span v-if="sync.busy" class="lv-sync-busy" role="status">Reading the lap timer… {{ Math.round(sync.progress * 100) }}%</span>
             <template v-else-if="!sync.marking">
-              <button type="button" class="btn btn-sm" :class="{ 'btn-primary': !ownArea }" @click="startMark" title="Show SetupMan where the game's lap timer is on the picture (once per game)">{{ ownArea ? 'Mark the lap timer again' : 'Mark the lap timer' }}</button>
+              <button type="button" class="btn btn-sm" :class="{ 'btn-primary': !ownArea }" @click="startMark" title="Show SetupMan where the game's lap timer is on the picture (once per car, or once per game for a timer on the HUD)">{{ ownArea ? 'Mark the lap timer again' : 'Mark the lap timer' }}</button>
               <button v-if="area" type="button" class="btn btn-sm" @click="runSync(true)" title="Read the lap timer again for the recordings shown">Sync again</button>
             </template>
+            <div v-else-if="sync.ask" class="lv-ask-box" role="group" aria-label="Where is this timer?">
+              <span class="lv-ask">Where is this timer?</span>
+              <button type="button" class="btn btn-sm btn-primary" @click="saveMark(true)" title="The game's HUD: in the same place for every car of this game">On the HUD (every car)</button>
+              <button type="button" class="btn btn-sm" @click="saveMark(false)" title="This car's dashboard or display: used for this car only">On this car's dashboard</button>
+              <button type="button" class="btn btn-sm" @click="sync.ask = null; sync.rect = null">Draw again</button>
+              <button type="button" class="btn btn-sm" @click="sync.marking = false; sync.ask = null">Cancel</button>
+            </div>
             <button v-else type="button" class="btn btn-sm" @click="sync.marking = false">Cancel</button>
           </div>
         </div>
@@ -455,7 +471,7 @@ export const LapVideo = {
       </div>
 
       <div ref="main" class="lv-main">
-        <p v-if="sync.marking" class="panel-hint lv-sync-hint" role="status">Drag a box around the game's lap timer on the {{ shown.length > 1 ? 'first ' : '' }}video: the running time of the current lap (or stage), as tight around the digits as you can. A timer fixed on the screen (the game's HUD) works best; one on the car's dashboard moves with the camera. SetupMan remembers it for this car, and tries it for other cars of this game until you mark theirs.</p>
+        <p v-if="sync.marking" class="panel-hint lv-sync-hint" role="status">Drag a box around the game's lap timer on the {{ shown.length > 1 ? 'first ' : '' }}video: the running time of the current lap (or stage), as tight around the digits as you can. A timer fixed on the screen (the game's HUD) works best; one on the car's dashboard moves with the camera. Then say where it is: on the HUD it is used for every car of this game, on the dashboard for this car only.</p>
         <p v-else-if="sync.note" class="panel-hint lv-sync-hint" role="status">{{ sync.note }} <button type="button" class="btn-link" @click="sync.note = ''">Hide</button></p>
         <video v-if="scanSrc" ref="scanEl" :src="scanSrc" class="lv-scan" muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
         <p v-if="recordingNow.length && !ready.length" class="panel-hint">{{ recordingNow.join(', ') }}: still being recorded. The video can be watched once the recording stops.</p>

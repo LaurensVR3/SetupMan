@@ -23,6 +23,7 @@ import (
 	"setupman/internal/games/gamekit"
 	"setupman/internal/input"
 	"setupman/internal/obs"
+	"setupman/internal/recycle"
 	"setupman/internal/settings"
 	"setupman/internal/store"
 )
@@ -201,7 +202,16 @@ type videoRec struct {
 	// wentOut: the car was driven out of the pits during this recording; only then do the pits and
 	// the menus stop it (a recording started by hand in the garage stays on until then)
 	wentOut bool
+	// auto: auto mode started it (not the user); one that ends without a lap goes to the Recycle Bin (D-312)
+	auto bool
 }
+
+// videoBinAfter, videoBinTries: an empty recording is moved to the Recycle Bin once OBS has let go of the file
+var (
+	videoBinAfter = 3 * time.Second
+	videoBinTries = 5
+	videoToBin    = func(path string) error { return recycle.Move([]string{path}) }
+)
 
 func (l *Library) video() *videoCtl {
 	l.vidMu.Lock()
@@ -653,6 +663,8 @@ func (v *videoCtl) tick(s *videoSnap) {
 			if err := v.start(s.game, s.session); err != nil {
 				v.failed() // e.g. a full disk: no new try on every tick (D-13)
 				log.Printf("lap video: starting the recording: %v (next try in %v)", err, v.retryWait())
+			} else if v.cur != nil {
+				v.cur.auto = true
 			}
 		}
 		if v.cur != nil && v.cur.game == s.game {
@@ -1037,11 +1049,37 @@ func (v *videoCtl) end(path, why string, final bool) {
 		v.putBackDir()
 		v.sceneBack(c)
 	}
+	// started by auto mode and not a single lap in it (a results screen or a menu that still runs the car, a
+	// restart before the start): nothing to watch in SetupMan, so it doesn't fill the disk (D-312)
+	if final && c.auto && c.owned && c.laps == 0 && status == store.VideoDone && path != "" {
+		go v.l.binEmptyVideo(c.file.ID, path)
+	}
 	v.showRec()
 	v.l.publish(Event{Type: "video-file"})
 	if final {
 		v.tidy()
 	}
+}
+
+// binEmptyVideo moves a recording without laps to the Recycle Bin, once OBS has closed the file (D-312).
+func (l *Library) binEmptyVideo(id int64, path string) {
+	defer guard("lap video: empty recording")
+	var err error
+	for i := 0; i < videoBinTries; i++ {
+		time.Sleep(videoBinAfter)
+		if err = videoToBin(path); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		log.Printf("lap video: %s has no lap, but could not go to the Recycle Bin: %v", path, err)
+		return
+	}
+	if err := l.db.SetVideoStatus(id, store.VideoDeleted, 0); err != nil {
+		log.Printf("lap video: %v", err)
+	}
+	log.Printf("lap video: %s had no lap: moved to the Recycle Bin", path)
+	l.publish(Event{Type: "video-file"})
 }
 
 // tidy applies the keep rules and the disk limit in the background (a cut can take a while).

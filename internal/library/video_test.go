@@ -12,6 +12,9 @@ import (
 	"setupman/internal/store"
 )
 
+// Tests never use the real Recycle Bin: an empty recording of a test is simply removed.
+func init() { videoToBin = os.Remove }
+
 // An auto-mode session: recording starts when the car leaves the pits, every lap is placed in the
 // video at its line crossing, lap chapters are added, and the recording stops when the session ends.
 func TestVideoAutoRecording(t *testing.T) {
@@ -407,5 +410,76 @@ func TestVideoSplitFile(t *testing.T) {
 	}
 	if d := files[0].Zero.Sub(split); d < -50*time.Millisecond || d > 500*time.Millisecond {
 		t.Errorf("the split file starts %v from the split", d)
+	}
+}
+
+// An auto-mode recording without a single lap (out and back in, a results screen that still runs the car) goes
+// to the Recycle Bin; one the user started is kept (D-312).
+func TestVideoEmptyRecordingToBin(t *testing.T) {
+	oldBox, oldAfter, oldBin := videoPitStop, videoBinAfter, videoToBin
+	binned := make(chan string, 4)
+	videoPitStop, videoBinAfter = 200*time.Millisecond, 10*time.Millisecond
+	videoToBin = func(path string) error { binned <- path; return nil }
+	defer func() { videoPitStop, videoBinAfter, videoToBin = oldBox, oldAfter, oldBin }()
+	g := &fakeGame{installed: true, folder: setupFolder(t), live: game.LiveUnknown}
+	l, st := newLib(t, g)
+	fake, err := obstest.Start(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fake.Close()
+	s := st.Load()
+	s.Video = settings.VideoDefaults()
+	s.Video.Enabled, s.Video.Address, s.Video.Folder = true, fake.Addr(), t.TempDir()
+	st.Save(s)
+	l.Apply()
+	waitFor(t, "the connection to OBS", func() bool { return l.VideoStatus().Connected })
+
+	tel := func(box bool, curMs int) game.Telemetry {
+		return game.Telemetry{Live: true, Session: "practice", Car: "ferrari_296_gt3", Track: "Spa", CurrentLapMs: curMs, CurrentKnown: true,
+			InPit: box, PitLaneKnown: true, InPitLane: box, Fuel: 30, TC: 4, ABS: 3, Map: 1}
+	}
+	feed := func(tl game.Telemetry) {
+		l.feedTelemetry(g, tl, true)
+		l.videoFeed(g, tl, true, time.Now())
+		time.Sleep(20 * time.Millisecond)
+	}
+	feed(tel(false, 100))
+	waitFor(t, "the recording to start", func() bool { return l.VideoStatus().Recording })
+	for i := 0; i < 5; i++ {
+		feed(tel(false, 200+i*20))
+	}
+	for i := 0; i < 30 && l.VideoStatus().Recording; i++ {
+		feed(tel(true, 400))
+	}
+	if l.VideoStatus().Recording {
+		t.Fatal("the recording went on in the pit box")
+	}
+	select {
+	case p := <-binned:
+		if p == "" {
+			t.Fatal("no path")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the recording without laps was not moved to the Recycle Bin")
+	}
+	waitFor(t, "the recording to be marked deleted", func() bool {
+		files, _ := l.db.VideoFilesByStatus(store.VideoDeleted)
+		return len(files) == 1
+	})
+
+	// started by hand: kept, laps or not
+	if err := l.VideoRecord(true); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the recording by hand to start", func() bool { return l.VideoStatus().Recording })
+	if err := l.VideoRecord(false); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the recording by hand to stop", func() bool { return !l.VideoStatus().Recording })
+	select {
+	case p := <-binned:
+		t.Fatalf("a recording started by hand went to the Recycle Bin: %s", p)
+	case <-time.After(300 * time.Millisecond):
 	}
 }

@@ -132,6 +132,9 @@ type TimerArea struct {
 	W      float64 `json:"w"`
 	H      float64 `json:"h"`
 	Aspect float64 `json:"aspect"` // the picture's width / height when it was marked (another shape moves the HUD)
+	// HUD: the timer is on the game's HUD, in the same place for every car; only such an area, kept under the
+	// game's own key, is used for a car without its own (a dashboard timer differs per car, D-312)
+	HUD bool `json:"hud,omitempty"`
 }
 
 // VideoButton is a button on a game controller (wheel, button box) chosen with "learn".
