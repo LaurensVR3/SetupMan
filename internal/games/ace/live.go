@@ -186,7 +186,9 @@ func parseLive(ph, gr, st []byte, car, track func(string) string) acc.Sample {
 	}
 	t.Pressures, t.PressuresKnown = four(ph, pPress, 10, 50)
 	t.TyreTemps, t.TyreTempsKnown = four(ph, pCore, 1, 200)
-	if v := i32(gr, gTimeLeft); v > -86_400_000 && v < 86_400_000 && v != 0 {
+	// Free roam (0.10) has no session length: its clock counts on below zero (seen on the rig, D-319).
+	freeRoam := strings.EqualFold(cstr(st, sName, 33), "Free Roam") || strings.EqualFold(cstr(st, sConfig, 33), "Freeroam")
+	if v := i32(gr, gTimeLeft); v > -86_400_000 && v < 86_400_000 && v != 0 && !freeRoam {
 		t.TimeLeftMs, t.TimeLeftKnown = float64(v), true
 	}
 	if v := i32(gr, gTotalLap); v > 0 && v < 1000 {

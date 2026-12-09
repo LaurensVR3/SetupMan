@@ -51,6 +51,11 @@ func TestParseLive(t *testing.T) {
 	if s := parseLive(ph, gr, st, car, same); !s.T.InPitLane || !s.InPit || !s.T.InPit {
 		t.Errorf("pit lane: %+v", s)
 	}
+	copy(st[sName:], "Free Roam"+string([]byte{0, 0, 0}))
+	pi(gr, gTimeLeft, -29036)
+	if s := parseLive(ph, gr, st, car, same); s.T.TimeLeftKnown {
+		t.Errorf("free roam: %+v", s.T)
+	}
 	pi(gr, gStatus, 77)
 	if s := parseLive(ph, gr, st, car, same); s.OK {
 		t.Error("another layout was read as this one")
