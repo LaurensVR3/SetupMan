@@ -3,6 +3,7 @@ package library
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -419,7 +420,13 @@ func TestVideoEmptyRecordingToBin(t *testing.T) {
 	oldBox, oldAfter, oldBin := videoPitStop, videoBinAfter, videoToBin
 	binned := make(chan string, 4)
 	videoPitStop, videoBinAfter = 200*time.Millisecond, 10*time.Millisecond
-	videoToBin = func(path string) error { binned <- path; return nil }
+	dir := t.TempDir()
+	videoToBin = func(path string) error {
+		if strings.HasPrefix(path, dir) { // an earlier test's recording may still be on its way to the bin
+			binned <- path
+		}
+		return nil
+	}
 	defer func() { videoPitStop, videoBinAfter, videoToBin = oldBox, oldAfter, oldBin }()
 	g := &fakeGame{installed: true, folder: setupFolder(t), live: game.LiveUnknown}
 	l, st := newLib(t, g)
@@ -430,7 +437,7 @@ func TestVideoEmptyRecordingToBin(t *testing.T) {
 	defer fake.Close()
 	s := st.Load()
 	s.Video = settings.VideoDefaults()
-	s.Video.Enabled, s.Video.Address, s.Video.Folder = true, fake.Addr(), t.TempDir()
+	s.Video.Enabled, s.Video.Address, s.Video.Folder = true, fake.Addr(), dir
 	st.Save(s)
 	l.Apply()
 	waitFor(t, "the connection to OBS", func() bool { return l.VideoStatus().Connected })
