@@ -29,7 +29,7 @@ enough, and "everything works" is a useful report too. [What to test first](http
 | Read, compare and keep every version | ✓ | ✓ | ✓ | ✓ | ✓ | Values once iRacing has shown them | Kept; values encrypted | Kept; values encrypted |
 | Change values | ✓ | ✓ | Most settings | Numbers, game closed | In steps | – | – | – |
 | Values in real units (degrees, mm, N/m) | ✓ | With AC installed | ✓ | ✓ | As the game shows them | As the game shows them | – | – |
-| Limits of the car | Marked; all of six cars, part of most | Refused; with AC installed | Refused (71 cars) | Marked (20 cars) | – | – | – | – |
+| Limits of the car | Marked; all of six cars, part of most | Refused; with AC installed | Refused (77 cars) | Marked (20 cars) | – | – | – | – |
 | Choose which setups the game lists | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – |
 | Rename, remove duplicates, naming standard | ✓ | ✓ | ✓ | – | ✓ | ✓ | Names start with the car | – |
 | Record laps or stages | ✓ | No valid-lap flag | ✓ | ✓ | ✓ | Valid: no incident, not off track | ✓ | ✓ |

@@ -13,6 +13,8 @@ Everything in 1.1 works on the developer's sim rig. These need players most:
   the values SetupMan shows next to changed steps match the game.
 - **iRacing, RaceRoom and Automobilista 2**, new in 1.0.13 and not yet driven at all: whether setups appear under the right car
   and track, laps and telemetry are recorded, and iRacing's values match its garage.
+- **The optimal lap**, new in 1.1.5: whether the joins look right on your laps, most of all older ACC laps without a car
+  position, and the video version with your recordings.
 - **Cars, tracks and mods** nobody has tried: values, limits, names, lap recording and the 3D view.
 - **AC Rally stages**: whether each stage is found on the map, and whether resets are marked where they were.
 - **AC EVO and AC Rally limits**, after an update of the game.
@@ -34,6 +36,9 @@ What to test first, with steps: [Help test SetupMan](https://github.com/LaurensV
 
 ## Done
 
+- **1.1.5**: the optimal lap (your laps of one session pieced together only where the car was in the same state; in the graphs,
+  2D, 3D, as the reference lap and on video), an Optimal lap button per session; AC EVO 0.10 (limits of the new build with six
+  new cars, its new setup files, free roam) and Le Mans Ultimate v1.5; a setup file that has not changed is never a new version.
 - **1.1.0**: video telemetry with OBS Studio (recording started and stopped by SetupMan, game only with Source Record, laps played
   in step with the telemetry side by side or as a see-through or split overlay, auto sync from the game's lap timer, sound per lap,
   kept laps within a disk limit, videos in data packs); graphs dragged along the lap and clicked to play from there; data pack laps

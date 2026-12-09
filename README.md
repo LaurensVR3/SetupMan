@@ -62,7 +62,7 @@ lap time, with the pressure change for today's temperature and a complete fuel a
 <td width="50%" valign="top">
 <img src="docs/images/telemetry-sessions.jpg" alt="Telemetry sessions with stints and setups per lap"><br>
 <b>Telemetry linked to your setups.</b> From the MoTeC files of ACC and AC EVO, and recorded by SetupMan for AC,
-AC Rally, Le Mans Ultimate, iRacing, RaceRoom and AMS2. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road.
+AC Rally, Le Mans Ultimate, iRacing, RaceRoom and AMS2. Compare up to four laps or stages, turn by turn, also in 3D on the real track or road, or against your optimal lap.
 </td>
 <td width="50%" valign="top">
 <img src="docs/images/lap-analysis-3d.jpg" alt="Lap analysis in 3D: two laps on the real track at Laguna Seca"><br>
@@ -99,6 +99,12 @@ Upgrading, uninstalling and using a tablet: [installation guide](docs/INSTALL.md
 **Reference laps for ACC.** The [Shareables](Shareables) folder has data packs to import with **Settings → Data packs → Import data pack**, such as the [fastest laps of 22 tracks](https://github.com/LaurensVR3/SetupMan/raw/main/Shareables/LVR%2022%20tracks%20SetupMan%20pack%202026-11-25.zip) (26 laps, mostly Ferrari 296 GT3). Compare your own laps with them in Lap analysis, or make one your reference lap.
 The Manual inside SetupMan (top bar → Manual) and the [wiki](https://github.com/LaurensVR3/SetupMan/wiki) explain every feature.
 
+> **New in 1.1.5: the optimal lap.** The fastest lap you could really have driven: SetupMan pieces it together from your
+> own laps of one session and setup version, joining two laps only where the car was in the same state (speed, gear, pedals
+> and place on the track), so an early apex is never glued to a late one. In the graphs, 2D, 3D, as your reference lap and
+> on video: [how it works](https://github.com/LaurensVR3/SetupMan/wiki/Optimal-lap). Also ready for AC EVO 0.10 and Le Mans
+> Ultimate v1.5.
+>
 > **New in 1.1: video telemetry with OBS Studio** (opt-in). SetupMan starts and stops OBS for you, records only the game if
 > you like (with the free Source Record plugin, also while you stream), and Lap analysis plays every lap in step with its
 > telemetry: side by side, as a see-through or split overlay, at real speed or level on the track. Auto sync reads the
