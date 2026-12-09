@@ -1,6 +1,6 @@
 package telemetry
 
-// Realistic best lap (spec D-314): the fastest lap that can be pieced together from the user's own
+// Optimal lap (spec D-314): the fastest lap that can be pieced together from the user's own
 // laps, joining two laps only where the car was in the same state on both (calm stretch, same
 // speed, gear and pedals, and where the car position is known the same place across the track,
 // heading the same way). The rule comes from learning racing controllers (Rosolia & Borrelli,
@@ -55,7 +55,7 @@ type BestIn struct {
 	X, Z     []float64 // car position (horizontal), NaN where not known; nil without
 }
 
-// BestPiece is one stretch of the realistic best lap, driven by one of the laps.
+// BestPiece is one stretch of the optimal lap, driven by one of the laps.
 type BestPiece struct {
 	Index   int     `json:"-"`    // the lap that drives it: index into the laps handed in
 	From    float64 `json:"from"` // metres along the track
@@ -65,7 +65,7 @@ type BestPiece struct {
 	Certain bool    `json:"certain"` // the join at From was checked with the car position on both laps (first piece: true)
 }
 
-// BestResult is the realistic best lap.
+// BestResult is the optimal lap.
 type BestResult struct {
 	Length  float64     // metres of the track coordinate
 	Time    float64     // seconds
@@ -84,7 +84,7 @@ type lapGrid struct {
 	anchored                                  []bool // without position: near a well-matched place (nil: everywhere)
 }
 
-// BestLap works out the realistic best lap of laps (at least one). sectors are where the sectors
+// BestLap works out the optimal lap of laps (at least one). sectors are where the sectors
 // for the sum of best sectors begin, as shares of the lap (nil: ten equal sectors).
 func BestLap(laps []BestIn, sectors []float64) *BestResult {
 	if len(laps) == 0 {

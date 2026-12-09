@@ -81,10 +81,10 @@ export const Tele3D = {
     game: String,
     track: String,
     view: Object,     // shared with the graphs: cursor, from, to, total
-    laps: Array,      // [{ key, fileId, n, path (another address for the path, e.g. the realistic best lap), color, label, fromRef(d) → own distance, h: series, c: series, th, br }]
+    laps: Array,      // [{ key, fileId, n, path (another address for the path, e.g. the optimal lap), color, label, fromRef(d) → own distance, h: series, c: series, th, br }]
     channels: Array,  // [{ name, label, unit }] for the pickers
     wall: Object,     // { h, c, size } chosen channels (owned by the page, which loads them)
-    marks: Array,     // [{ key, dist, lap, color, text, kind ("join": a realistic best lap's join, certain) }] resets to the track, at a lap's own distance
+    marks: Array,     // [{ key, dist, lap, color, text, kind ("join": an optimal lap's join, certain) }] resets to the track, at a lap's own distance
     corners: Array,   // [{ n, dist, name }] turn labels
   },
   setup(props) {

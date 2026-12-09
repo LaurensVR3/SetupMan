@@ -119,7 +119,7 @@ func telemetryError(w http.ResponseWriter, err error) {
 	case errors.Is(err, library.ErrTeleGone):
 		writeError(w, http.StatusGone, "This session's MoTeC file is no longer in the game's telemetry folder.")
 	case errors.Is(err, library.ErrBestTooFew):
-		writeError(w, http.StatusUnprocessableEntity, "A realistic best lap needs at least two valid full laps with telemetry, driven with this setup version.")
+		writeError(w, http.StatusUnprocessableEntity, "An optimal lap needs at least two valid full laps with telemetry, driven with this setup version.")
 	case errors.Is(err, library.ErrNoHistory):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 	default:
@@ -210,7 +210,7 @@ func (s *Server) handleTelemetryLap(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
-// handleTelemetryBestLap returns the realistic best lap of a lap's session (all=1: of every session with its
+// handleTelemetryBestLap returns the optimal lap of a lap's session (all=1: of every session with its
 // setup version, D-314) with the channels asked for, laid end to end like one lap.
 func (s *Server) handleTelemetryBestLap(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
@@ -320,7 +320,7 @@ func (s *Server) handleTelemetryReference(w http.ResponseWriter, r *http.Request
 	n, okN := lapN(r)
 	var in struct {
 		On   bool   `json:"on"`
-		Best string `json:"best"` // "session" or "all": the lap's realistic best lap (D-314)
+		Best string `json:"best"` // "session" or "all": the lap's optimal lap (D-314)
 	}
 	if !ok || !okN || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil || in.Best != "" && in.Best != "session" && in.Best != "all" {
 		writeError(w, http.StatusBadRequest, msgBadRequest)

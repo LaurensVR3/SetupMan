@@ -356,7 +356,7 @@ func TestTelemetryReindexRelinks(t *testing.T) {
 	}
 }
 
-// A realistic best lap as the reference (D-314): it replaces a reference lap and the other way round,
+// An optimal lap as the reference (D-314): it replaces a reference lap and the other way round,
 // and indexing the file again keeps it.
 func TestTelemetryBestReference(t *testing.T) {
 	s, err := Open(":memory:")
@@ -381,10 +381,10 @@ func TestTelemetryBestReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fid, n, best, ok, _ := s.TelemetryRef("acc", "ferrari_296_gt3", "imola"); !ok || fid != f.ID || n != 2 || best != 2 {
-		t.Fatalf("realistic best reference: %d %d %d %v", fid, n, best, ok)
+		t.Fatalf("optimal lap reference: %d %d %d %v", fid, n, best, ok)
 	}
 	if got, _ := s.TelemetryLaps(f.ID); got[1].Reference {
-		t.Fatal("the reference lap was replaced by the realistic best lap")
+		t.Fatal("the reference lap was replaced by the optimal lap")
 	}
 	if err := s.SetTelemetryReference(f.ID, 1, true); err != nil {
 		t.Fatal(err)

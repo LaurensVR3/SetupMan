@@ -54,7 +54,7 @@ var teleColumns = []struct{ table, name, def string }{
 	{"telemetry_laps", "profile", "BLOB"},                  // lowest speed in each 1 % of the lap (km/h ÷ 2), to spot cut chicanes
 	{"telemetry_laps", "lap_id", "INTEGER REFERENCES laps(id) ON DELETE SET NULL"},
 	{"telemetry_laps", "reference", "INTEGER NOT NULL DEFAULT 0"},
-	{"telemetry_laps", "ref_best", "INTEGER NOT NULL DEFAULT 0"}, // the reference is this lap's realistic best lap (D-314): 1 of its session, 2 of every session
+	{"telemetry_laps", "ref_best", "INTEGER NOT NULL DEFAULT 0"}, // the reference is this lap's optimal lap (D-314): 1 of its session, 2 of every session
 	{"telemetry_laps", "note", "TEXT NOT NULL DEFAULT ''"},
 	{"telemetry_laps", "sess_file", "INTEGER NOT NULL DEFAULT 0"}, // the file the session is shown as (RefreshTelemetrySaves)
 	{"telemetry_laps", "sess_n", "INTEGER NOT NULL DEFAULT 0"},    // the lap's number in that session
@@ -605,7 +605,7 @@ func (s *Store) SetTelemetryReference(fileID int64, n int, on bool) error {
 	})
 }
 
-// SetTelemetryBestReference makes the realistic best lap of the lap (fileID, n) the reference of its car
+// SetTelemetryBestReference makes the optimal lap of the lap (fileID, n) the reference of its car
 // and track (D-314; best 1: of its session, 2: of every session with its setup version), or clears it
 // (best 0). It replaces a reference lap: one reference per car and track.
 func (s *Store) SetTelemetryBestReference(fileID int64, n int, best int) error {
@@ -629,7 +629,7 @@ func (s *Store) SetTelemetryBestReference(fileID int64, n int, best int) error {
 	})
 }
 
-// TelemetryRef returns the reference of a car and track: a lap, or (best 1 or 2) the realistic best
+// TelemetryRef returns the reference of a car and track: a lap, or (best 1 or 2) the optimal lap
 // lap of the lap (fileID, n) (D-314). ok = false when none.
 func (q Q) TelemetryRef(game, car, track string) (fileID int64, n, best int, ok bool, err error) {
 	err = q.ex.QueryRow(`SELECT t.file_id, t.n, CASE WHEN t.reference = 1 THEN 0 ELSE t.ref_best END FROM telemetry_laps t JOIN telemetry_files f ON f.id = t.file_id
@@ -789,7 +789,7 @@ func (s *Store) RefreshTelemetrySaves(game string) error {
 	type lap struct {
 		n, ms          int
 		complete, data bool
-		marked         bool // reference lap (or its realistic best) or note
+		marked         bool // reference lap (or its optimal lap) or note
 	}
 	type file struct {
 		id, start, dur int64

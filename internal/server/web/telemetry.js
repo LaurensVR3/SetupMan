@@ -124,7 +124,7 @@ export function signed(s) {
   return (s > 0 ? "+" : "−") + Math.abs(s).toFixed(3);
 }
 
-// Laps on the analysis page are addressed as "fileId:n". The realistic best lap of a lap's session
+// Laps on the analysis page are addressed as "fileId:n". The optimal lap of a lap's session
 // is "fileId:n:b", of every session with its setup version "fileId:n:B" (D-314); "v" after it: made only of laps
 // with a recording, to be watched (D-316).
 export const lapKey = (l) => `${l.fileId}:${l.n}` + (l.best ? (l.best === "all" ? ":B" : ":b") + (l.video ? "v" : "") : "");

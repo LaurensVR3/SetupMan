@@ -64,7 +64,7 @@ type teleData struct {
 	extraWG  sync.WaitGroup           // running extra logs, so quitting waits for their files
 	cacheMu  sync.Mutex
 	outlines map[string]*telemetry.Outline // track outlines read from the library
-	best     []*bestKept                   // realistic best laps worked out last (D-314), newest first
+	best     []*bestKept                   // optimal laps worked out last (D-314), newest first
 	cache    struct {
 		path string
 		mod  time.Time
@@ -993,7 +993,7 @@ type TeleFileDetail struct {
 type TeleRef struct {
 	FileID int64  `json:"fileId"`
 	N      int    `json:"n"`
-	Best   string `json:"best,omitempty"` // the reference is this lap's realistic best lap: "session" or "all" (D-314)
+	Best   string `json:"best,omitempty"` // the reference is this lap's optimal lap: "session" or "all" (D-314)
 }
 
 // ErrTeleGone: the game's telemetry file of a lap is no longer where SetupMan indexed it.
@@ -1241,7 +1241,7 @@ type TeleRefLap struct {
 	N         int       `json:"n"`
 	LapMs     int       `json:"lapMs"`
 	StartedAt time.Time `json:"startedAt"`
-	Best      string    `json:"best,omitempty"` // the realistic best lap of this lap: "session" or "all" (D-314)
+	Best      string    `json:"best,omitempty"` // the optimal lap of this lap: "session" or "all" (D-314)
 }
 
 // TeleTrackCarView is one car on the track page, with its reference lap and its setups for the
@@ -1318,7 +1318,7 @@ func (l *Library) TelemetryTrack(gameID, track string) (*TeleTrackView, error) {
 				for _, lp := range laps {
 					if lp.N == n {
 						c.Reference = &TeleRefLap{FileID: fid, N: n, LapMs: lp.LapMs, Best: bestName(best)}
-						if best > 0 { // the realistic best lap's time, kept when it was worked out
+						if best > 0 { // the optimal lap's time, kept when it was worked out
 							v, _ := l.db.GetKV(bestRefKV(fid, n, best == 2))
 							c.Reference.LapMs, _ = strconv.Atoi(v)
 						}

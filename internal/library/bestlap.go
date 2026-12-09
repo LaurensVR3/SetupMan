@@ -1,6 +1,6 @@
 package library
 
-// Realistic best lap (spec D-314): the fastest lap that can be pieced together from the laps of one
+// Optimal lap (spec D-314): the fastest lap that can be pieced together from the laps of one
 // setup version, by default of one session (same track conditions), joined only where the car was
 // in the same state on both laps (telemetry.BestLap). Lap analysis shows it as one more lap.
 // Worked out only when a page asks for it, never while driving (D-13); the last few are kept.
@@ -20,16 +20,16 @@ import (
 
 const (
 	bestPoolMax = 60 // fastest laps used at most (each one is read from its MoTeC file)
-	bestKeep    = 2  // realistic best laps kept in memory (each holds its laps, several MB)
+	bestKeep    = 2  // optimal laps kept in memory (each holds its laps, several MB)
 )
 
 // bestChannels are what the join check needs of every lap.
 var bestChannels = []string{"SPEED", "GEAR", "THROTTLE", "BRAKE", "G_LAT", "ROTY"}
 
-// ErrBestTooFew: a realistic best lap needs at least two laps.
-var ErrBestTooFew = errors.New("a realistic best lap needs at least two valid full laps with this setup version")
+// ErrBestTooFew: an optimal lap needs at least two laps.
+var ErrBestTooFew = errors.New("an optimal lap needs at least two valid full laps with this setup version")
 
-// BestPieceView is one stretch of the realistic best lap and the lap that drove it.
+// BestPieceView is one stretch of the optimal lap and the lap that drove it.
 type BestPieceView struct {
 	telemetry.BestPiece
 	FileID    int64     `json:"fileId"`
@@ -38,11 +38,11 @@ type BestPieceView struct {
 	Lap       int       `json:"lap"`   // its number in its session
 	LapMs     int       `json:"lapMs"`
 	StartedAt time.Time `json:"startedAt"` // its session's start
-	At        float64   `json:"at"`        // seconds into the realistic best lap where it begins
+	At        float64   `json:"at"`        // seconds into the optimal lap where it begins
 	Exact     bool      `json:"exact"`     // its lap was put on the track by the car position
 }
 
-// BestLapView is the realistic best lap of a lap's session (or all sessions) and setup version.
+// BestLapView is the optimal lap of a lap's session (or all sessions) and setup version.
 type BestLapView struct {
 	Scope     string          `json:"scope"` // "session" or "all"
 	LapMs     int             `json:"lapMs"`
@@ -62,7 +62,7 @@ type BestLapView struct {
 	Pieces    []BestPieceView `json:"pieces"`
 }
 
-// bestKept is a worked-out realistic best lap.
+// bestKept is a worked-out optimal lap.
 type bestKept struct {
 	key  string
 	view *BestLapView
@@ -71,7 +71,7 @@ type bestKept struct {
 	ins  []telemetry.BestIn
 }
 
-// bestPool returns the laps for the realistic best lap of the lap (fileID, n): valid full laps
+// bestPool returns the laps for the optimal lap of the lap (fileID, n): valid full laps
 // with data and the same setup version, of its session or (all) of every session; fastest first.
 func (l *Library) bestPool(fileID int64, n int, all bool) (pool []store.TeleLapRow, canAll bool, err error) {
 	f, err := l.db.TelemetryFile(fileID)
@@ -125,7 +125,7 @@ func bestKey(pool []store.TeleLapRow, all bool) string {
 	return b.String()
 }
 
-// bestLap works out (or returns the kept) realistic best lap of the lap (fileID, n).
+// bestLap works out (or returns the kept) optimal lap of the lap (fileID, n).
 func (l *Library) bestLap(fileID int64, n int, all, video bool) (*bestKept, error) {
 	if l.db == nil {
 		return nil, ErrNoHistory
@@ -396,7 +396,7 @@ func lapPositionsAt(extra *telemetry.ExtraLog, xlap *telemetry.ExtraLap, n int) 
 	return xs, zs
 }
 
-// TelemetryBestLap returns the realistic best lap of the lap (fileID, n)'s session (all: of every
+// TelemetryBestLap returns the optimal lap of the lap (fileID, n)'s session (all: of every
 // session with its setup version) with the channels asked for, laid end to end like one lap, and
 // with the track map when withMap.
 func (l *Library) TelemetryBestLap(fileID int64, n int, all, video bool, names []string, withMap bool) (*BestLapView, *telemetry.LapData, error) {
@@ -407,7 +407,7 @@ func (l *Library) TelemetryBestLap(fileID int64, n int, all, video bool, names [
 	defer freeMemory()
 	res, v := k.res, k.view
 	d := &telemetry.LapData{FileID: fileID, N: n, LapMs: v.LapMs, DistHz: telemetry.BestHz, Channels: []telemetry.ChannelData{}}
-	// the distance: metres along the track at every 1/BestHz of the realistic best lap
+	// the distance: metres along the track at every 1/BestHz of the optimal lap
 	piece := func(tau float64) int {
 		i := 0
 		for i+1 < len(v.Pieces) && v.Pieces[i+1].At <= tau {
@@ -508,8 +508,8 @@ func (l *Library) bestChannels(k *bestKept, d *telemetry.LapData, names []string
 	return nil
 }
 
-// bestMap is the track map of the realistic best lap: the pieces' own car positions when every
-// piece has them, else the reference lap's map, on the realistic best lap's distance.
+// bestMap is the track map of the optimal lap: the pieces' own car positions when every
+// piece has them, else the reference lap's map, on the optimal lap's distance.
 func (l *Library) bestMap(k *bestKept) *telemetry.TrackMap {
 	res := k.res
 	r := k.pool[res.Ref]
@@ -587,7 +587,7 @@ func interpUp(xs, ys []float64, x float64) float64 {
 	return ys[lo] + (ys[hi]-ys[lo])*(x-xs[lo])/span
 }
 
-// TelemetryBestLap3D returns the realistic best lap's path in its track's 3D scene: each piece's
+// TelemetryBestLap3D returns the optimal lap's path in its track's 3D scene: each piece's
 // own line (the car position where the lap has it, else the track's typical line), its distance
 // moved onto the track coordinate the best lap's channels use (D-314, phase 2).
 func (l *Library) TelemetryBestLap3D(fileID int64, n int, all, video bool) (*LapPath3D, error) {
@@ -635,7 +635,7 @@ func (l *Library) TelemetryBestLap3D(fileID int64, n int, all, video bool) (*Lap
 	}
 }
 
-// bestScope is how the store keeps a realistic best lap as the reference: 1 of its session, 2 of
+// bestScope is how the store keeps an optimal lap as the reference: 1 of its session, 2 of
 // every session with its setup version.
 func bestScope(all bool) int {
 	if all {
@@ -644,13 +644,13 @@ func bestScope(all bool) int {
 	return 1
 }
 
-// bestRefKV is where the lap time of a realistic best lap made the reference is kept (the track
+// bestRefKV is where the lap time of an optimal lap made the reference is kept (the track
 // page shows it without working the lap out).
 func bestRefKV(fileID int64, n int, all bool) string {
 	return fmt.Sprintf("tele-refbest/%d/%d/%d", fileID, n, bestScope(all))
 }
 
-// isBestReference says whether the realistic best lap of (fileID, n) is its car's reference: the
+// isBestReference says whether the optimal lap of (fileID, n) is its car's reference: the
 // one made the reference may have been opened from another lap of the same laps.
 func (l *Library) isBestReference(fileID int64, n int, all bool) bool {
 	f, err := l.db.TelemetryFile(fileID)
@@ -669,7 +669,7 @@ func (l *Library) isBestReference(fileID int64, n int, all bool) bool {
 	return err1 == nil && err2 == nil && bestKey(a, all) == bestKey(b, all)
 }
 
-// SetTelemetryBestReference makes the realistic best lap of (fileID, n) the reference lap of its car
+// SetTelemetryBestReference makes the optimal lap of (fileID, n) the reference lap of its car
 // and track (D-314), or clears it. It must have been worked out (it is on the page that sets it).
 func (l *Library) SetTelemetryBestReference(fileID int64, n int, all, on bool) error {
 	if l.db == nil {
@@ -706,7 +706,7 @@ func (l *Library) SetTelemetryBestReference(fileID int64, n int, all, on bool) e
 	return nil
 }
 
-// bestName is the scope of a realistic best lap kept as the reference, as the pages name it.
+// bestName is the scope of an optimal lap kept as the reference, as the pages name it.
 func bestName(best int) string {
 	switch best {
 	case 1:

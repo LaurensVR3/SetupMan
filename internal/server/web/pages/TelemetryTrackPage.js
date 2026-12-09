@@ -136,7 +136,7 @@ export const TelemetryTrackPage = {
     function bestVsRef() {
       const b = best.value, r = ref0.value;
       if (!b) return;
-      analyse(r && (r.best || !(r.fileId === b.fileId && r.n === b.n)) ? [r, b] : [b]); // a realistic best reference (D-314) opens as one
+      analyse(r && (r.best || !(r.fileId === b.fileId && r.n === b.n)) ? [r, b] : [b]); // an optimal lap reference (D-314) opens as one
     }
     const compareCars = () => analyse(shownCars.value.slice(0, MAX_LAPS).map((c) => laps.value.find((l) => l.car === c.car)).filter(Boolean));
 
@@ -187,6 +187,16 @@ export const TelemetryTrackPage = {
     const open = reactive({}), details = reactive({});
     async function load(f) {
       details[fk(f)] = await get(`/api/telemetry/files/${f.id}` + (f.part ? `?session=${f.part}` : ""));
+    }
+    // the optimal lap of one session (D-314, D-317), opened against that session's fastest lap: a file with
+    // practice, qualifying and race has one entry per game session, each with its own optimal lap
+    async function optimal(f) {
+      try {
+        if (!details[fk(f)]) await load(f);
+        const b = details[fk(f)].laps.filter((l) => l.complete && l.valid !== false && !l.pit && !noData(l)).sort((a, c) => a.lapMs - c.lapMs)[0];
+        if (!b) { showToast("This session has no valid full lap with telemetry."); return; }
+        analyse([{ fileId: b.fileId, n: b.n, best: "session" }, b]);
+      } catch (e) { showToast(e.message); }
     }
     async function toggle(f) {
       const k = fk(f);
@@ -271,7 +281,7 @@ export const TelemetryTrackPage = {
       laps, files, best, overallBest, shownBest, refLapNo, recentLaps, fSetup, fKind, fPeriod, fValid, fPit, shown, kinds, anyInvalid, anyPit, anyTemps, setupsWithLaps, knownSetups,
       filtered, filtersOn, resetFilters, sel, selIndex, pick, clearSel, selInfo, lapLabel, analyse, ref0, bestVsRef, compareCars, setupSel, toggleSetup,
       setupBy, compareSetups, setupGroups, showEmpty, days, months, jumpTo, firstOfMonth, emptyCount, sessionsWithLaps, open, details, toggle, fk, flags,
-      delDlg, refreshOpen, reload, colOn, lapCols, sessCols, noData, anySessionFuel, anySessionTemps, timedLaps, setSetup, setRef, editing, draft, editNote, saveNote, gap, isBest, carBest,
+      delDlg, refreshOpen, reload, optimal, game, colOn, lapCols, sessCols, noData, anySessionFuel, anySessionTemps, timedLaps, setSetup, setRef, editing, draft, editNote, saveNote, gap, isBest, carBest,
       lapTime, plural, bytes, duration, when, dateLabel, kindLabel, classCls, PAGE, MAX_LAPS };
   },
   template: `
@@ -292,7 +302,7 @@ export const TelemetryTrackPage = {
             </div>
             <div v-if="shownCars.length === 1" class="tt-record tt-record-ref">
               <span class="tt-record-label">Reference lap</span>
-              <template v-if="ref0 && ref0.best"><b class="tl-time">{{ ref0.lapMs ? lapTime(ref0.lapMs) : 'Realistic best' }}</b><span class="tt-record-sub">Realistic best lap{{ ref0.best === 'all' ? ' of every session with its setup version' : ' of the session of ' + when(ref0.startedAt) }}</span></template>
+              <template v-if="ref0 && ref0.best"><b class="tl-time">{{ ref0.lapMs ? lapTime(ref0.lapMs) : 'Optimal lap' }}</b><span class="tt-record-sub">Optimal lap{{ ref0.best === 'all' ? ' of every session with its setup version' : ' of the session of ' + when(ref0.startedAt) }}</span></template>
               <template v-else-if="ref0"><b class="tl-time">{{ lapTime(ref0.lapMs) }}</b><span class="tt-record-sub">{{ when(ref0.startedAt) }}<template v-if="refLapNo(ref0) !== undefined">, lap {{ refLapNo(ref0) }}</template></span></template>
               <span v-else class="tt-record-sub">Mark a lap with ★ to compare against it.</span>
             </div>
@@ -448,6 +458,7 @@ export const TelemetryTrackPage = {
                     <span v-if="f.hasExtra" class="tag tag-ok" title="Extra telemetry log: car position, fuel, lap validity and more">Extra log</span>
                     <span v-if="f.match === 'session' && !f.ext" class="tag" title="Linked to the session SetupMan recorded">Recorded</span>
                     <span v-if="f.name.startsWith('kept/')" class="tag" title="Laps kept when the session's telemetry was deleted">Kept laps</span>
+                    <button v-if="f.laps >= 2 && game !== 'acr'" type="button" class="btn btn-sm" @click="optimal(f)" title="The fastest lap that can be pieced together from this session's laps with the same setup version, against the session's fastest lap">Optimal lap</button>
                     <button v-if="!f.ext" type="button" class="btn btn-sm" @click="delDlg.open(f, when(f.startedAt))">Delete…</button>
                   </span>
                 </div>

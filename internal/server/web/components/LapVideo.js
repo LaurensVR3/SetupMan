@@ -95,7 +95,7 @@ export const LapVideo = {
     const url = (l) => `/api/video/files/${l.video.fileId}`;
     const start = (l) => l.video.startMs / 1000; // video time of the lap's start line crossing
 
-    // Pieces (D-316): a lap plays from one recording; a realistic best lap made for watching plays piece by piece,
+    // Pieces (D-316): a lap plays from one recording; an optimal lap made for watching plays piece by piece,
     // each from its own lap's recording. segments: from lap time `at` on, recording fileId at video time start + t.
     // A lap with pieces has a second <video>: the hidden one waits at the next piece, so a join is a swap, not a
     // seek (a recording with keyframes seconds apart takes a while to show a new place).
@@ -364,7 +364,7 @@ export const LapVideo = {
       if (sync.busy || sync.marking) return;
       const files = new Map(); // each recording with its laps shown here
       for (const l of ready.value) {
-        if (l.segments) continue; // a realistic best lap: its pieces' recordings are synced as their own laps
+        if (l.segments) continue; // an optimal lap: its pieces' recordings are synced as their own laps
         if (!files.has(l.video.fileId)) files.set(l.video.fileId, []);
         files.get(l.video.fileId).push(l);
       }

@@ -88,7 +88,7 @@ func TestBestLapJoinsMatchingLaps(t *testing.T) {
 		t.Error("the best lap should beat both laps")
 	}
 	if res.Sum > res.Time+0.01 {
-		t.Errorf("sum of best sectors %.3f should not be slower than the realistic best %.3f", res.Sum, res.Time)
+		t.Errorf("sum of best sectors %.3f should not be slower than the optimal lap %.3f", res.Sum, res.Time)
 	}
 }
 

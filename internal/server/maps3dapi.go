@@ -82,7 +82,7 @@ func (s *Server) handleLapPath3D(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
-// handleBestPath3D returns the realistic best lap's path in the 3D scene (D-314); all=1: of every session, video=1: only laps with a recording.
+// handleBestPath3D returns the optimal lap's path in the 3D scene (D-314); all=1: of every session, video=1: only laps with a recording.
 func (s *Server) handleBestPath3D(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	n, okN := lapN(r)

@@ -11,7 +11,7 @@ export const TeleMap = {
     map: Object,   // { x, y, dist, source }
     view: Object,  // shared with the graphs
     gain: Object,  // time difference of the compared lap: { x, y } (optional)
-    marks: Array,   // [{ x, color, text }] resets to the track, at a distance; kind "join": a join of the realistic best lap
+    marks: Array,   // [{ x, color, text }] resets to the track, at a distance; kind "join": a join of the optimal lap
     corners: Array, // [{ n, dist, name }]: turn numbers drawn at the turn; the name shows on mouseover
   },
   setup(props) {
@@ -134,7 +134,7 @@ export const TeleMap = {
       }
       for (const k of props.marks || []) {
         const i = nearestByDist(k.x), px = fit.X(m.x[i]), py = fit.Y(m.y[i]);
-        if (k.kind === "join") { // a join of the realistic best lap (D-314)
+        if (k.kind === "join") { // a join of the optimal lap (D-314)
           ctx.fillStyle = k.certain ? k.color : col.surface;
           ctx.strokeStyle = k.color;
           ctx.lineWidth = 2;
