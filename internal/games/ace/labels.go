@@ -28,6 +28,9 @@ var schema = map[string]known{
 	"1.4.1":    {"Differential power", "Drivetrain", "", false},
 	"1.4.2":    {"Differential coast", "Drivetrain", "", false},
 	"1.4.3":    {"Differential preload", "Drivetrain", "Nm", false},
+	"1.4.4":    {"Differential value 1.4.4", "Drivetrain", "", false}, // in the files since 0.10 (MX-5: fixed 4, 40, 40; not on its screen)
+	"1.4.5":    {"Differential value 1.4.5", "Drivetrain", "", false},
+	"1.4.6":    {"Differential value 1.4.6", "Drivetrain", "", false},
 	"2{w}.1":   {"Spring rate", "Mechanical balance", "N/m", false},
 	"2{w}.2.1": {"Bump stop gap", "Mechanical balance", "m", false},
 	"2{w}.2.2": {"Bump stop rate", "Mechanical balance", "N", false},
@@ -45,6 +48,7 @@ var schema = map[string]known{
 	"4{w}.4":   {"Alignment value 4.4", "Alignment", "", false},
 	"4{w}.5":   {"Calculated value 4.5", "Alignment", "", true},
 	"4{w}.6":   {"Calculated value 4.6", "Alignment", "", true},
+	"4{w}.7":   {"Tyre compound", "Tyres", "", false}, // probably (0.10: the MX-5 allows 0 to 1 and shows "Tyres Compound: Slicks (S)"); unverified
 	"5.1":      {"TC", "Electronics", "", false},
 	"5.2":      {"TC2", "Electronics", "", false}, // 296 GT3: 5, 3, 2, 1 shown as TC, TC2, ABS, Telemetry Laps (D-231)
 	"5.3":      {"ABS", "Electronics", "", false}, // the MX-5 shows only ABS and Telemetry Laps, and only 5.3 and 5.5 are set (2026-11-28)

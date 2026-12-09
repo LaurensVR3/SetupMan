@@ -125,8 +125,12 @@ func fileLimits() map[string]map[string]limit {
 	return l.cars
 }
 
-// carOf is the car's id in file value 9 ("ks_mazda_mx5_nd_cup_preset_…").
+// carOf is the car's id in file value 9: "ks_mazda_mx5_nd_cup_preset_…" until 0.9, since 0.10 a path
+// `content\cars\ks_mazda_mx5_nd_cup\presets\ks_mazda_mx5_nd_cup_preset_….carfinalstate` (D-319).
 func carOf(preset string) string {
+	if i := strings.LastIndexAny(preset, `\/`); i >= 0 {
+		preset = preset[i+1:]
+	}
 	car, _, ok := strings.Cut(preset, "_preset")
 	if !ok {
 		return ""

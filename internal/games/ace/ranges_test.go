@@ -125,3 +125,17 @@ func walkSetups(dir string, f func([]byte)) {
 		}
 	}
 }
+
+// Since 0.10 the file names the car's preset by its path in the game (D-319).
+func TestCarOf(t *testing.T) {
+	for in, want := range map[string]string{
+		"ks_mazda_mx5_nd_cup_preset_mx5ndcup_mech_1_preset_mx5ndcup_visual_1":                                                        "ks_mazda_mx5_nd_cup",
+		`content\cars\ks_mazda_mx5_nd_cup\presets\ks_mazda_mx5_nd_cup_preset_mx5ndcup_mech_1_preset_mx5ndcup_visual_1.carfinalstate`: "ks_mazda_mx5_nd_cup",
+		"content/cars/ks_bmw_m4_gt3/presets/ks_bmw_m4_gt3_preset_x.carfinalstate":                                                    "ks_bmw_m4_gt3",
+		"something else": "",
+	} {
+		if got := carOf(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}
