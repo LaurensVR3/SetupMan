@@ -639,6 +639,13 @@ func (q Q) UpdateVersionContent(id int64, content []byte, fileModified time.Time
 	return err
 }
 
+// UpdateVersionFingerprint stores a new fingerprint for a version whose file is unchanged: SetupMan reads the
+// file differently now (a setting got a name, D-321).
+func (q Q) UpdateVersionFingerprint(id int64, fingerprint string) error {
+	_, err := q.ex.Exec(`UPDATE versions SET fingerprint=? WHERE id=?`, fingerprint, id)
+	return err
+}
+
 // LatestVersion returns the newest version of a setup, or nil.
 func (q Q) LatestVersion(setupID int64) (*Version, error) {
 	v, err := scanVersion(q.ex.QueryRow(`SELECT `+versionCols+` FROM versions WHERE setup_id = ? ORDER BY seq DESC LIMIT 1`, setupID))

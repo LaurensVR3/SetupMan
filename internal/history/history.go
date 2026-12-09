@@ -427,6 +427,12 @@ func addVersionIfChanged(q store.Q, cache *fieldCache, s *store.Setup, f file, r
 		return setDisk(disk.ID)
 	case latest != nil && latest.Fingerprint == f.s.Fingerprint: // the folder now has the newest version
 		return setDisk(latest.ID)
+	case disk != nil && string(disk.Content) == string(f.s.Raw) && len(f.s.Raw) > 0:
+		// The very same file, read differently by a newer SetupMan (a setting got a name): not a new version (D-321).
+		if err := q.UpdateVersionFingerprint(disk.ID, f.s.Fingerprint); err != nil {
+			return err
+		}
+		return setDisk(disk.ID)
 	}
 	// The file itself changed (saved in the game): a new version.
 	v := &store.Version{SetupID: s.ID, Fingerprint: f.s.Fingerprint, Content: f.s.Raw, FileModified: f.s.Modified, Source: "change"}

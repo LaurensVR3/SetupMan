@@ -402,3 +402,29 @@ func TestSetupPlacedLater(t *testing.T) {
 		t.Fatalf("setups %+v", all)
 	}
 }
+
+// The very same file read differently by a newer SetupMan (a setting got a name, so its fingerprint changes)
+// is not a new version: the stored fingerprint is refreshed instead (D-321).
+func TestSameFileNewFingerprint(t *testing.T) {
+	f := newFolder(t)
+	f.write(car + "race.json")
+	st := openStore(t)
+	f.sync(st)
+	race := setupNamed(t, st, "race")
+	v, _ := st.LatestVersion(race.ID)
+	real := v.Fingerprint
+	if err := st.Tx(func(q store.Q) error { return q.UpdateVersionFingerprint(v.ID, "made by an older SetupMan") }); err != nil {
+		t.Fatal(err)
+	}
+	if res := f.sync(st); res.NewVersions != 0 {
+		t.Fatalf("the same file made a version: %+v", res)
+	}
+	vs, _ := st.Versions(race.ID)
+	if len(vs) != 1 || vs[0].Fingerprint != real {
+		t.Fatalf("versions: %+v", vs)
+	}
+	f.write(car+"race.json", `"rearWing": 6`, `"rearWing": 7`) // a real change still is one
+	if res := f.sync(st); res.NewVersions != 1 {
+		t.Fatalf("a changed file made no version: %+v", res)
+	}
+}
