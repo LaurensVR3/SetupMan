@@ -355,3 +355,50 @@ func TestTelemetryReindexRelinks(t *testing.T) {
 		t.Fatalf("the re-indexed file should wait to be linked again: %+v", un)
 	}
 }
+
+// A realistic best lap as the reference (D-314): it replaces a reference lap and the other way round,
+// and indexing the file again keeps it.
+func TestTelemetryBestReference(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	start := time.Date(2026, 11, 17, 22, 6, 38, 0, time.Local)
+	f := &TeleFile{Game: "acc", Name: "imola-a.ld", Size: 100, Modified: start, Car: "ferrari_296_gt3", Track: "imola", StartedAt: start, DurationMs: 400000}
+	laps := []TeleLap{{N: 0, LapMs: 150000}, {N: 1, StartMs: 150000, LapMs: 101000, Complete: true}, {N: 2, StartMs: 251000, LapMs: 100500, Complete: true}}
+	if err := s.SaveTelemetryFile(f, laps); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTelemetryReference(f.ID, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTelemetryBestReference(f.ID, 2, 2); err != nil {
+		t.Fatal(err)
+	}
+	f.Size = 200
+	if err := s.SaveTelemetryFile(f, laps); err != nil {
+		t.Fatal(err)
+	}
+	if fid, n, best, ok, _ := s.TelemetryRef("acc", "ferrari_296_gt3", "imola"); !ok || fid != f.ID || n != 2 || best != 2 {
+		t.Fatalf("realistic best reference: %d %d %d %v", fid, n, best, ok)
+	}
+	if got, _ := s.TelemetryLaps(f.ID); got[1].Reference {
+		t.Fatal("the reference lap was replaced by the realistic best lap")
+	}
+	if err := s.SetTelemetryReference(f.ID, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if fid, n, best, ok, _ := s.TelemetryRef("acc", "ferrari_296_gt3", "imola"); !ok || fid != f.ID || n != 1 || best != 0 {
+		t.Fatalf("reference lap again: %d %d %d %v", fid, n, best, ok)
+	}
+	if err := s.SetTelemetryBestReference(f.ID, 2, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTelemetryBestReference(f.ID, 2, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, ok, _ := s.TelemetryRef("acc", "ferrari_296_gt3", "imola"); ok {
+		t.Fatal("cleared")
+	}
+}

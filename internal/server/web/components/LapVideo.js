@@ -95,12 +95,84 @@ export const LapVideo = {
     const url = (l) => `/api/video/files/${l.video.fileId}`;
     const start = (l) => l.video.startMs / 1000; // video time of the lap's start line crossing
 
-    // where each video should be for the cursor (paused) or the leading video's lap time (playing)
+    // Pieces (D-316): a lap plays from one recording; a realistic best lap made for watching plays piece by piece,
+    // each from its own lap's recording. segments: from lap time `at` on, recording fileId at video time start + t.
+    // A lap with pieces has a second <video>: the hidden one waits at the next piece, so a join is a swap, not a
+    // seek (a recording with keyframes seconds apart takes a while to show a new place).
+    const segsOf = (l) => l.segments || [{ at: -Infinity, fileId: l.video.fileId, start: start(l) }];
+    const segAt = (l, t) => { const s = segsOf(l); let k = 0; while (k + 1 < s.length && s[k + 1].at <= t) k++; return k; };
+    const alts = ref([]);        // the second <video> of each shown lap with pieces
+    const act = reactive({});    // lap key -> 1 when the second one is on screen
+    const holds = new WeakMap(); // <video> -> the piece it is set up for
+    const elOf = (i) => { const l = shown.value[i]; return l && l.segments && act[l.key] ? alts.value[i] : els.value[i]; };
+    const otherOf = (i) => { const l = shown.value[i]; return l && l.segments ? (act[l.key] ? els.value[i] : alts.value[i]) : null; };
+    const swap = (l) => { act[l.key] = !act[l.key]; };
+    const shownEls = () => shown.value.map((_, i) => elOf(i));
+    // sets a video up for piece k of lap l; returns the video time of lap time t in it
+    function setUp(v, l, k, t) {
+      const s = segsOf(l)[k], u = `/api/video/files/${s.fileId}`;
+      holds.set(v, k);
+      if (v.getAttribute("src") !== u) v.setAttribute("src", u);
+      return s.start + t;
+    }
+    // the lap time lap i's video shows
+    function lapT(i) {
+      const l = shown.value[i], v = elOf(i);
+      if (!l || !v) return NaN;
+      return v.currentTime - segsOf(l)[holds.get(v) || 0].start;
+    }
+    // the video that shows lap time t of lap i, set up for it (the waiting one when it already is)
+    function videoFor(i, t) {
+      const l = shown.value[i];
+      if (!l) return [null, NaN];
+      if (!l.segments) return [els.value[i], start(l) + t];
+      const k = segAt(l, t), o = otherOf(i);
+      if (o && holds.get(o) === k && holds.get(elOf(i)) !== k) swap(l);
+      const v = elOf(i);
+      return v ? [v, setUp(v, l, k, t)] : [null, NaN];
+    }
+    // playing: the hidden video of lap i waits at the start of the next piece
+    function prepare(i) {
+      const l = shown.value[i], o = otherOf(i);
+      if (!o) return;
+      const segs = segsOf(l), k = (holds.get(elOf(i)) || 0) + 1;
+      if (k >= segs.length || holds.get(o) === k) return;
+      if (!o.paused) o.pause();
+      o.currentTime = Math.max(0, setUp(o, l, k, segs[k].at));
+    }
+    // playing: at a join the waiting video takes over
+    function joinStep(i, t) {
+      const l = shown.value[i];
+      if (!l || !l.segments) return;
+      const segs = segsOf(l), v = elOf(i), k = holds.get(v) || 0;
+      if (k + 1 >= segs.length || t < segs[k + 1].at) { prepare(i); return; }
+      const o = otherOf(i);
+      if (!o) return;
+      const vt = setUp(o, l, k + 1, t);
+      if (Math.abs(o.currentTime - vt) > 0.15) o.currentTime = Math.max(0, vt); // it was not ready in time
+      o.playbackRate = v.playbackRate;
+      o.play().catch(() => {});
+      v.pause();
+      swap(l);
+      prepare(i);
+    }
+    // playing: lap i jumps to lap time t
+    function jumpTo(i, t) {
+      const [v, vt] = videoFor(i, t);
+      if (!v || !isFinite(vt)) return null;
+      v.currentTime = Math.max(0, vt);
+      if (playing.value && v.paused) v.play().catch(() => {});
+      const o = otherOf(i);
+      if (o && !o.paused) o.pause();
+      return v;
+    }
+
+    // the lap time each video should show for the cursor (paused) or the leading video's lap time (playing)
     const lapTimeAt = (l, x) => Math.max(-PRE, Math.min(l.lapS + 1, l.timeAt(x)));
     function targets(x, tLead) {
       return shown.value.map((l, i) => {
-        if (i === 0 || prefs.sync === "position") return start(l) + (i === 0 && tLead !== undefined ? tLead : lapTimeAt(l, x));
-        return start(l) + (tLead !== undefined ? tLead : lapTimeAt(shown.value[0], x));
+        if (i === 0 || prefs.sync === "position") return i === 0 && tLead !== undefined ? tLead : lapTimeAt(l, x);
+        return tLead !== undefined ? tLead : lapTimeAt(shown.value[0], x);
       });
     }
 
@@ -111,16 +183,17 @@ export const LapVideo = {
       if (v.seeking) { pending.set(v, t); return; }
       if (Math.abs(v.currentTime - t) > 0.02) v.currentTime = Math.max(0, t);
     }
+    const seekLap = (i, t) => { if (isFinite(t)) { const [v, vt] = videoFor(i, t); seek(v, vt); } };
     const onSeeked = (ev) => { const v = ev.target, t = pending.get(v); if (t !== undefined) { pending.delete(v); seek(v, t); } };
     watch(() => props.view.cursor, (x) => {
       if (playing.value || x === null) return;
-      targets(x).forEach((t, i) => seek(els.value[i], t));
+      targets(x).forEach((t, i) => seekLap(i, t));
     });
     // a click in a graph: a playing video goes on from there (paused, the cursor watch above moves it)
     watch(() => props.view.jump, (j) => {
       followOn = true;
       if (!j || !playing.value) return;
-      targets(j.x).forEach((t, i) => { const v = els.value[i]; if (v && isFinite(t)) { v.currentTime = Math.max(0, t); jumped.set(v, performance.now()); } });
+      targets(j.x).forEach((t, i) => { if (isFinite(t)) { const v = jumpTo(i, t); if (v) jumped.set(v, performance.now()); } });
     });
     watch(playing, (p) => { props.view.playing = p; });
     onBeforeUnmount(() => { props.view.playing = false; });
@@ -141,11 +214,11 @@ export const LapVideo = {
     watch(() => props.view.pannedAt, () => { const v = props.view, x = v.cursor; followOn = x !== null && x >= v.from && x <= v.to; });
     // when the laps or the mode change, show the cursor's place again
     watch(() => shown.value.map((l) => l.key + l.video.startMs).join() + mode.value + prefs.sync, async () => {
+      await nextTick(); // first: run straight away, the playing state below is not set up yet
       pause();
-      await nextTick();
       const x = props.view.cursor ?? 0;
-      targets(x).forEach((t, i) => seek(els.value[i], t));
-    });
+      targets(x).forEach((t, i) => seekLap(i, t));
+    }, { immediate: true }); // also when the video opens: at the cursor (a lap with pieces has no recording until then)
 
     // playing: the first video leads
     let raf = 0;
@@ -154,10 +227,10 @@ export const LapVideo = {
     // an ended or broken video is not loading: it would hold the others for ever (cloud review 2026-12-08)
     const loadingNow = (v) => !v.ended && !v.error && (v.seeking || v.readyState < 3);
     function frame() {
-      const lead = els.value[0], l0 = shown.value[0];
+      const lead = elOf(0), l0 = shown.value[0];
       if (!lead || !l0 || !playing.value) return;
-      const vs = els.value.slice(0, shown.value.length).filter(Boolean);
-      const t = lead.currentTime - start(l0);
+      const vs = shownEls().filter(Boolean);
+      const t = lapT(0);
       if (t > l0.lapS + 1 || lead.ended) { pause(); return; }
       // Keep together (D-299): while any video loads (after a jump, or a slow network or decoder), the
       // others pause. A recording with keyframes seconds apart takes a while to show a new place, and
@@ -173,28 +246,30 @@ export const LapVideo = {
       follow(x);
       const tg = targets(x, t);
       const now = performance.now();
+      joinStep(0, t);
       for (let i = 1; i < shown.value.length; i++) {
-        const v = els.value[i];
+        joinStep(i, lapT(i));
+        const v = elOf(i);
         if (!v) continue;
         if (v.paused && !v.ended) v.play().catch(() => {});
-        const diff = tg[i] - v.currentTime;
+        const diff = tg[i] - lapT(i);
         // far off (more than 3 s): one jump, then wait for it; otherwise catch up by playing faster or slower
         if (Math.abs(diff) > 3 * Math.max(1, prefs.rate) && now - (jumped.get(v) || 0) > 4000) {
-          jumped.set(v, now);
-          v.currentTime = tg[i];
-          v.playbackRate = prefs.rate;
+          const w = jumpTo(i, tg[i]);
+          if (w) { jumped.set(w, now); w.playbackRate = prefs.rate; }
         } else v.playbackRate = prefs.rate * Math.min(1.4, Math.max(0.7, 1 + diff * 1.5));
       }
       raf = requestAnimationFrame(frame);
     }
     async function play() {
-      const vs = els.value.slice(0, shown.value.length).filter(Boolean);
-      if (!vs.length) return;
+      if (!shownEls().filter(Boolean).length) return;
       const l0 = shown.value[0];
-      const t = vs[0].currentTime - start(l0);
-      if (t >= l0.lapS - 0.05 || t < -PRE - 0.5) { // at the end (or nowhere): from the start
-        targets(l0.refAt(0), -PRE).forEach((tt, i) => { if (vs[i]) vs[i].currentTime = Math.max(0, tt); });
+      const t = lapT(0);
+      if (!(t < l0.lapS - 0.05) || t < -PRE - 0.5) { // at the end (or nowhere): from the start
+        targets(l0.refAt(0), -PRE).forEach((tt, i) => { const [v, vt] = videoFor(i, tt); if (v && isFinite(vt)) v.currentTime = Math.max(0, vt); });
       }
+      shown.value.forEach((_, i) => { const o = otherOf(i); if (o && !o.paused) o.pause(); prepare(i); });
+      const vs = shownEls().filter(Boolean);
       vs.forEach((v) => { v.playbackRate = prefs.rate; });
       try { await Promise.all(vs.map((v) => v.play())); } catch (e) { showToast("The video can't be played: " + e.message); return; }
       playing.value = true;
@@ -205,17 +280,17 @@ export const LapVideo = {
       playing.value = false;
       holding = false;
       cancelAnimationFrame(raf);
-      for (const v of els.value) if (v && !v.paused) v.pause();
+      for (const v of [...els.value, ...alts.value]) if (v && !v.paused) v.pause();
     }
     const toggle = () => (playing.value ? pause() : play());
     function step(frames) { // paused: move by whole frames (60 fps assumed)
       pause();
-      const lead = els.value[0], l0 = shown.value[0];
+      const lead = elOf(0), l0 = shown.value[0];
       if (!lead || !l0) return;
-      const t = lead.currentTime - start(l0) + frames / 60;
+      const t = lapT(0) + frames / 60;
       props.view.cursor = l0.refAt(Math.max(0, Math.min(l0.lapS, t)));
     }
-    function setRate(r) { prefs.rate = r; for (const v of els.value) if (v) v.playbackRate = r; }
+    function setRate(r) { prefs.rate = r; for (const v of [...els.value, ...alts.value]) if (v) v.playbackRate = r; }
     onBeforeUnmount(() => cancelAnimationFrame(raf));
     function onKey(ev) {
       if (ev.key === " " || ev.key === "k") { ev.preventDefault(); toggle(); }
@@ -289,6 +364,7 @@ export const LapVideo = {
       if (sync.busy || sync.marking) return;
       const files = new Map(); // each recording with its laps shown here
       for (const l of ready.value) {
+        if (l.segments) continue; // a realistic best lap: its pieces' recordings are synced as their own laps
         if (!files.has(l.video.fileId)) files.set(l.video.fileId, []);
         files.get(l.video.fileId).push(l);
       }
@@ -364,7 +440,7 @@ export const LapVideo = {
     async function markUp() {
       if (!dragFrom) return;
       dragFrom = null;
-      const r = sync.rect, el = els.value[0], l = shown.value[0];
+      const r = sync.rect, el = elOf(0), l = shown.value[0];
       if (!r || r.w < 0.004 || r.h < 0.004 || !el || !el.videoWidth || !l) return; // a click, not a box
       // then: where is it? On the HUD it serves every car of the game, on the dashboard only this car (D-312)
       sync.ask = { x: r.x, y: r.y, w: r.w, h: r.h, aspect: el.videoWidth / el.videoHeight };
@@ -383,7 +459,7 @@ export const LapVideo = {
       } catch (e) { showToast(e.message); }
     }
     const markStyle = (r) => (r ? { left: r.x * 100 + "%", top: r.y * 100 + "%", width: r.w * 100 + "%", height: r.h * 100 + "%" } : null);
-    return { prefs, els, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, onError, recordingNow, signed, HUD,
+    return { prefs, els, alts, act, playing, failed, single, ready, shown, mode, url, toggle, step, setRate, onKey, onSeeked, at, clock, gearText, pct, steerStyle, onError, recordingNow, signed, HUD,
       soundOf, sync, scanEl, scanSrc, area, markArea, ownArea, runSync, startMark, markDown, markMove, markUp, saveMark, markStyle,
       card, main, controls, onMeta, stageStyle, videoStyle, fullscreen, toggleFullscreen, canFullscreen };
   },
@@ -477,7 +553,8 @@ export const LapVideo = {
         <p v-if="recordingNow.length && !ready.length" class="panel-hint">{{ recordingNow.join(', ') }}: still being recorded. The video can be watched once the recording stops.</p>
         <div v-if="shown.length" class="lv-stage" :class="'lv-' + mode" :style="stageStyle">
           <figure v-for="(l, i) in shown" :key="l.key" class="lv-frame" :class="{ 'lv-top': mode === 'ghost' && i === 1, 'lv-split': mode === 'ghost' && i === 1 && prefs.blend === 'split' }" :style="{ '--c': l.color }">
-            <video :ref="(el) => { els[i] = el; }" :src="url(l)" preload="auto" playsinline :muted="soundOf !== i" :style="videoStyle" @loadedmetadata="onMeta($event, i)" @seeked="onSeeked" @error="onError(l, $event)" @click="toggle"></video>
+            <video :ref="(el) => { els[i] = el; }" :src="l.segments ? null : url(l)" preload="auto" playsinline :muted="soundOf !== i || !!(l.segments && act[l.key])" :class="{ 'lv-off': l.segments && act[l.key] }" :style="videoStyle" @loadedmetadata="onMeta($event, i)" @seeked="onSeeked" @error="onError(l, $event)" @click="toggle"></video>
+            <video v-if="l.segments" :ref="(el) => { alts[i] = el; }" class="lv-alt" :class="{ 'lv-off': !act[l.key] }" preload="auto" playsinline :muted="soundOf !== i || !act[l.key]" :style="videoStyle" @seeked="onSeeked" @error="onError(l, $event)" @click="toggle"></video>
             <p v-if="failed[l.key]" class="lv-failed">{{ failed[l.key] }}</p>
             <div v-if="sync.marking && i === 0" class="lv-mark" @pointerdown="markDown" @pointermove="markMove" @pointerup="markUp" @pointercancel="markUp">
               <i v-if="markArea && !sync.rect" class="lv-mark-old" :style="markStyle(markArea)"></i>

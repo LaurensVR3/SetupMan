@@ -60,7 +60,7 @@ export const TeleChart = {
     height: { type: Number, default: 130 },
     step: Boolean,    // values that jump (gear, levels)
     isDelta: Boolean, // time difference: centred on zero, values as ±s
-    marks: Array,     // [{ x, color, text }] resets to the track
+    marks: Array,     // [{ x, color, text }] resets to the track; kind "join": a join of the realistic best lap
     axis: Boolean,    // distance labels under the graph
     fixed: Boolean,   // no remove button
   },
@@ -194,6 +194,12 @@ export const TeleChart = {
         ctx.setLineDash([2, 4]);
         ctx.beginPath(); ctx.moveTo(px, PAD_T + 14); ctx.lineTo(px, PAD_T + ph); ctx.stroke();
         ctx.setLineDash([]);
+        if (m.kind === "join") { // a join of the realistic best lap (D-314): a dot, filled when checked with the car position
+          ctx.fillStyle = m.certain ? m.color : surface;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(px, PAD_T + 8, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          continue;
+        }
         drawReset(ctx, px, PAD_T + 8, 7, m.color, surface);
       }
       drawOver();

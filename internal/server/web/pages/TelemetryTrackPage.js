@@ -136,7 +136,7 @@ export const TelemetryTrackPage = {
     function bestVsRef() {
       const b = best.value, r = ref0.value;
       if (!b) return;
-      analyse(r && !(r.fileId === b.fileId && r.n === b.n) ? [r, b] : [b]);
+      analyse(r && (r.best || !(r.fileId === b.fileId && r.n === b.n)) ? [r, b] : [b]); // a realistic best reference (D-314) opens as one
     }
     const compareCars = () => analyse(shownCars.value.slice(0, MAX_LAPS).map((c) => laps.value.find((l) => l.car === c.car)).filter(Boolean));
 
@@ -292,11 +292,12 @@ export const TelemetryTrackPage = {
             </div>
             <div v-if="shownCars.length === 1" class="tt-record tt-record-ref">
               <span class="tt-record-label">Reference lap</span>
-              <template v-if="ref0"><b class="tl-time">{{ lapTime(ref0.lapMs) }}</b><span class="tt-record-sub">{{ when(ref0.startedAt) }}<template v-if="refLapNo(ref0) !== undefined">, lap {{ refLapNo(ref0) }}</template></span></template>
+              <template v-if="ref0 && ref0.best"><b class="tl-time">{{ ref0.lapMs ? lapTime(ref0.lapMs) : 'Realistic best' }}</b><span class="tt-record-sub">Realistic best lap{{ ref0.best === 'all' ? ' of every session with its setup version' : ' of the session of ' + when(ref0.startedAt) }}</span></template>
+              <template v-else-if="ref0"><b class="tl-time">{{ lapTime(ref0.lapMs) }}</b><span class="tt-record-sub">{{ when(ref0.startedAt) }}<template v-if="refLapNo(ref0) !== undefined">, lap {{ refLapNo(ref0) }}</template></span></template>
               <span v-else class="tt-record-sub">Mark a lap with ★ to compare against it.</span>
             </div>
             <button v-if="shownCars.length > 1" type="button" class="btn btn-primary tt-go" @click="compareCars">Compare fastest laps</button>
-            <button v-else-if="best" type="button" class="btn btn-primary tt-go" @click="bestVsRef">{{ ref0 && !(ref0.fileId === best.fileId && ref0.n === best.n) ? 'Fastest vs reference' : 'Analyse fastest lap' }}</button>
+            <button v-else-if="best" type="button" class="btn btn-primary tt-go" @click="bestVsRef">{{ ref0 && (ref0.best || !(ref0.fileId === best.fileId && ref0.n === best.n)) ? 'Fastest vs reference' : 'Analyse fastest lap' }}</button>
           </div>
         </header>
 

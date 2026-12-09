@@ -84,7 +84,10 @@ The owner is not a programmer: explain changes in plain language and keep code s
   channels only for its last laps (they end at the last line crossing): always cut laps with `Channel.Window` after `File.Laps` (D-167)
 - `internal/telemetry` – telemetry suite (D-159 … D-164): index MoTeC files, link to sessions, channel names, lap data,
   track map, turns, SetupMan's extra log (`.smx.gz`, D-162). ACC's MoTeC folder is **only read**; ACC re-saves a session
-  repeatedly (each save a window) and names files after the save time: saves are put together per lap (D-163, D-168). Library glue in `internal/library/telemetry.go`; pages
+  repeatedly (each save a window) and names files after the save time: saves are put together per lap (D-163, D-168). Library glue in `internal/library/telemetry.go`.
+  Realistic best lap (D-314): `internal/telemetry/bestlap.go` (joins laps only where the car state matches; tolerances there), glue
+  `internal/library/bestlap.go`. 3D path `TelemetryBestLap3D` (D-315); realistic best as reference: `telemetry_laps.ref_best` (D-315);
+  watching it: pieces of laps with video, `LapVideo.js` plays them with two video elements per lap (D-316). Pages
   `TelemetryPage` (tracks), `TelemetryTrackPage` (one track, every car), `AnalysisPage` with canvas graphs in `components/TeleChart.js`, circuit outlines
   in `components/TrackOutline.js`. Look: timing-screen colours (purple fastest, green gain, red loss), no kerb stripes (D-165).
   `Telemetry/` (the user's MoTeC files, ~43 GB) is local and git-ignored; a few tests read it when present.

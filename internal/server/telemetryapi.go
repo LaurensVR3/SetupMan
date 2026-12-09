@@ -19,6 +19,7 @@ func (s *Server) registerTelemetry() {
 	s.mux.HandleFunc("POST /api/telemetry/games/{game}/reindex", s.handleTelemetryReindex)
 	s.mux.HandleFunc("GET /api/telemetry/files/{id}", s.handleTelemetryFile)
 	s.mux.HandleFunc("GET /api/telemetry/files/{id}/laps/{n}", s.handleTelemetryLap)
+	s.mux.HandleFunc("GET /api/telemetry/files/{id}/laps/{n}/best", s.handleTelemetryBestLap)
 	s.mux.HandleFunc("GET /api/telemetry/files/{id}/stint", s.handleTelemetryStint)
 	s.mux.HandleFunc("PUT /api/telemetry/files/{id}/setup", s.handleTelemetrySetup)
 	s.mux.HandleFunc("PUT /api/telemetry/files/{id}/note", s.handleTelemetryNote)
@@ -117,11 +118,26 @@ func telemetryError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "That setup is for another car. Choose a setup of this session's car.")
 	case errors.Is(err, library.ErrTeleGone):
 		writeError(w, http.StatusGone, "This session's MoTeC file is no longer in the game's telemetry folder.")
+	case errors.Is(err, library.ErrBestTooFew):
+		writeError(w, http.StatusUnprocessableEntity, "A realistic best lap needs at least two valid full laps with telemetry, driven with this setup version.")
 	case errors.Is(err, library.ErrNoHistory):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, err.Error())
 	}
+}
+
+// channelNames reads the channels asked for ("ch=SPEED,BRAKE"), each once, at most 40.
+func channelNames(list string) []string {
+	var names []string
+	seen := map[string]bool{}
+	for _, c := range strings.Split(list, ",") {
+		if c = strings.TrimSpace(c); c != "" && len(names) < 40 && !seen[strings.ToUpper(c)] {
+			seen[strings.ToUpper(c)] = true
+			names = append(names, c)
+		}
+	}
+	return names
 }
 
 func lapN(r *http.Request) (int, bool) {
@@ -186,20 +202,30 @@ func (s *Server) handleTelemetryLap(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msgNoLap)
 		return
 	}
-	var names []string
-	seen := map[string]bool{}
-	for _, c := range strings.Split(r.URL.Query().Get("ch"), ",") {
-		if c = strings.TrimSpace(c); c != "" && len(names) < 40 && !seen[strings.ToUpper(c)] {
-			seen[strings.ToUpper(c)] = true
-			names = append(names, c)
-		}
-	}
-	d, err := s.lib.TelemetryLap(id, n, names, r.URL.Query().Get("map") == "1")
+	d, err := s.lib.TelemetryLap(id, n, channelNames(r.URL.Query().Get("ch")), r.URL.Query().Get("map") == "1")
 	if err != nil {
 		telemetryError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, d)
+}
+
+// handleTelemetryBestLap returns the realistic best lap of a lap's session (all=1: of every session with its
+// setup version, D-314) with the channels asked for, laid end to end like one lap.
+func (s *Server) handleTelemetryBestLap(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	n, okN := lapN(r)
+	if !ok || !okN {
+		writeError(w, http.StatusBadRequest, msgNoLap)
+		return
+	}
+	q := r.URL.Query()
+	v, d, err := s.lib.TelemetryBestLap(id, n, q.Get("all") == "1", q.Get("video") == "1", channelNames(q.Get("ch")), q.Get("map") == "1")
+	if err != nil {
+		telemetryError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"best": v, "lap": d})
 }
 
 // handleTelemetryStint returns the brakes over a session (D-170).
@@ -293,13 +319,20 @@ func (s *Server) handleTelemetryReference(w http.ResponseWriter, r *http.Request
 	id, ok := pathID(r)
 	n, okN := lapN(r)
 	var in struct {
-		On bool `json:"on"`
+		On   bool   `json:"on"`
+		Best string `json:"best"` // "session" or "all": the lap's realistic best lap (D-314)
 	}
-	if !ok || !okN || json.NewDecoder(r.Body).Decode(&in) != nil {
+	if !ok || !okN || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) != nil || in.Best != "" && in.Best != "session" && in.Best != "all" {
 		writeError(w, http.StatusBadRequest, msgBadRequest)
 		return
 	}
-	if err := s.lib.SetTelemetryReference(id, n, in.On); err != nil {
+	var err error
+	if in.Best != "" {
+		err = s.lib.SetTelemetryBestReference(id, n, in.Best == "all", in.On)
+	} else {
+		err = s.lib.SetTelemetryReference(id, n, in.On)
+	}
+	if err != nil {
 		telemetryError(w, err)
 		return
 	}

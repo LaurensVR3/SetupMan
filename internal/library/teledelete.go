@@ -272,7 +272,7 @@ func (l *Library) keepLaps(f *store.TeleFile, files []store.TeleFile, laps []sto
 	byRef := map[TeleRef]store.TeleLap{}
 	for _, lp := range laps {
 		if lp.Complete {
-			byRef[TeleRef{lp.FileID, lp.N}] = lp
+			byRef[TeleRef{FileID: lp.FileID, N: lp.N}] = lp
 		}
 	}
 	perFile := map[int64][]store.TeleLap{}

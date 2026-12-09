@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -63,6 +64,7 @@ type teleData struct {
 	extraWG  sync.WaitGroup           // running extra logs, so quitting waits for their files
 	cacheMu  sync.Mutex
 	outlines map[string]*telemetry.Outline // track outlines read from the library
+	best     []*bestKept                   // realistic best laps worked out last (D-314), newest first
 	cache    struct {
 		path string
 		mod  time.Time
@@ -989,8 +991,9 @@ type TeleFileDetail struct {
 
 // TeleRef points at a lap.
 type TeleRef struct {
-	FileID int64 `json:"fileId"`
-	N      int   `json:"n"`
+	FileID int64  `json:"fileId"`
+	N      int    `json:"n"`
+	Best   string `json:"best,omitempty"` // the reference is this lap's realistic best lap: "session" or "all" (D-314)
 }
 
 // ErrTeleGone: the game's telemetry file of a lap is no longer where SetupMan indexed it.
@@ -1043,8 +1046,8 @@ func (l *Library) TelemetryFile(id, session int64) (*TeleFileDetail, error) {
 		d.Channels = telemetry.Channels(lf, l.extraLog(f.Game, extraSession))
 		lf.Close()
 	}
-	if fid, n, ok, _ := l.db.TelemetryReference(f.Game, f.Car, f.Track); ok {
-		d.Reference = &TeleRef{FileID: fid, N: n}
+	if fid, n, best, ok, _ := l.db.TelemetryRef(f.Game, f.Car, f.Track); ok {
+		d.Reference = &TeleRef{FileID: fid, N: n, Best: bestName(best)}
 	}
 	d.Turns, d.Official = l.turnsOf(f.Game, f.Track)
 	// the setup of every recorded lap: a session can have stints with different setups (D-177)
@@ -1238,6 +1241,7 @@ type TeleRefLap struct {
 	N         int       `json:"n"`
 	LapMs     int       `json:"lapMs"`
 	StartedAt time.Time `json:"startedAt"`
+	Best      string    `json:"best,omitempty"` // the realistic best lap of this lap: "session" or "all" (D-314)
 }
 
 // TeleTrackCarView is one car on the track page, with its reference lap and its setups for the
@@ -1309,11 +1313,15 @@ func (l *Library) TelemetryTrack(gameID, track string) (*TeleTrackView, error) {
 	names := map[int64]string{}
 	for _, k := range order {
 		c := cars[k]
-		if fid, n, ok, _ := l.db.TelemetryReference(gameID, c.Car, track); ok {
+		if fid, n, best, ok, _ := l.db.TelemetryRef(gameID, c.Car, track); ok {
 			if laps, err := l.db.TelemetryLaps(fid); err == nil {
 				for _, lp := range laps {
 					if lp.N == n {
-						c.Reference = &TeleRefLap{FileID: fid, N: n, LapMs: lp.LapMs}
+						c.Reference = &TeleRefLap{FileID: fid, N: n, LapMs: lp.LapMs, Best: bestName(best)}
+						if best > 0 { // the realistic best lap's time, kept when it was worked out
+							v, _ := l.db.GetKV(bestRefKV(fid, n, best == 2))
+							c.Reference.LapMs, _ = strconv.Atoi(v)
+						}
 					}
 				}
 			}

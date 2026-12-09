@@ -20,6 +20,7 @@ func (s *Server) registerMaps3D() {
 	s.mux.HandleFunc("DELETE /api/telemetry/3d/{game}/{track}/photos", s.handlePhotos3D)
 	s.mux.HandleFunc("GET /api/telemetry/3d/{game}/{track}/photo/{z}/{x}/{y}", s.handlePhotoTile3D)
 	s.mux.HandleFunc("GET /api/telemetry/files/{id}/laps/{n}/path", s.handleLapPath3D)
+	s.mux.HandleFunc("GET /api/telemetry/files/{id}/laps/{n}/best/path", s.handleBestPath3D)
 	s.mux.HandleFunc("GET /api/maps3d", s.handleMaps3D)
 }
 
@@ -74,6 +75,23 @@ func (s *Server) handleLapPath3D(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := s.lib.TelemetryLap3D(id, n)
+	if err != nil {
+		scene3DError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// handleBestPath3D returns the realistic best lap's path in the 3D scene (D-314); all=1: of every session, video=1: only laps with a recording.
+func (s *Server) handleBestPath3D(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	n, okN := lapN(r)
+	if !ok || !okN {
+		writeError(w, http.StatusBadRequest, msgNoLap)
+		return
+	}
+	q := r.URL.Query()
+	p, err := s.lib.TelemetryBestLap3D(id, n, q.Get("all") == "1", q.Get("video") == "1")
 	if err != nil {
 		scene3DError(w, err)
 		return

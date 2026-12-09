@@ -127,9 +127,30 @@ export const AnalysisPage = {
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     onBeforeUnmount(() => mo.disconnect());
 
+    // realistic best laps (D-314): lapKey → what it is made of; asked for with the lap it belongs to
+    const bests = reactive({});
+    // a lap of req (best: "session" or "all") or of laps (best: its summary, scope in it)
+    const bestAll = (l) => (typeof l.best === "object" ? l.best.scope : l.best) === "all";
+    const bestQuery = (l) => (bestAll(l) ? "all=1&" : "") + (l.video ? "video=1&" : "");
+    const bestUrl = (l, rest) => `/api/telemetry/files/${l.fileId}/laps/${l.n}/best?${bestQuery(l)}${rest}`;
     async function loadFiles() {
       try {
         for (const l of req.value) if (!files[l.fileId]) files[l.fileId] = await get(`/api/telemetry/files/${l.fileId}`);
+        for (const l of req.value) {
+          const k = lapKey(l);
+          if (!l.best || bests[k]) continue;
+          let r;
+          try { r = await get(bestUrl(l, "")); }
+          catch (e) { // too few laps: say so and show the other laps
+            showToast(e.message);
+            setLaps(req.value.filter((x) => lapKey(x) !== k));
+            return;
+          }
+          const c = cache[k] || (cache[k] = { base: null, track: null, ch: {}, map: null });
+          c.base = markRaw({ dist: r.lap.dist, distHz: r.lap.distHz, distT0: r.lap.distT0, lapMs: r.lap.lapMs, resets: [] });
+          c.track = markRaw(lapTrack(c.base));
+          bests[k] = r.best;
+        }
         error.value = "";
       } catch (e) { error.value = e.message; }
     }
@@ -141,6 +162,9 @@ export const AnalysisPage = {
     const sessionOf = (x) => x.file.keptBy || x.fileId; // the saves of one session are one session (D-167)
     function lapName(l, all) {
       const cars = new Set(all.map((x) => x.file.car)).size > 1;
+      if (l.best) {
+        return cars ? `${l.file.carName}, realistic best` : "Realistic best"; // its card says which sessions (and whether only laps with video)
+      }
       const sameCar = all.filter((x) => x.file.car === l.file.car);
       let name;
       if (new Set(sameCar.map(sessionOf)).size === 1) name = `Lap ${l.meta.lap}`;
@@ -160,11 +184,38 @@ export const AnalysisPage = {
     }
     const laps = computed(() => req.value.map((l, i) => {
       const f = files[l.fileId];
-      const meta = f?.laps.find((x) => x.fileId === l.fileId && x.n === l.n);
-      const setupName = meta?.lapSetupName || f?.file.setupName || ""; // the lap's own stint setup (D-177)
-      return f && meta ? { ...l, key: lapKey(l), file: f.file, meta, color: colors.value[i], label: `Lap ${meta.lap}`, setupName,
+      const own = f?.laps.find((x) => x.fileId === l.fileId && x.n === l.n);
+      const best = l.best ? bests[lapKey(l)] : null; // a realistic best lap: made from laps of own's session
+      if (l.best && !best) return null;
+      const meta = best && own ? { ...own, lapMs: best.lapMs, lapId: 0, reference: !!best.reference, note: "" } : own;
+      const setupName = best?.setupName || meta?.lapSetupName || f?.file.setupName || ""; // the lap's own stint setup (D-177)
+      return f && meta ? { ...l, key: lapKey(l), file: f.file, meta, best, color: colors.value[i], label: `Lap ${meta.lap}`, setupName,
         setup: setupName || "Setup not known", when: when(f.file.startedAt), kind: f.file.kind } : null;
     }).filter(Boolean).map((l, i, all) => ({ ...l, label: lapName(l, all) })));
+    // the laps a realistic best lap is made of: short for the card ("laps 12, 15, 21" or "pieces of
+    // 9 laps"), in full per session for its tooltip
+    function bestLaps(b) {
+      const seen = new Set(), out = [];
+      for (const p of b.pieces) {
+        const k = p.fileId + ":" + p.n;
+        if (!seen.has(k)) { seen.add(k); out.push(p); }
+      }
+      out.sort((a, c) => (a.startedAt < c.startedAt ? -1 : a.startedAt > c.startedAt ? 1 : a.lap - c.lap));
+      const groups = [];
+      for (const p of out) {
+        const w = when(p.startedAt), g = groups[groups.length - 1];
+        if (g && g.w === w) g.laps.push(p.lap); else groups.push({ w, laps: [p.lap] });
+      }
+      const full = groups.map((g) => `${g.w}: ${g.laps.length > 1 ? "laps" : "lap"} ${g.laps.join(", ")}`).join("\n");
+      const short = out.length === 1 ? `lap ${out[0].lap}` : groups.length === 1 && out.length <= 8 ? `laps ${out.map((p) => p.lap).join(", ")}` : `pieces of ${out.length} laps`;
+      return { short, full };
+    }
+    function addBest(l) { setLaps([...req.value, { fileId: l.fileId, n: l.n, best: "session" }]); }
+    function bestScope(i, scope) { setLaps(req.value.map((x, j) => (j === i ? { ...x, best: scope } : x))); }
+    // the realistic best lap made only of laps with a recording, to be watched (Q-OL3, D-316), or of every lap
+    function bestVideo(i, on) { setLaps(req.value.map((x, j) => (j === i ? { ...x, video: on || undefined } : x))); }
+    // a lap's session already has its realistic best lap on the page
+    const hasBest = (l) => laps.value.some((x) => x.best && sessionOf(x) === sessionOf(l) && (x.meta.sessionId || 0) === (l.meta.sessionId || 0));
     const ready = computed(() => laps.value.length === req.value.length && laps.value.length > 0 && !badLap.value);
     // a lap the page can't show: not in its session, or without data (ACC keeps the data of its last
     // laps only, D-167)
@@ -286,16 +337,19 @@ export const AnalysisPage = {
     const wallChannels = computed(() => (map3d.mode === "3d" ? [map3d.h, map3d.c].filter((n) => n && n !== PEDALS && n !== LAPCOL) : []));
 
     // lap video (D-287): the OBS recording of each lap that has one
+    // the recorded laps whose video may be shown: each lap's own, and the pieces of a realistic best lap made for
+    // watching (D-316)
+    const videoIds = () => [...new Set(laps.value.flatMap((l) => (l.best ? (l.best.video ? l.best.pieces.map((p) => p.lapId) : []) : [l.meta.lapId])).filter(Boolean))];
     const videos = ref({}); // lap id -> its video
     async function loadVideos() {
-      const ids = laps.value.map((l) => l.meta.lapId).filter(Boolean);
+      const ids = videoIds();
       if (!ids.length) { videos.value = {}; return; }
       try {
         const d = await get(`/api/video/laps?ids=${ids.join(",")}`);
         videos.value = Object.fromEntries((d.laps || []).map((v) => [v.lapId, v]));
       } catch { videos.value = {}; }
     }
-    watch([() => laps.value.map((l) => l.meta.lapId).join(), () => store.videoVersion], loadVideos, { immediate: true });
+    watch([() => videoIds().join(), () => store.videoVersion], loadVideos, { immediate: true });
     // sync correction per recording and keeping per lap, on the lap cards (D-295)
     async function nudgeVideo(v, ms) {
       const next = (v.delayMs || 0) + ms;
@@ -336,7 +390,8 @@ export const AnalysisPage = {
           const missing = wanted.filter((n) => !(n in c.ch));
           const needMap = i === 0 && !c.map;
           if (!missing.length && c.base && !needMap) continue;
-          const d = await get(`/api/telemetry/files/${l.fileId}/laps/${l.n}?ch=${missing.map(enc).join(",")}${needMap ? "&map=1" : ""}`);
+          const rest = `ch=${missing.map(enc).join(",")}${needMap ? "&map=1" : ""}`;
+          const d = l.best ? (await get(bestUrl(l, rest))).lap : await get(`/api/telemetry/files/${l.fileId}/laps/${l.n}?${rest}`);
           if (!c.base) { c.base = markRaw({ dist: d.dist, distHz: d.distHz, distT0: d.distT0, lapMs: d.lapMs, resets: d.resets || [] }); c.track = markRaw(lapTrack(c.base)); }
           for (const cd of d.channels) c.ch[cd.name] = markRaw(cd);
           for (const n of missing) if (!(n in c.ch)) c.ch[n] = null; // not in this lap (e.g. no extra log)
@@ -392,13 +447,26 @@ export const AnalysisPage = {
     // resets to the track (rally stages, D-244) of every lap, on the first lap's distance
     const resetText = (r) => `Reset to the track at ${clock(r.t)}, ${(r.dist / 1000).toFixed(2)} km.` + (r.moved >= 20 ? ` The car was moved ${Math.round(r.moved)} m.` : "") + ` ${r.lost.toFixed(1)} s until it passed this point.`;
     const resetsOf = (l) => { ver.value; const al = alignOf(l); return al ? (cache[l.key]?.base?.resets || []).map((r) => ({ ...r, at: al.toRef(r.dist) })) : []; };
-    const marks = computed(() => laps.value.flatMap((l) => resetsOf(l).map((r, i) => ({ key: l.key + "r" + i, x: r.at, dist: r.dist, lap: l.key, color: l.color, text: (laps.value.length > 1 ? l.label + ": " : "") + resetText(r) }))));
+    const resetMarks = computed(() => laps.value.flatMap((l) => resetsOf(l).map((r, i) => ({ key: l.key + "r" + i, x: r.at, dist: r.dist, lap: l.key, color: l.color, text: (laps.value.length > 1 ? l.label + ": " : "") + resetText(r) }))));
+    // where a realistic best lap changes from one lap to the next (D-314); filled = checked with the car position
+    const lapOf = (b, p) => (b.sessions > 1 ? `${when(p.startedAt)} lap ${p.lap}` : `lap ${p.lap}`);
+    const joinMarks = computed(() => {
+      ver.value;
+      return laps.value.flatMap((l) => {
+        const al = alignOf(l);
+        if (!l.best || !al) return [];
+        const ps = l.best.pieces;
+        return ps.slice(1).map((p, i) => ({ key: l.key + "j" + i, kind: "join", certain: p.certain, x: al.toRef(p.from), dist: p.from, lap: l.key, color: l.color,
+          text: `${l.label}: ${lapOf(l.best, ps[i])} → ${lapOf(l.best, p)} at ${(p.from / 1000).toFixed(2)} km` + (p.certain ? "" : " (less accurate: no car position on one of them)") }));
+      });
+    });
+    const marks = computed(() => [...resetMarks.value, ...joinMarks.value]);
     const map = computed(() => { ver.value; const l = laps.value[0]; return l && cache[l.key]?.map; });
     const laps3d = computed(() => {
       ver.value;
       return laps.value.map((l) => {
         const al = alignOf(l);
-        return { key: l.key, fileId: l.fileId, n: l.n, color: l.color, label: l.label, fromRef: al ? al.fromRef : (v) => v,
+        return { key: l.key, fileId: l.fileId, n: l.n, path: l.best ? `/api/telemetry/files/${l.fileId}/laps/${l.n}/best/path?${bestQuery(l)}` : "", color: l.color, label: l.label, fromRef: al ? al.fromRef : (v) => v,
           h: seriesOf(l, map3d.h), c: map3d.c === PEDALS || map3d.c === LAPCOL ? null : seriesOf(l, map3d.c), th: seriesOf(l, "THROTTLE"), br: seriesOf(l, "BRAKE") };
       });
     });
@@ -408,9 +476,21 @@ export const AnalysisPage = {
     const videoLaps = computed(() => {
       ver.value;
       return laps.value.map((l) => {
-        const v = videos.value[l.meta.lapId], c = cache[l.key], al = alignOf(l);
+        const c = cache[l.key], al = alignOf(l);
+        let v = videos.value[l.meta.lapId], segments = null;
+        if (l.best) {
+          // a realistic best lap made of laps with a recording (D-316): each piece plays from its own lap's video,
+          // from its lap time t0 on. start: the video time of the best lap's time 0 in that recording.
+          if (!l.best.video) return null;
+          segments = l.best.pieces.map((p) => {
+            const pv = videos.value[p.lapId];
+            return pv ? { at: p.at, fileId: pv.fileId, start: pv.startMs / 1000 + p.t0 - p.at, ready: pv.ready, format: pv.format } : null;
+          });
+          if (!segments.length || segments.some((s) => !s)) return null;
+          v = { lapId: 0, fileId: segments[0].fileId, startMs: Math.round(segments[0].start * 1000), ready: segments.every((s) => s.ready), sync: "pieces", delayMs: 0, format: segments[0].format };
+        }
         if (!v || !c?.track || !al) return null;
-        return { key: l.key, label: l.label, color: l.color, lapId: l.meta.lapId, video: v, lapS: c.track.lapS, game: l.file.game, car: l.file.car, stage: l.kind === "stage",
+        return { key: l.key, label: l.label, color: l.color, lapId: l.meta.lapId, video: v, segments, lapS: c.track.lapS, game: l.file.game, car: l.file.car, stage: l.kind === "stage",
           timeAt: (x) => c.track.timeAt(al.fromRef(x)),
           refAt: (t) => al.toRef(c.track.distAt(t)),
           value: (name, x) => { const sr = seriesOf(l, name); return sr ? valueAt(sr, x, name === "GEAR") : null; } };
@@ -472,16 +552,20 @@ export const AnalysisPage = {
       setLaps(list);
     }
     // reference lap: one per car on a track; set or cleared straight from a lap card
+    // A realistic best lap can be the reference too (D-314): kept as "the realistic best of these laps".
     async function toggleRef(l) {
       const on = !l.meta.reference;
+      const same = (f) => f && f.file.car === l.file.car && f.file.track.toLowerCase() === l.file.track.toLowerCase();
       try {
-        await put(`/api/telemetry/files/${l.fileId}/laps/${l.n}/reference`, { on });
-        for (const f of Object.values(files)) {
-          if (f.file.car !== l.file.car || f.file.track.toLowerCase() !== l.file.track.toLowerCase()) continue;
-          for (const m of f.laps) if (m.reference && on) m.reference = false; // the car's earlier reference
+        await put(`/api/telemetry/files/${l.fileId}/laps/${l.n}/reference`, l.best ? { on, best: l.best.scope } : { on });
+        if (on) { // the car's earlier reference
+          for (const f of Object.values(files)) if (same(f)) for (const m of f.laps) m.reference = false;
+          for (const [k, b] of Object.entries(bests)) if (b && same(files[k.split(":")[0]])) b.reference = false;
         }
-        l.meta.reference = on;
-        showToast(on ? `Reference lap for the ${l.file.carName} at ${l.file.trackName}` : "Reference lap cleared");
+        if (l.best) bests[l.key].reference = on;
+        else l.meta.reference = on;
+        const what = l.best ? "The realistic best lap is now the reference" : "Reference lap";
+        showToast(on ? `${what} for the ${l.file.carName} at ${l.file.trackName}` : "Reference lap cleared");
       } catch (e) { showToast(e.message); }
     }
     const removeLap = (i) => setLaps(req.value.filter((_, j) => j !== i));
@@ -497,7 +581,7 @@ export const AnalysisPage = {
       const f = laps.value[0]?.file;
       if (!f) return "/telemetry";
       const cars = [...new Set(laps.value.map((l) => l.file.car))];
-      return `/telemetry/${f.game}/${enc(f.track)}?car=${cars.map(enc).join(",")}&sel=${req.value.map(lapKey).join(",")}`;
+      return `/telemetry/${f.game}/${enc(f.track)}?car=${cars.map(enc).join(",")}&sel=${req.value.filter((l) => !l.best).map(lapKey).join(",")}`;
     });
     watchEffect(() => {
       const f = laps.value[0]?.file;
@@ -540,7 +624,7 @@ export const AnalysisPage = {
     const kmh = (v) => (v === null ? "–" : v.toFixed(0));
     // data packs (D-201): this lap with its telemetry
 
-    return { resetText, resetsOf, marks, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
+    return { resetText, resetsOf, marks, resetMarks, bestLaps, addBest, bestScope, bestVideo, hasBest, req, laps, ready, badLap, sameTrack, sameCar, error, colors, view, charts, deltas, carLaps, map, atCursor, corners, PRESETS, own, ownPreset, ownReady, currentId, presetEdit, addPreset, startRename, renamePreset, deletePreset, setPreset,
       picker, pickQ, groups, shownChannels, toggleChannel, removeChart, zoomTo, wholeLap, makeFirst, removeLap, finalDelta, backTo,
       facts, extremes, total, bar, mapCorners, toggleRef, officialTurns, pct, kmh, lapTime, signed, clock, kindLabel, map3d, laps3d, channels3d, videoLaps, trackView, trackViews, videos, nudgeVideo, setVideoOffset, starVideo, syncOpen };
   },
@@ -550,7 +634,7 @@ export const AnalysisPage = {
         <h2>No laps selected</h2>
         <div class="empty-body"><p>Choose laps on a track's page in <router-link to="/telemetry">Telemetry</router-link>.</p></div>
       </div>
-      <Loading v-else-if="!ready" :error="error || badLap" back="/telemetry" back-label="Back to Telemetry" />
+      <Loading v-else-if="!ready" :error="error || badLap" back="/telemetry" back-label="Back to Telemetry" :text="req.some((l) => l.best) ? 'Loading… working out the realistic best lap can take a few seconds.' : 'Loading…'" />
       <template v-else>
         <header class="page-head">
           <div>
@@ -570,7 +654,18 @@ export const AnalysisPage = {
             </span>
             <span class="ta-lap-time">{{ lapTime(l.meta.lapMs) }}</span>
             <span v-if="l.label !== l.setup" class="ta-lap-setup">{{ l.setup }}</span>
-            <span class="ta-lap-when">{{ l.when }}<template v-if="!l.label.startsWith('Lap ') && !l.label.includes(', lap ')">, lap {{ l.meta.lap }}</template><template v-if="l.kind">, {{ kindLabel(l.kind).toLowerCase() }}</template></span>
+            <template v-if="l.best">
+              <span class="ta-lap-when" :title="bestLaps(l.best).full + '\\n\\nPieced together from these laps, joined only where the car was in the same state on both: same speed, gear and pedals, little cornering and, where SetupMan has the car position, the same place on the track heading the same way. An early apex and a late apex are never joined.'">
+                {{ l.best.scope === 'all' ? l.best.sessions + ' sessions' : l.when }}, {{ bestLaps(l.best).short }}
+              </span>
+              <span class="ta-lap-best">
+                <span>{{ l.best.pieces.length - 1 }} {{ l.best.pieces.length === 2 ? 'join' : 'joins' }}<template v-if="l.best.uncertain">, {{ l.best.uncertain }} less accurate</template> · {{ l.best.laps }} laps used<template v-if="l.best.video">, all with video</template></span>
+                <span>Best real lap {{ lapTime(l.best.bestMs) }}</span>
+                <span title="Each sector's fastest time from any of these laps, added up. Data loggers call this the theoretical lap; no driver can drive it, because the sectors don't fit together.">Best sectors added up {{ lapTime(l.best.sumMs) }} (not drivable)</span>
+              </span>
+              <span v-if="l.best.uncertain" class="ta-lap-note" title="Some of these laps have no car position (older ACC laps, before SetupMan's extra log). They are lined up by their speed trace, which can be a few metres off. Joins on them are marked with an open dot.">Open dots: joins without car position</span>
+            </template>
+            <span v-else class="ta-lap-when">{{ l.when }}<template v-if="!l.label.startsWith('Lap ') && !l.label.includes(', lap ')">, lap {{ l.meta.lap }}</template><template v-if="l.kind">, {{ kindLabel(l.kind).toLowerCase() }}</template></span>
             <span v-if="i" class="ta-lap-delta" :class="l.meta.lapMs > laps[0].meta.lapMs ? 'is-loss' : l.meta.lapMs < laps[0].meta.lapMs ? 'is-gain' : ''">{{ finalDelta(i) }}</span>
             <span v-if="resetsOf(l).length" class="ta-lap-resets">
               <button v-for="(r, k) in resetsOf(l)" :key="k" type="button" class="ta-reset" :title="resetText(r) + ' Click to zoom in.'" @click="zoomTo(r.at - 150, r.at + 150); view.cursor = r.at">
@@ -588,12 +683,24 @@ export const AnalysisPage = {
                 <button type="button" class="btn-link ta-keep" :class="{ on: videos[l.meta.lapId].starred }" :aria-pressed="!!videos[l.meta.lapId].starred" @click="starVideo(l, videos[l.meta.lapId])"
                   title="Kept videos are never removed by the disk limit">{{ videos[l.meta.lapId].starred ? '★ Video kept' : '☆ Keep video' }}</button>
               </template>
+              <span v-else-if="l.best && l.best.video" class="ta-lap-novideo">Each piece plays from its own lap's video</span>
+              <span v-else-if="l.best && l.best.canVideo" class="ta-lap-novideo">Choose <b>Only laps with video</b> to watch it</span>
               <span v-else class="ta-lap-novideo">No video for this lap</span>
             </span>
             <span class="ta-lap-tools">
               <button v-if="i" type="button" class="btn-link" @click="makeFirst(i)" title="Compare the other laps with this one">Compare against this</button>
-              <button v-if="l.meta.complete" type="button" class="btn-link ta-ref" :class="{ on: l.meta.reference }" @click="toggleRef(l)" :aria-pressed="!!l.meta.reference"
-                :title="l.meta.reference ? 'Reference lap for the ' + l.file.carName + ' on this track. Click to clear.' : 'Make this the reference lap for the ' + l.file.carName + ' on this track (one per car)'">{{ l.meta.reference ? '★ Reference lap' : '☆ Make reference' }}</button>
+              <button v-if="!l.best && laps.length < 4 && !hasBest(l)" type="button" class="btn-link" @click="addBest(l)"
+                title="The fastest lap that can be pieced together from this session's laps with the same setup version, joined only where the car was in the same state">Add realistic best</button>
+              <template v-if="l.best && l.best.canAll">
+                <button v-if="l.best.scope !== 'all'" type="button" class="btn-link" @click="bestScope(i, 'all')" title="Use the laps of every session driven with this setup version (track conditions may differ)">Use all sessions</button>
+                <button v-else type="button" class="btn-link" @click="bestScope(i, 'session')" title="Use only the laps of this session (same track conditions)">This session only</button>
+              </template>
+              <template v-if="l.best && (l.best.canVideo || l.best.video)">
+                <button v-if="!l.best.video" type="button" class="btn-link" @click="bestVideo(i, true)" title="Piece it together only from laps with a recording, so it can be watched in the Video view (may be slower)">Only laps with video</button>
+                <button v-else type="button" class="btn-link" @click="bestVideo(i, false)" title="Use every lap again, with or without a recording">All laps</button>
+              </template>
+              <button v-if="l.meta.complete && !l.best || l.best && !l.best.video" type="button" class="btn-link ta-ref" :class="{ on: l.meta.reference }" @click="toggleRef(l)" :aria-pressed="!!l.meta.reference"
+                :title="l.meta.reference ? 'Reference lap for the ' + l.file.carName + ' on this track. Click to clear.' : 'Make this ' + (l.best ? 'realistic best lap' : 'lap') + ' the reference lap for the ' + l.file.carName + ' on this track (one per car)' + (l.best && l.best.scope === 'all' ? '. It grows with new sessions driven with this setup version.' : '')">{{ l.meta.reference ? '★ Reference lap' : '☆ Make reference' }}</button>
               <button v-if="laps.length > 1" type="button" class="btn-link" @click="removeLap(i)">Remove</button>
             </span>
           </li>

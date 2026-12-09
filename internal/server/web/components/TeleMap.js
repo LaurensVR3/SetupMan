@@ -11,7 +11,7 @@ export const TeleMap = {
     map: Object,   // { x, y, dist, source }
     view: Object,  // shared with the graphs
     gain: Object,  // time difference of the compared lap: { x, y } (optional)
-    marks: Array,   // [{ x, color, text }] resets to the track, at a distance
+    marks: Array,   // [{ x, color, text }] resets to the track, at a distance; kind "join": a join of the realistic best lap
     corners: Array, // [{ n, dist, name }]: turn numbers drawn at the turn; the name shows on mouseover
   },
   setup(props) {
@@ -134,7 +134,12 @@ export const TeleMap = {
       }
       for (const k of props.marks || []) {
         const i = nearestByDist(k.x), px = fit.X(m.x[i]), py = fit.Y(m.y[i]);
-        drawReset(ctx, px, py, 9, k.color, col.surface);
+        if (k.kind === "join") { // a join of the realistic best lap (D-314)
+          ctx.fillStyle = k.certain ? k.color : col.surface;
+          ctx.strokeStyle = k.color;
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        } else drawReset(ctx, px, py, 9, k.color, col.surface);
         boxes.unshift({ x: px - 10, y: py - 10, w: 20, h: 20, text: k.text });
       }
       drawOver();

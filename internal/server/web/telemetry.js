@@ -124,14 +124,17 @@ export function signed(s) {
   return (s > 0 ? "+" : "−") + Math.abs(s).toFixed(3);
 }
 
-// Laps on the analysis page are addressed as "fileId:n".
-export const lapKey = (l) => `${l.fileId}:${l.n}`;
+// Laps on the analysis page are addressed as "fileId:n". The realistic best lap of a lap's session
+// is "fileId:n:b", of every session with its setup version "fileId:n:B" (D-314); "v" after it: made only of laps
+// with a recording, to be watched (D-316).
+export const lapKey = (l) => `${l.fileId}:${l.n}` + (l.best ? (l.best === "all" ? ":B" : ":b") + (l.video ? "v" : "") : "");
 export function parseLaps(q) {
   const seen = new Set();
-  return String(q || "").split(",").map((p) => p.split(":").map(Number))
-    .filter(([f, n]) => Number.isInteger(f) && Number.isInteger(n) && f > 0 && n >= 0)
-    .filter(([f, n]) => !seen.has(f + ":" + n) && seen.add(f + ":" + n)) // the same lap once
-    .slice(0, MAX_LAPS).map(([fileId, n]) => ({ fileId, n }));
+  return String(q || "").split(",").map((p) => p.split(":"))
+    .map(([f, n, b]) => ({ fileId: Number(f), n: Number(n), ...(b && b[0] === "b" ? { best: "session" } : b && b[0] === "B" ? { best: "all" } : {}), ...(b && b.length === 2 && b[1] === "v" ? { video: true } : {}) }))
+    .filter((l) => Number.isInteger(l.fileId) && Number.isInteger(l.n) && l.fileId > 0 && l.n >= 0)
+    .filter((l) => !seen.has(lapKey(l)) && seen.add(lapKey(l))) // the same lap once
+    .slice(0, MAX_LAPS);
 }
 
 export function bytes(n) {

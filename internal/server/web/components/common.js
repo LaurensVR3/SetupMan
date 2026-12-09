@@ -131,10 +131,10 @@ export const EmptyState = {
 };
 
 export const Loading = {
-  props: { error: String, back: { type: String, default: "/" }, backLabel: { type: String, default: "Go to the start page" } },
+  props: { error: String, back: { type: String, default: "/" }, backLabel: { type: String, default: "Go to the start page" }, text: { type: String, default: "Loading…" } },
   template: `
     <div v-if="error" class="notice notice-error" role="alert">{{ error }} <router-link :to="back">{{ backLabel }}</router-link></div>
-    <div v-else class="loading" aria-live="polite">Loading…</div>`,
+    <div v-else class="loading" aria-live="polite">{{ text }}</div>`,
 };
 
 // Setting a page's breadcrumbs.

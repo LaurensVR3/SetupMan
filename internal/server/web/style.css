@@ -1082,6 +1082,9 @@ th.tt-num { text-align: right; }
 .ta-lap-when { grid-column: 1; font-size: 13px; color: var(--ink-2); }
 .ta-lap-delta { grid-column: 2; grid-row: 3; text-align: right; font: 600 16px var(--display); font-variant-numeric: tabular-nums; }
 .ta-lap-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 6px; font-size: 13px; }
+/* realistic best lap (D-314) */
+.ta-lap-best { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ta-lap-note { grid-column: 1 / -1; font-size: 12.5px; color: var(--ink-3); }
 .ta-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .ta-result { display: flex; flex-direction: column; gap: 3px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; text-align: left; font: inherit; color: inherit; }
 .ta-result > b { font: 600 20px/1.15 var(--display); }
@@ -1155,6 +1158,8 @@ th.tt-num { text-align: right; }
 .t3d-canvas canvas { display: block; cursor: grab; }
 .t3d-canvas canvas:active { cursor: grabbing; }
 .t3d-reset { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); border: 1.5px solid currentColor; }
+.t3d-join { position: absolute; transform: translate(-50%, -50%); width: 11px; height: 11px; border-radius: 50%; background: currentColor; border: 2px solid var(--surface); box-shadow: 0 0 0 1px currentColor; }
+.t3d-join.open { background: var(--surface); border-color: currentColor; box-shadow: none; }
 .ta-lap-resets { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; }
 input.is-outside { border-color: var(--warn, #b86a00) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn, #b86a00) 35%, transparent); }
 .ta-reset { display: inline-flex; align-items: center; gap: 5px; font: 600 12.5px var(--text); color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; cursor: pointer; }
@@ -1464,6 +1469,8 @@ svg .fg-ok { fill: var(--link); } svg .fg-pit { fill: var(--line-strong); } svg 
 .lv-ghost .lv-frame:not(.lv-top) .lv-hud { z-index: 2; }
 .lv-ghost-hud { grid-area: a; position: relative; z-index: 3; pointer-events: none; }
 .lv-frame video { display: block; width: 100%; height: auto; max-height: 72vh; background: #000; cursor: pointer; }
+.lv-frame video.lv-alt { position: absolute; left: 0; top: 0; } /* a realistic best lap's second video, waiting at the next piece (D-316) */
+.lv-frame video.lv-off { opacity: 0; pointer-events: none; }
 .lv-failed { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; margin: 0; color: #fff; background: rgb(0 0 0 / .7); text-align: center; font-size: 14px; }
 .lv-hud { position: absolute; inset: 0; pointer-events: none; color: #fff; font-family: var(--display); }
 .lv-hud > * { position: absolute; background: rgb(8 10 14 / .72); backdrop-filter: blur(4px); border-radius: 6px; line-height: 1; }

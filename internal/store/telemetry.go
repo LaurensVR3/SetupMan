@@ -54,6 +54,7 @@ var teleColumns = []struct{ table, name, def string }{
 	{"telemetry_laps", "profile", "BLOB"},                  // lowest speed in each 1 % of the lap (km/h ÷ 2), to spot cut chicanes
 	{"telemetry_laps", "lap_id", "INTEGER REFERENCES laps(id) ON DELETE SET NULL"},
 	{"telemetry_laps", "reference", "INTEGER NOT NULL DEFAULT 0"},
+	{"telemetry_laps", "ref_best", "INTEGER NOT NULL DEFAULT 0"}, // the reference is this lap's realistic best lap (D-314): 1 of its session, 2 of every session
 	{"telemetry_laps", "note", "TEXT NOT NULL DEFAULT ''"},
 	{"telemetry_laps", "sess_file", "INTEGER NOT NULL DEFAULT 0"}, // the file the session is shown as (RefreshTelemetrySaves)
 	{"telemetry_laps", "sess_n", "INTEGER NOT NULL DEFAULT 0"},    // the lap's number in that session
@@ -243,33 +244,33 @@ func (s *Store) SaveTelemetryFile(f *TeleFile, laps []TeleLap) error {
 				return err
 			}
 		}
-		keep := map[int][2]any{}
-		rows, err := q.ex.Query(`SELECT n, reference, note FROM telemetry_laps WHERE file_id = ?`, f.ID)
+		keep := map[int][3]any{}
+		rows, err := q.ex.Query(`SELECT n, reference, note, ref_best FROM telemetry_laps WHERE file_id = ?`, f.ID)
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
-			var n int
+			var n, best int
 			var ref bool
 			var note string
-			if err := rows.Scan(&n, &ref, &note); err != nil {
+			if err := rows.Scan(&n, &ref, &note, &best); err != nil {
 				rows.Close()
 				return err
 			}
-			keep[n] = [2]any{ref, note}
+			keep[n] = [3]any{ref, note, best}
 		}
 		rows.Close()
 		if _, err := q.ex.Exec(`DELETE FROM telemetry_laps WHERE file_id = ?`, f.ID); err != nil {
 			return err
 		}
 		for _, l := range laps {
-			ref, note := any(false), any("")
+			ref, note, best := any(false), any(""), any(0)
 			if k, ok := keep[l.N]; ok {
-				ref, note = k[0], k[1]
+				ref, note, best = k[0], k[1], k[2]
 			}
-			if _, err := q.ex.Exec(`INSERT INTO telemetry_laps (file_id, n, start_ms, lap_ms, complete, full, dist_m, turns, profile, reference, note, sess_file, sess_n, dup)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
-				f.ID, l.N, l.StartMs, l.LapMs, l.Complete, l.Complete, l.DistM, l.Turns, l.Profile, ref, note, f.ID, l.N); err != nil {
+			if _, err := q.ex.Exec(`INSERT INTO telemetry_laps (file_id, n, start_ms, lap_ms, complete, full, dist_m, turns, profile, reference, note, sess_file, sess_n, dup, ref_best)
+				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)`,
+				f.ID, l.N, l.StartMs, l.LapMs, l.Complete, l.Complete, l.DistM, l.Turns, l.Profile, ref, note, f.ID, l.N, best); err != nil {
 				return err
 			}
 		}
@@ -561,7 +562,7 @@ func (q Q) DeleteTelemetryFile(id int64) error {
 
 // SetLapReference makes a lap just cut out of another file the reference lap of its car and track.
 func (q Q) SetLapReference(fileID int64, n int) error {
-	if _, err := q.ex.Exec(`UPDATE telemetry_laps SET reference = 0 WHERE reference = 1 AND file_id IN
+	if _, err := q.ex.Exec(`UPDATE telemetry_laps SET reference = 0, ref_best = 0 WHERE (reference = 1 OR ref_best > 0) AND file_id IN
 		(SELECT o.id FROM telemetry_files o JOIN telemetry_files f ON f.id = ? WHERE o.game = f.game AND o.car = f.car AND o.track = f.track)`, fileID); err != nil {
 		return err
 	}
@@ -594,7 +595,7 @@ func (s *Store) SetTelemetryReference(fileID int64, n int, on bool) error {
 			return err
 		}
 		if on {
-			if _, err := q.ex.Exec(`UPDATE telemetry_laps SET reference = 0 WHERE reference = 1 AND file_id IN
+			if _, err := q.ex.Exec(`UPDATE telemetry_laps SET reference = 0, ref_best = 0 WHERE (reference = 1 OR ref_best > 0) AND file_id IN
 				(SELECT o.id FROM telemetry_files o JOIN telemetry_files f ON f.id = ? WHERE o.game = f.game AND o.car = f.car AND o.track = f.track)`, fileID); err != nil {
 				return err
 			}
@@ -602,6 +603,41 @@ func (s *Store) SetTelemetryReference(fileID int64, n int, on bool) error {
 		_, err = q.ex.Exec(`UPDATE telemetry_laps SET reference = ? WHERE file_id = ? AND n = ?`, on, fileID, n)
 		return err
 	})
+}
+
+// SetTelemetryBestReference makes the realistic best lap of the lap (fileID, n) the reference of its car
+// and track (D-314; best 1: of its session, 2: of every session with its setup version), or clears it
+// (best 0). It replaces a reference lap: one reference per car and track.
+func (s *Store) SetTelemetryBestReference(fileID int64, n int, best int) error {
+	return s.Tx(func(q Q) error {
+		var dup bool
+		err := q.ex.QueryRow(`SELECT dup FROM telemetry_laps WHERE file_id = ? AND n = ?`, fileID, n).Scan(&dup)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && best > 0 && dup) {
+			return ErrTeleNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if best > 0 {
+			if _, err := q.ex.Exec(`UPDATE telemetry_laps SET reference = 0, ref_best = 0 WHERE (reference = 1 OR ref_best > 0) AND file_id IN
+				(SELECT o.id FROM telemetry_files o JOIN telemetry_files f ON f.id = ? WHERE o.game = f.game AND o.car = f.car AND o.track = f.track)`, fileID); err != nil {
+				return err
+			}
+		}
+		_, err = q.ex.Exec(`UPDATE telemetry_laps SET ref_best = ? WHERE file_id = ? AND n = ?`, best, fileID, n)
+		return err
+	})
+}
+
+// TelemetryRef returns the reference of a car and track: a lap, or (best 1 or 2) the realistic best
+// lap of the lap (fileID, n) (D-314). ok = false when none.
+func (q Q) TelemetryRef(game, car, track string) (fileID int64, n, best int, ok bool, err error) {
+	err = q.ex.QueryRow(`SELECT t.file_id, t.n, CASE WHEN t.reference = 1 THEN 0 ELSE t.ref_best END FROM telemetry_laps t JOIN telemetry_files f ON f.id = t.file_id
+		WHERE (t.reference = 1 OR t.ref_best > 0) AND t.dup = 0 AND f.missing = 0 AND f.game = ? AND f.car = ? AND f.track = ? LIMIT 1`, game, car, track).Scan(&fileID, &n, &best)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, 0, false, nil
+	}
+	return fileID, n, best, err == nil, err
 }
 
 // TelemetryReference returns the reference lap of a car and track (ok = false when none).
@@ -753,7 +789,7 @@ func (s *Store) RefreshTelemetrySaves(game string) error {
 	type lap struct {
 		n, ms          int
 		complete, data bool
-		marked         bool // reference lap or note
+		marked         bool // reference lap (or its realistic best) or note
 	}
 	type file struct {
 		id, start, dur int64
@@ -782,7 +818,7 @@ func (s *Store) RefreshTelemetrySaves(game string) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	lr, err := s.ex.Query(`SELECT t.file_id, t.n, t.lap_ms, t.complete, t.dist_m >= ?, t.reference = 1 OR t.note <> ''
+	lr, err := s.ex.Query(`SELECT t.file_id, t.n, t.lap_ms, t.complete, t.dist_m >= ?, t.reference = 1 OR t.ref_best > 0 OR t.note <> ''
 		FROM telemetry_laps t JOIN telemetry_files f ON f.id = t.file_id WHERE f.game = ? AND f.missing = 0 AND f.ext = '' ORDER BY t.file_id, t.n`, lapDataMinM, game)
 	if err != nil {
 		return err
@@ -1012,6 +1048,7 @@ type TeleLapRow struct {
 	Kind        string    `json:"kind"`
 	SetupID     int64     `json:"setupId"`
 	SessionID   int64     `json:"sessionId"`
+	VersionID   int64     `json:"versionId"` // the setup version driven (0 = not known)
 }
 
 // TelemetryTrackLaps returns every full lap on a track ("" = every track), of one car or ("") of
@@ -1029,7 +1066,8 @@ func (q Q) TelemetryTrackLaps(game, car, track string) ([]TeleLapRow, error) {
 	// A lap linked to a recorded lap takes that lap's session and setup: one ACC file can hold a
 	// whole server weekend, and setups can change between stints (D-177, D-179).
 	rows, err := q.ex.Query(lapSelect+`, f.car, f.track, k.id, COALESCE(ls.started_at, k.started_at), COALESCE(ls.kind, s.kind, ''), COALESCE(l.session_id, k.session_id, 0),
-		CASE WHEN l.id IS NOT NULL THEN COALESCE(l.setup_id, 0) WHEN k.match = 'manual' THEN COALESCE(k.setup_id, 0) ELSE COALESCE(s.setup_id, 0) END`+lapFrom+`
+		CASE WHEN l.id IS NOT NULL THEN COALESCE(l.setup_id, 0) WHEN k.match = 'manual' THEN COALESCE(k.setup_id, 0) ELSE COALESCE(s.setup_id, 0) END,
+		CASE WHEN l.id IS NOT NULL THEN COALESCE(l.version_id, 0) WHEN k.match = 'manual' THEN COALESCE(k.version_id, 0) ELSE COALESCE(s.version_id, 0) END`+lapFrom+`
 		LEFT JOIN sessions ls ON ls.id = l.session_id
 		JOIN telemetry_files f ON f.id = t.file_id JOIN telemetry_files k ON k.id = t.sess_file LEFT JOIN sessions s ON s.id = k.session_id
 		`+where+` ORDER BY t.lap_ms, t.file_id`, args...)
@@ -1041,7 +1079,7 @@ func (q Q) TelemetryTrackLaps(game, car, track string) ([]TeleLapRow, error) {
 	for rows.Next() {
 		var r TeleLapRow
 		var st int64
-		if err := scanLap(rows, &r.TeleLap, &r.Car, &r.Track, &r.SessionFile, &st, &r.Kind, &r.SessionID, &r.SetupID); err != nil {
+		if err := scanLap(rows, &r.TeleLap, &r.Car, &r.Track, &r.SessionFile, &st, &r.Kind, &r.SessionID, &r.SetupID, &r.VersionID); err != nil {
 			return nil, err
 		}
 		r.StartedAt = fromMS(st)

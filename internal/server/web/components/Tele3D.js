@@ -81,10 +81,10 @@ export const Tele3D = {
     game: String,
     track: String,
     view: Object,     // shared with the graphs: cursor, from, to, total
-    laps: Array,      // [{ key, fileId, n, color, label, fromRef(d) → own distance, h: series, c: series, th, br }]
+    laps: Array,      // [{ key, fileId, n, path (another address for the path, e.g. the realistic best lap), color, label, fromRef(d) → own distance, h: series, c: series, th, br }]
     channels: Array,  // [{ name, label, unit }] for the pickers
     wall: Object,     // { h, c, size } chosen channels (owned by the page, which loads them)
-    marks: Array,     // [{ key, dist, lap, color, text }] resets to the track, at a lap's own distance
+    marks: Array,     // [{ key, dist, lap, color, text, kind ("join": a realistic best lap's join, certain) }] resets to the track, at a lap's own distance
     corners: Array,   // [{ n, dist, name }] turn labels
   },
   setup(props) {
@@ -143,7 +143,7 @@ export const Tele3D = {
       for (const l of props.laps) {
         if (l.key in paths) continue;
         paths[l.key] = null;
-        try { paths[l.key] = markRaw(increasing(await get(`/api/telemetry/files/${l.fileId}/laps/${l.n}/path`))); }
+        try { paths[l.key] = markRaw(increasing(await get(l.path || `/api/telemetry/files/${l.fileId}/laps/${l.n}/path`))); }
         catch (e) { error.value = e.message; }
       }
     }
@@ -622,7 +622,10 @@ export const Tele3D = {
       <div class="t3d-stage">
         <div class="t3d-canvas" ref="canvasBox"></div>
         <span v-for="t in labels" :key="t.n" class="t3d-turn" @wheel.prevent="toCanvas" :style="{ left: t.x + 'px', top: t.y + 'px' }" :title="t.name ? 'T' + t.n + ': ' + t.name : null">T{{ t.n }}</span>
-        <span v-for="m in resetLabels" :key="m.key" class="t3d-reset" @wheel.prevent="toCanvas" :style="{ left: m.px + 'px', top: m.py + 'px', color: m.color }" :title="m.text" role="img" :aria-label="m.text"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 1.5V5H9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <template v-for="m in resetLabels" :key="m.key">
+        <span v-if="m.kind === 'join'" class="t3d-join" :class="{ open: !m.certain }" @wheel.prevent="toCanvas" :style="{ left: m.px + 'px', top: m.py + 'px', color: m.color }" :title="m.text" role="img" :aria-label="m.text"></span>
+        <span v-else class="t3d-reset" @wheel.prevent="toCanvas" :style="{ left: m.px + 'px', top: m.py + 'px', color: m.color }" :title="m.text" role="img" :aria-label="m.text"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 1.5V5H9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </template>
         <p v-if="loading" class="t3d-msg">Placing the track on the map… (the first time for a track takes a few seconds)</p>
         <p v-else-if="error && scene" class="t3d-msg is-error">{{ error }}</p>
         <div v-if="!loading && ((error && !scene) || placeOpen)" class="t3d-msg t3d-place">
