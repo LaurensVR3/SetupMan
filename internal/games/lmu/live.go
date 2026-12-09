@@ -259,7 +259,7 @@ func (g *Game) read() acc.Sample {
 	if v := le32(b, offVersion); v != 0 && v != g.version {
 		g.version = v
 		if !checkedVersions[v] {
-			log.Printf("game LMU: game version %d; SetupMan's layout of its live data was checked with version 14200, "+
+			log.Printf("game LMU: game version %d; SetupMan's layout of its live data was checked with versions 14200 and 15000, "+
 				"so each read is checked before it is used", v)
 		}
 	}

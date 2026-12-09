@@ -14,7 +14,7 @@ import (
 
 // checkedVersions are the game versions whose layout was checked against the official header and a real
 // block (D-266). Another version is used too, as long as the checks below pass; it is only logged.
-var checkedVersions = map[int]bool{14200: true}
+var checkedVersions = map[int]bool{14200: true, 15000: true} // 15000 = v1.5: only a car class added to an enum SetupMan does not read (D-320)
 
 // layoutFits checks one copy of the player's telemetry, the session info and the player's scoring
 // (each starting at its own struct). sc may be nil when the player has no scoring entry yet.
