@@ -7,6 +7,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"math"
 	"sort"
@@ -187,6 +188,8 @@ type TeleLap struct {
 	LapSetupName string `json:"lapSetupName,omitempty"`
 	// Ext: the sender's initials of a lap from a data pack (D-201); never counted as the user's own
 	Ext string `json:"ext,omitempty"`
+	// SessFile: the file the session is shown as (its laps are numbered per game session, D-323)
+	SessFile int64 `json:"-"`
 }
 
 // TeleKnown is what the indexer needs to know about a file it indexed before.
@@ -371,7 +374,7 @@ func (q Q) TelemetryFile(id int64) (*TeleFile, error) {
 const lapSelect = `SELECT t.file_id, t.n, t.sess_n, t.start_ms, t.lap_ms, t.full, t.complete, t.dist_m, t.turns, t.profile,
 	COALESCE(t.lap_id, kt.lap_id, 0), t.reference, t.note,
 	l.valid, COALESCE(l.pit, 0), COALESCE(l.fuel_used, 0), l.air, l.road, COALESCE(l.session_id, 0), COALESCE(l.setup_id, 0),
-	(SELECT ext FROM telemetry_files WHERE id = t.file_id)`
+	(SELECT ext FROM telemetry_files WHERE id = t.file_id), t.sess_file`
 
 const lapFrom = ` FROM telemetry_laps t
 	LEFT JOIN telemetry_laps kt ON kt.file_id = t.sess_file AND kt.sess_n = t.sess_n AND kt.file_id <> t.file_id
@@ -381,7 +384,7 @@ func scanLap(rows *sql.Rows, l *TeleLap, more ...any) error {
 	var valid sql.NullBool
 	var air, road sql.NullFloat64
 	dst := append([]any{&l.FileID, &l.N, &l.Lap, &l.StartMs, &l.LapMs, &l.Complete, &l.Timed, &l.DistM, &l.Turns, &l.Profile,
-		&l.LapID, &l.Reference, &l.Note, &valid, &l.Pit, &l.FuelUsed, &air, &road, &l.SessionID, &l.LapSetupID, &l.Ext}, more...)
+		&l.LapID, &l.Reference, &l.Note, &valid, &l.Pit, &l.FuelUsed, &air, &road, &l.SessionID, &l.LapSetupID, &l.Ext, &l.SessFile}, more...)
 	if err := rows.Scan(dst...); err != nil {
 		return err
 	}
@@ -408,13 +411,85 @@ func scanLaps(rows *sql.Rows) ([]TeleLap, error) {
 	return out, rows.Err()
 }
 
+// lapsBySession numbers the laps of every later game session in a file from 1 (issue #8): ACC keeps
+// one MoTeC file per server visit, so the race's first lap was "lap 4" after three laps of qualifying.
+// A lap belongs to the session of its linked recorded lap, a lap without one to the session of the
+// lap before it, as the Sessions tab splits a file (D-188, D-323). Lap analysis finds laps by N, which
+// stays the file's own number. Data-pack files and kept laps have their own numbers already.
+func (q Q) lapsBySession(laps []*TeleLap) error {
+	files := map[int64]bool{}
+	for _, l := range laps {
+		if l.SessFile != 0 {
+			files[l.SessFile] = true
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(files))
+	for id := range files {
+		ids = append(ids, id)
+	}
+	list, _ := json.Marshal(ids)
+	// One query for every file (the all-tracks lap list touches hundreds of files).
+	rows, err := q.ex.Query(`SELECT t.sess_file, t.sess_n, l.session_id`+lapFrom+`
+		JOIN telemetry_files f ON f.id = t.sess_file AND f.ext = '' AND f.name NOT LIKE 'kept/%'
+		WHERE t.dup = 0 AND l.session_id IS NOT NULL AND l.session_id <> 0
+		AND t.sess_file IN (SELECT value FROM json_each(?)) ORDER BY t.sess_file, t.sess_n, t.n`, string(list))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	starts := map[int64][]int{} // file → the lap each later session starts with
+	seen := map[int64]map[int64]bool{}
+	for rows.Next() {
+		var file, session int64
+		var n int
+		if err := rows.Scan(&file, &n, &session); err != nil {
+			return err
+		}
+		if seen[file] == nil {
+			seen[file] = map[int64]bool{session: true} // the file's first session keeps its numbers
+			continue
+		}
+		if !seen[file][session] {
+			seen[file][session] = true
+			starts[file] = append(starts[file], n)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, l := range laps {
+		s := starts[l.SessFile]
+		for k := len(s) - 1; k >= 0; k-- {
+			if l.Lap >= s[k] {
+				l.Lap -= s[k] - 1
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func (q Q) numberLaps(laps []TeleLap, err error) ([]TeleLap, error) {
+	if err != nil {
+		return nil, err
+	}
+	ps := make([]*TeleLap, len(laps))
+	for i := range laps {
+		ps[i] = &laps[i]
+	}
+	return laps, q.lapsBySession(ps)
+}
+
 // TelemetryLaps returns the laps of one file (its own, whether shown or not).
 func (q Q) TelemetryLaps(fileID int64) ([]TeleLap, error) {
 	rows, err := q.ex.Query(lapSelect+lapFrom+`WHERE t.file_id = ? ORDER BY t.n`, fileID)
 	if err != nil {
 		return nil, err
 	}
-	return scanLaps(rows)
+	return q.numberLaps(scanLaps(rows))
 }
 
 // TelemetrySessionLaps returns the laps of the session a file is shown as: its own and those only
@@ -426,7 +501,7 @@ func (q Q) TelemetrySessionLaps(fileID int64) ([]TeleLap, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scanLaps(rows)
+	return q.numberLaps(scanLaps(rows))
 }
 
 // TelemetryUnlinked returns the files not yet linked to a recorded session or setup: every save,
@@ -1085,7 +1160,15 @@ func (q Q) TelemetryTrackLaps(game, car, track string) ([]TeleLapRow, error) {
 		r.StartedAt = fromMS(st)
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	ps := make([]*TeleLap, len(out))
+	for i := range out {
+		ps[i] = &out[i].TeleLap
+	}
+	return out, q.lapsBySession(ps)
 }
 
 // TeleBest is the fastest full lap on a track (any car), to draw the track's outline from.

@@ -402,3 +402,55 @@ func TestTelemetryBestReference(t *testing.T) {
 		t.Fatal("cleared")
 	}
 }
+
+// One ACC file can hold qualifying and race (D-188): the race's laps are numbered from 1, not on
+// from qualifying's (issue #8, D-323). Lap analysis keeps finding laps by N.
+func TestTelemetryLapsPerSession(t *testing.T) {
+	s, _ := Open(":memory:")
+	defer s.Close()
+	start := time.Date(2026, 12, 5, 20, 24, 0, 0, time.Local)
+	f := &TeleFile{Game: "acc", Name: "nurb-car-1-2026.12.05-20.24.00.ld", Size: 1, Modified: start, Car: "car",
+		Track: "nurburgring_24h", StartedAt: start, DurationMs: 4000000, Channels: 55}
+	var laps []TeleLap
+	for n := 0; n <= 7; n++ {
+		laps = append(laps, TeleLap{N: n, StartMs: int64(n) * 490000, LapMs: 490000, Complete: n > 0 && n < 7})
+	}
+	if err := s.SaveTelemetryFile(f, laps); err != nil {
+		t.Fatal(err)
+	}
+	quali := &Session{Game: "acc", Car: "car", Track: "nurburgring_24h", Kind: "qualifying", StartedAt: start}
+	race := &Session{Game: "acc", Car: "car", Track: "nurburgring_24h", Kind: "race", StartedAt: start.Add(19 * time.Minute)}
+	s.InsertSession(quali)
+	s.InsertSession(race)
+	links := map[int]int64{}
+	for n, sess := range map[int]*Session{1: quali, 2: quali, 4: race, 5: race, 6: race} {
+		lap := &Lap{SessionID: sess.ID, LapMs: 490000, Valid: true}
+		s.InsertLap(lap)
+		links[n] = lap.ID
+	}
+	if err := s.LinkTelemetry(f.ID, quali.ID, links); err != nil {
+		t.Fatal(err)
+	}
+	// 0 out-lap, 1 2 qualifying, 3 in-lap (no link: stays with qualifying), then the race 1 2 3 and its in-lap 4
+	want := []int{0, 1, 2, 3, 1, 2, 3, 4}
+	for _, get := range []func(int64) ([]TeleLap, error){s.TelemetryLaps, s.TelemetrySessionLaps} {
+		got, err := get(f.ID)
+		if err != nil || len(got) != len(want) {
+			t.Fatalf("laps: %+v %v", got, err)
+		}
+		for i, l := range got {
+			if l.N != i || l.Lap != want[i] {
+				t.Fatalf("lap %d shown as %d, want %d", l.N, l.Lap, want[i])
+			}
+		}
+	}
+	rows, _ := s.TelemetryTrackLaps("acc", "", "nurburgring_24h")
+	for _, r := range rows {
+		if r.Lap != want[r.N] {
+			t.Fatalf("track list: lap %d shown as %d, want %d", r.N, r.Lap, want[r.N])
+		}
+	}
+	if len(rows) != 6 {
+		t.Fatalf("track list has %d full laps, want 6", len(rows))
+	}
+}
