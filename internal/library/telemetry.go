@@ -113,7 +113,7 @@ const recPrefix = "rec/"
 
 // ownRecordFolder is the folder of SetupMan's own recordings of a game that also writes its own files ("" = none).
 func (l *Library) ownRecordFolder(g game.Game) string {
-	if _, rec := g.(game.TelemetryRecorder); !rec || onlyRecorded(g) || !hasTelemetry(g) || !l.isVisible(g.ID()) {
+	if _, rec := g.(game.TelemetryRecorder); !rec || onlyRecorded(g) || !l.isVisible(g.ID()) {
 		return ""
 	}
 	dir := l.recordFolder(g.ID())
@@ -175,7 +175,7 @@ func (l *Library) applyTelemetry() {
 			}
 		}
 		t.mu.Unlock()
-		if folder != "" {
+		if folder != "" || l.ownRecordFolder(g) != "" { // SetupMan's own recordings also without the game's folder (D-328)
 			t.mu.Lock()
 			s.refresh = true // put the saves together again once per run, whatever changed
 			t.mu.Unlock()
@@ -237,12 +237,18 @@ func (l *Library) teleSync(id string) {
 	defer t.syncMu.Unlock()
 	t.mu.Lock()
 	s := t.states[id]
-	if s == nil || s.folder == "" || t.stopped {
+	if s == nil || t.stopped {
 		t.mu.Unlock()
 		return
 	}
 	folder := s.folder
 	t.mu.Unlock()
+	// SetupMan's own recordings next to the game's files (D-328): also when the game's folder doesn't exist
+	// (AC EVO 0.10 writes no MoTeC files, so its folder may never be made)
+	recDir := l.ownRecordFolder(g)
+	if folder == "" && recDir == "" {
+		return
+	}
 	if l.Live() == game.LiveDriving {
 		t.mu.Lock()
 		s.pending = true
@@ -273,8 +279,11 @@ func (l *Library) teleSync(id string) {
 		}
 		parse, recParse = sameCar(parse), sameCar(recParse)
 	}
-	entries, err := teleFiles(folder, ownNames)
-	recDir := l.ownRecordFolder(g) // SetupMan's own recordings next to the game's files (D-328)
+	var entries []teleFile
+	var err error
+	if folder != "" {
+		entries, err = teleFiles(folder, ownNames)
+	}
 	if recDir != "" && err == nil {
 		var own []teleFile
 		if own, err = teleFiles(recDir, false); err == nil {
@@ -387,7 +396,7 @@ func (l *Library) teleSync(id string) {
 	}
 	if !interrupted {
 		for key, k := range known {
-			if !seen[key] && !k.Missing {
+			if !seen[key] && !k.Missing && (folder != "" || strings.HasPrefix(key, recPrefix)) { // no folder: the game's files are not gone
 				l.db.SetTelemetryMissing(k.ID, true) // removed by the user; metadata kept
 				moved = true
 			}
@@ -491,13 +500,8 @@ func (l *Library) linkTelemetry(id string) int {
 	}
 	// SetupMan's own recordings: a lap the game gave no exact time for can be one sample (20 ms) off in the
 	// file (D-269); once, files linked before that get their missing laps linked too.
-	tol := 3
-	if _, rec := l.game(id).(game.TelemetryRecorder); rec {
-		if !onlyRecorded(l.game(id)) {
-			tol = 0 // per file below
-		} else {
-			tol = 25
-		}
+	g := l.game(id)
+	if onlyRecorded(g) {
 		key := "telemetry/" + id + "/laps-one-sample-off"
 		if v, _ := l.GetSaved(key); v == "" {
 			if linked, err := l.db.TelemetryLinked(id); err == nil {
@@ -510,7 +514,7 @@ func (l *Library) linkTelemetry(id string) int {
 	for _, f := range files {
 		end := f.StartedAt.Add(time.Duration(f.DurationMs)*time.Millisecond + 2*time.Minute)
 		track := f.Track
-		if n, ok := l.game(id).(game.TelemetryNamer); ok {
+		if n, ok := g.(game.TelemetryNamer); ok {
 			track = n.SessionTrack(strings.ToLower(track)) // the sessions' track has no layout (AC EVO)
 		}
 		sessions, err := l.db.SessionsBetween(id, f.Car, track, f.StartedAt.Add(-15*time.Minute), end)
@@ -525,14 +529,11 @@ func (l *Library) linkTelemetry(id string) int {
 		for _, s := range sessions {
 			recorded[s.ID], _ = l.db.LapsForSession(s.ID)
 		}
-		ftol := tol
-		if ftol == 0 { // the game's own files and SetupMan's recordings of the same game (D-328)
-			ftol = 3
-			if strings.HasPrefix(f.Name, recPrefix) {
-				ftol = 25
-			}
+		tol := 3 // ms; SetupMan's own recordings: one sample off (D-269, also next to the game's files, D-328)
+		if onlyRecorded(g) || strings.HasPrefix(f.Name, recPrefix) {
+			tol = 25
 		}
-		sid, links := telemetry.Match(f, laps, sessions, recorded, ftol)
+		sid, links := telemetry.Match(f, laps, sessions, recorded, tol)
 		if sid == 0 {
 			continue
 		}

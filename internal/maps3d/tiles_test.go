@@ -119,3 +119,28 @@ func TestRoadsFromTiles(t *testing.T) {
 		t.Error("a huge area was asked")
 	}
 }
+
+// Tiles without a race track: OpenStreetMap itself is still asked (code review 2026-12-13), as before D-326.
+func TestRacewaysNotInTiles(t *testing.T) {
+	var over atomic.Int32
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/planet":
+			fmt.Fprintf(w, `{"tiles":["%s/planet/x/{z}/{x}/{y}.pbf"]}`, srv.URL)
+		case strings.HasSuffix(r.URL.Path, ".pbf"):
+			w.Write(tile(line(0, [2]int{0, 0}, [2]int{4096, 4096}))) // an ordinary road only
+		default:
+			over.Add(1)
+			w.Write([]byte(`{"elements":[{"geometry":[{"lat":60,"lon":13},{"lat":60.001,"lon":13.001}]}]}`))
+		}
+	}))
+	defer srv.Close()
+	a, b := tilesURL, overpassURL
+	tilesURL, overpassURL = srv.URL+"/planet", srv.URL+"/over"
+	defer func() { tilesURL, overpassURL = a, b }()
+	g, err := New(t.TempDir()).Raceways(Place{Lat: 60, Lon: 13}, 3000)
+	if err != nil || len(g.Ways) != 1 || over.Load() != 1 {
+		t.Fatal(err, len(g.Ways), over.Load())
+	}
+}

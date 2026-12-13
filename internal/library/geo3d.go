@@ -208,8 +208,10 @@ func (l *Library) fitTrack(gameID, track string, g telemetry.GeoTrack, onlyPosit
 	if onlyPosition || l.roadFit(gameID, track) != nil {
 		return kept3D{}, false
 	}
-	// the calculated line: the size is right (speed integrated), so only turned and shifted; a lap
-	// whose line doesn't cover the whole lap (ACC kept no data for part of it) is skipped
+	// the calculated line: the size is right (speed integrated), so only turned and shifted (unless the track
+	// lies on its map a little larger or smaller, D-330); a lap whose line doesn't cover the whole lap (ACC kept no
+	// data for part of it) is skipped
+	mode := l.geoModeOf(gameID, track)
 	tried := 0
 	for _, r := range rows {
 		if tried == 5 {
@@ -234,14 +236,14 @@ func (l *Library) fitTrack(gameID, track string, g telemetry.GeoTrack, onlyPosit
 		if length < r.DistM*0.9 {
 			continue
 		}
-		mode := l.geoModeOf(gameID, track)
-		f, _ := telemetry.FitToGeo(g, xs, zs, false)
+		f, _ := telemetry.FitToGeo(g, xs, zs, mode.scaled)
 		log.Printf("3D: %s placed from the calculated line of a lap (file %d lap %d, %.0f m): %.1f m", track, r.FileID, r.N, length, f.RMS)
+		ln := geoLine{xs, zs, false}
 		if mode.approx { // as well as possible (D-330)
-			if math.IsInf(f.RMS, 1) || f.Points == 0 {
+			if math.IsInf(f.RMS, 1) || f.Points == 0 || !shapeOK(f, ln) {
 				continue
 			}
-		} else if _, own := telemetry.Geo(track); f.RMS > 15 || (!own && !liesOn(g, f, geoLine{xs, zs, false})) {
+		} else if _, own := telemetry.Geo(track); f.RMS > 15 || (mode.scaled && math.Abs(f.Scale-1) > geoScaleMax) || (!own && !liesOn(g, f, ln)) {
 			continue
 		}
 		k := kept3D{V: scene3DVersion, Source: "calculated", Fit: f, FileID: r.FileID, Lap: r.N, Dist: m.Dist, Y: make([]float32, len(m.X))}

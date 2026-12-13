@@ -19,11 +19,29 @@ import { SessionBadge, FamilyNode } from "../components/FamilyTree.js";
 import { DuplicatesDialog } from "../components/Duplicates.js";
 import { ExtBadge, openPackFile } from "../components/DataPack.js";
 
+// SessionPicks lists recorded sessions, each with a choice of the setup that was used (the unassigned sessions,
+// and those driven with the game's default setup, D-329); none is the first choice's text.
+const SessionPicks = {
+  props: { sessions: Array, rows: Array, none: String },
+  emits: ["assign"],
+  setup: () => ({ dateTime, kindLabel }),
+  template: `
+    <ul>
+      <li v-for="s in sessions" :key="s.id">
+        <router-link :to="'/session/' + s.id" class="bn-name">{{ dateTime(s.startedAt) }}, {{ kindLabel(s.kind).toLowerCase() }}, {{ s.laps }} laps</router-link>
+        <select @change="$emit('assign', s.id, Number($event.target.value))" :aria-label="'Setup used on ' + dateTime(s.startedAt)">
+          <option value="0">{{ none }}</option>
+          <option v-for="o in rows" :key="o.id" :value="o.id">{{ o.name }}</option>
+        </select>
+      </li>
+    </ul>`,
+};
+
 const TABS = [["setups", "Setups"], ["compare", "Compare"], ["map", "Similarity map"], ["families", "Families"]];
 const SESSION_RANK = { Q: 1, R: 2, Endurance: 3 };
 
 export const TrackPage = {
-  components: { Loading, SimilarityGrid, CompareTable, SessionBadge, FamilyNode, DuplicatesDialog, ExtBadge },
+  components: { Loading, SimilarityGrid, CompareTable, SessionBadge, FamilyNode, DuplicatesDialog, ExtBadge, SessionPicks },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -224,7 +242,7 @@ export const TrackPage = {
     return { G, autoPicked, selCount, chosenLaps, rowClick, delBlocked, delIds, data, error, TABS, tab, setTab, tabCount, sorted, sortBy, sortMark, selected, isSel, toggle, allSelected, toggleAll, dupDlg,
       selShown, selHidden, chosen, pair, pickPair, groupCount, unassigned, assign, defaultSetup, lapTime, rows, families, bigFamilies, loners,
       busy, freshSetups, stage, unstage, keep, hideSelected, showSelected, showOnlySelected, tidyNames, downloadIds, delDlg, askDelete, doDelete,
-      importFiles, imported, dateTime, pct, plural, kindLabel };
+      importFiles, imported, dateTime, pct, plural };
   },
   template: `
     <main class="page page-wide">
@@ -258,29 +276,13 @@ export const TrackPage = {
         <section v-if="unassigned.length" class="banner banner-info assign" aria-labelledby="un-h">
           <h2 id="un-h">Unassigned sessions</h2>
           <p class="panel-hint panel-hint-tight">SetupMan recorded your laps but couldn't determine which setup was used. Select it, and the laps are added to that setup.</p>
-          <ul>
-            <li v-for="s in unassigned" :key="s.id">
-              <router-link :to="'/session/' + s.id" class="bn-name">{{ dateTime(s.startedAt) }}, {{ kindLabel(s.kind).toLowerCase() }}, {{ s.laps }} laps</router-link>
-              <select @change="assign(s.id, Number($event.target.value))" :aria-label="'Setup used on ' + dateTime(s.startedAt)">
-                <option value="0">Choose the setup…</option>
-                <option v-for="o in rows" :key="o.id" :value="o.id">{{ o.name }}</option>
-              </select>
-            </li>
-          </ul>
+          <SessionPicks :sessions="unassigned" :rows="rows" none="Choose the setup…" @assign="assign" />
         </section>
 
         <section v-if="defaultSetup" class="banner assign" aria-labelledby="def-h">
           <h2 id="def-h">Default setup</h2>
           <p class="panel-hint panel-hint-tight">Laps where none of your setups fitted the car and {{ G }} opened none of your setup files: {{ G }}'s own default setup. Best lap {{ lapTime(defaultSetup.stats.bestMs) }}<template v-if="defaultSetup.stats.avgMs">, average {{ lapTime(defaultSetup.stats.avgMs) }} ({{ defaultSetup.stats.clean }} clean laps)</template>, {{ plural(defaultSetup.stats.laps, 'lap') }}. If it was one of your setups after all, select it, and the laps are added to that setup.</p>
-          <ul>
-            <li v-for="s in defaultSetup.sessions" :key="s.id">
-              <router-link :to="'/session/' + s.id" class="bn-name">{{ dateTime(s.startedAt) }}, {{ kindLabel(s.kind).toLowerCase() }}, {{ s.laps }} laps</router-link>
-              <select @change="assign(s.id, Number($event.target.value))" :aria-label="'Setup used on ' + dateTime(s.startedAt)">
-                <option value="0">Default setup</option>
-                <option v-for="o in rows" :key="o.id" :value="o.id">{{ o.name }}</option>
-              </select>
-            </li>
-          </ul>
+          <SessionPicks :sessions="defaultSetup.sessions" :rows="rows" none="Default setup" @assign="assign" />
         </section>
 
         <nav class="tabs" role="tablist" aria-label="Setups on this track">

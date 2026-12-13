@@ -153,8 +153,8 @@ func (m *Maps) osmGetWithin(u string, d time.Duration) ([]byte, error) {
 // From the map tiles first (issue #11): Overpass can refuse a whole internet address, and the way around it
 // (waysDirect) gets only a dozen lines, too few for a track mapped in many pieces.
 func (m *Maps) Raceways(p Place, radius float64) (telemetry.GeoTrack, error) {
-	if g, err := m.tileWays(p, radius, raceClass); err == nil {
-		return g, nil
+	if g, err := m.tileWays(p, radius, raceClass); err == nil && len(g.Ways) > 0 {
+		return g, nil // none in the tiles: OpenStreetMap itself may still have it (code review 2026-12-13)
 	}
 	dl := radius / 111320
 	dk := dl / math.Cos(p.Lat*math.Pi/180)

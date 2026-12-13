@@ -37,9 +37,3 @@ func Check(exes ...string) (running, known bool) {
 	}
 	return false, true
 }
-
-// Running reports whether a program with one of these file names runs (false when unknown).
-func Running(exes ...string) bool {
-	r, _ := Check(exes...)
-	return r
-}

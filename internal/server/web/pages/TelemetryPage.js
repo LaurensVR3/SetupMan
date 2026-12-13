@@ -9,7 +9,7 @@ import { Loading, EmptyState, setCrumbs } from "../components/common.js";
 import { TrackOutline } from "../components/TrackOutline.js";
 import { lapTime } from "../components/LapTimes.js";
 import { plural } from "../format.js";
-import { bytes, when, kindLabel, classCls, dateLabel } from "../telemetry.js";
+import { bytes, when, kindLabel, classCls, dateLabel, noSetup } from "../telemetry.js";
 import { showToast } from "../store.js";
 
 const SORTS = [["name", "Track name"], ["recent", "Recent"], ["laps", "Most laps"]];
@@ -90,7 +90,7 @@ export const TelemetryPage = {
     }
     const trackLink = (track, carId) => `/telemetry/${g.value.game}/${enc(track)}` + (carId ? `?car=${enc(carId)}` : "");
     return { data, error, g, games, setGame, q, sort, car, cars, tracks, period, reindex, trackLink, isRecord, SORTS, lapTime, plural, bytes, when, dateLabel,
-      kindLabel, classCls };
+      kindLabel, classCls, noSetup };
   },
   template: `
     <main class="page tl-home">
@@ -132,7 +132,7 @@ export const TelemetryPage = {
                   <b class="tl-time" :class="{ 'is-best': isRecord(f) }" :title="isRecord(f) ? 'Your fastest lap with this car on this track' : 'Best lap of the session'">{{ lapTime(f.bestMs) }}</b>
                   <span>{{ plural(f.laps, 'lap') }}</span>
                 </span>
-                <span class="tl-sc-setup" :class="{ unknown: !f.setupName }">{{ f.setupName || (f.defaultSetup ? 'Default setup' : 'Setup not known') }}</span>
+                <span class="tl-sc-setup" :class="{ unknown: !f.setupName }">{{ f.setupName || noSetup(f) }}</span>
               </span>
             </router-link>
           </div>

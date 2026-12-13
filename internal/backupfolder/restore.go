@@ -31,12 +31,14 @@ func (s *Store) restoreList(game string) (GameDir, string, []teleFile, error) {
 		if from == "" {
 			return g, "", nil, errors.New("The backup folder can't be reached.")
 		}
-		if st, err := os.Stat(g.Dir); g.Dir == "" || err != nil || !st.IsDir() {
+		if st, err := os.Stat(g.Dir); g.Own == "" && (g.Dir == "" || err != nil || !st.IsDir()) {
 			return g, "", nil, errors.New("The telemetry folder of this game was not found.")
+		} else if err != nil || !st.IsDir() {
+			g.Dir = "" // only SetupMan's own recordings (D-328): the game's files have nowhere to go back to
 		}
 		var miss []teleFile
-		for i, pt := range g.parts() {
-			if i > 0 && pt.dir == "" {
+		for _, pt := range g.parts() {
+			if pt.dir == "" {
 				continue
 			}
 			src := filepath.Join(from, gameTelemetry, pt.backup)
@@ -57,6 +59,9 @@ func (s *Store) restoreList(game string) (GameDir, string, []teleFile, error) {
 func (s *Store) PlanRestore(game string) (RestorePlan, error) {
 	g, _, miss, err := s.restoreList(game)
 	p := RestorePlan{To: g.Dir, Files: len(miss)}
+	if p.To == "" {
+		p.To = g.Own
+	}
 	for _, f := range miss {
 		p.Bytes += f.size
 	}

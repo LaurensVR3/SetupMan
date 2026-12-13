@@ -29,8 +29,8 @@ func (l *Library) CreateFullBackup(fb *fullbackup.Store, reason string) (fullbac
 func (l *Library) TelemetryDirs() []backupfolder.GameDir {
 	var out []backupfolder.GameDir
 	for _, g := range l.games {
-		if dir := l.teleFolder(g); dir != "" {
-			out = append(out, backupfolder.GameDir{Game: g.ID(), Dir: dir, Active: l.recordingGame(g.ID()), Own: l.ownRecordFolder(g)})
+		if dir, own := l.teleFolder(g), l.ownRecordFolder(g); dir != "" || own != "" {
+			out = append(out, backupfolder.GameDir{Game: g.ID(), Dir: dir, Active: l.recordingGame(g.ID()), Own: own})
 		}
 	}
 	return out

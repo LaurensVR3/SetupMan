@@ -146,7 +146,7 @@ type videoCtl struct {
 	srFailed  bool      // Source Record wrote no file: OBS's recording is used until OBS reconnects or Settings are saved (D-300)
 	lostRec   *videoRec // the recording in progress when the connection to OBS broke; picked up again on reconnect
 	sessions  map[string]int64
-	running   map[string]bool        // games running now, also before a session (a recording started by hand, issue #13)
+	running   map[string]time.Time   // when each running game was last seen so, also before a session (a recording started by hand, issue #13)
 	stages    map[string]*stageWatch // rally stages per game (D-293)
 	restoreTo string                 // OBS's own recording folder, to put back once the recording started
 	inp       *input.Watcher
@@ -218,7 +218,7 @@ func (l *Library) video() *videoCtl {
 	l.vidMu.Lock()
 	defer l.vidMu.Unlock()
 	if l.vid == nil {
-		l.vid = &videoCtl{l: l, in: make(chan videoMsg, 64), quit: make(chan chan struct{}), sessions: map[string]int64{}, running: map[string]bool{}, stages: map[string]*stageWatch{}, stopped: make(chan struct{})}
+		l.vid = &videoCtl{l: l, in: make(chan videoMsg, 64), quit: make(chan chan struct{}), sessions: map[string]int64{}, running: map[string]time.Time{}, stages: map[string]*stageWatch{}, stopped: make(chan struct{})}
 		go l.vid.run()
 	}
 	return l.vid
@@ -610,7 +610,7 @@ func (v *videoCtl) tick(s *videoSnap) {
 		v.connect(false)
 	}
 	if s.running {
-		v.running[s.game] = true
+		v.running[s.game] = time.Now()
 	} else {
 		delete(v.running, s.game)
 	}
@@ -721,16 +721,18 @@ func (v *videoCtl) userRecord(on bool) error {
 
 // runningGame is a game that runs now ("" when none; the first by name when several do).
 func (v *videoCtl) runningGame() string {
-	ids := make([]string, 0, len(v.running))
-	for id := range v.running {
-		ids = append(ids, id)
+	best, at := "", time.Time{}
+	for id, seen := range v.running {
+		// a game hidden while it ran is no longer read: its last reading goes stale (code review 2026-12-13)
+		if time.Since(seen) < runningFresh && (seen.After(at) || seen.Equal(at) && id < best) {
+			best, at = id, seen
+		}
 	}
-	sort.Strings(ids)
-	if len(ids) == 0 {
-		return ""
-	}
-	return ids[0]
+	return best
 }
+
+// runningFresh: a game seen running this recently still counts as running (the live check runs every few seconds).
+const runningFresh = 15 * time.Second
 
 // runningSession is the game with a session SetupMan records, if any.
 func (l *Library) runningSession() (string, int64) {
@@ -751,6 +753,12 @@ func (l *Library) runningSession() (string, int64) {
 
 // start begins a recording in SetupMan's video folder.
 func (v *videoCtl) start(gameID string, session int64) error {
+	// the game whose window is captured: also one running in its menus, before a session (a rally before the stage
+	// loads, issue #13). Looked up now: the game's readings wait while OBS is busy below, and would go stale.
+	window := gameID
+	if window == "" {
+		window = v.runningGame()
+	}
 	ctx, cancel := v.ctx()
 	defer cancel()
 	dir := v.folder()
@@ -764,7 +772,7 @@ func (v *videoCtl) start(gameID string, session int64) error {
 			v.setStatus(func(s *VideoStatus) { s.Error = "the video folder can't be created: " + err.Error() })
 			return err
 		}
-		if err := v.startSource(gameID, session, dir); !errors.Is(err, errSRNoFile) {
+		if err := v.startSource(gameID, window, session, dir); !errors.Is(err, errSRNoFile) {
 			return err
 		}
 		// Source Record wrote nothing: OBS records instead, and says why (D-300); its wait used up the request time
@@ -791,7 +799,7 @@ func (v *videoCtl) start(gameID string, session int64) error {
 	}
 	scene := ""
 	if how.mode == recScene {
-		v.aim(gameID)
+		v.aim(window)
 		if cur, _, err := v.cli.Scenes(ctx); err == nil && cur != GameSceneName {
 			if err := v.cli.SetScene(ctx, GameSceneName); err == nil {
 				scene = cur

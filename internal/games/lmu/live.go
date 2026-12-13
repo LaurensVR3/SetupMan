@@ -41,9 +41,6 @@ func le16(b []byte, o int) int { return int(int16(binary.LittleEndian.Uint16(b[o
 func f64(b []byte, o int) float64 {
 	return math.Float64frombits(binary.LittleEndian.Uint64(b[o:]))
 }
-func f32(b []byte, o int) float64 {
-	return float64(math.Float32frombits(binary.LittleEndian.Uint32(b[o:])))
-}
 
 // text reads a zero-terminated text of at most n bytes.
 func text(b []byte, o, n int) string {

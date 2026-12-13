@@ -149,3 +149,17 @@ func TestOwnRecordingsBackup(t *testing.T) {
 		t.Error("put in the game's folder")
 	}
 }
+
+// Without the game's own folder (AC EVO 0.10 writes none), SetupMan's recordings are still copied and restored.
+func TestOwnRecordingsWithoutGameFolder(t *testing.T) {
+	s, _, _ := newStore(t)
+	own := t.TempDir()
+	old(t, filepath.Join(own, "r.ld"), "SetupMan's")
+	s.Telemetry = func() []GameDir { return []GameDir{{Game: "ace", Own: own}} }
+	s.SetTelemetry("ace", true)
+	s.CopyTelemetry()
+	os.Remove(filepath.Join(own, "r.ld"))
+	if p, err := s.PlanRestore("ace"); err != nil || p.Files != 1 || p.To != own {
+		t.Fatal(p, err)
+	}
+}

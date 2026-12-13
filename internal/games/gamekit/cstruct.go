@@ -41,9 +41,6 @@ func NewStructs(pack int) *Structs {
 	return &Structs{Pack: pack, m: map[string]*Struct{}}
 }
 
-// Get returns a defined struct (nil = not defined).
-func (ss *Structs) Get(name string) *Struct { return ss.m[name] }
-
 func (ss *Structs) kind(kind string) (size, align, count int, sub *Struct) {
 	count = 1
 	if strings.HasPrefix(kind, "s:") {
@@ -116,7 +113,6 @@ func (s *Struct) At(name string) int {
 
 func I32(b []byte, o int) int    { return int(int32(binary.LittleEndian.Uint32(b[o:]))) }
 func U32(b []byte, o int) uint32 { return binary.LittleEndian.Uint32(b[o:]) }
-func I16(b []byte, o int) int    { return int(int16(binary.LittleEndian.Uint16(b[o:]))) }
 func F32(b []byte, o int) float64 {
 	return float64(math.Float32frombits(binary.LittleEndian.Uint32(b[o:])))
 }

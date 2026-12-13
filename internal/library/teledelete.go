@@ -39,30 +39,29 @@ func (l *Library) KeptDir(gameID string) string {
 	return filepath.Join(l.TelemetryDir, "kept", gameID)
 }
 
-// telePath is where an indexed file is on disk ("" = unknown).
-func (l *Library) telePath(f *store.TeleFile) string {
+// teleRoot is the folder an indexed file is in, and its name inside that folder (root "" = unknown).
+func (l *Library) teleRoot(f *store.TeleFile) (root, rel string) {
 	switch {
 	case f.Pack != "": // from a data pack: in SetupMan's own folder (D-201)
-		return filepath.Join(l.PacksDir(), filepath.FromSlash(f.Name))
+		return l.PacksDir(), f.Name
 	case strings.HasPrefix(f.Name, keptPrefix):
-		if dir := l.KeptDir(f.Game); dir != "" {
-			return filepath.Join(dir, filepath.FromSlash(strings.TrimPrefix(f.Name, keptPrefix)))
-		}
-		return ""
+		return l.KeptDir(f.Game), strings.TrimPrefix(f.Name, keptPrefix)
 	case strings.HasPrefix(f.Name, recPrefix): // SetupMan's own recording next to the game's files (D-328)
-		if dir := l.recordFolder(f.Game); dir != "" {
-			return filepath.Join(dir, filepath.FromSlash(strings.TrimPrefix(f.Name, recPrefix)))
-		}
+		return l.recordFolder(f.Game), strings.TrimPrefix(f.Name, recPrefix)
+	}
+	if g := l.game(f.Game); g != nil {
+		return l.teleFolder(g), f.Name
+	}
+	return "", ""
+}
+
+// telePath is where an indexed file is on disk ("" = unknown).
+func (l *Library) telePath(f *store.TeleFile) string {
+	root, rel := l.teleRoot(f)
+	if root == "" {
 		return ""
 	}
-	g := l.game(f.Game)
-	if g == nil {
-		return ""
-	}
-	if folder := l.teleFolder(g); folder != "" {
-		return filepath.Join(folder, filepath.FromSlash(f.Name))
-	}
-	return ""
+	return filepath.Join(root, filepath.FromSlash(rel))
 }
 
 // DeletePlan is what deleting a session's telemetry would do.
@@ -180,12 +179,7 @@ func (l *Library) DeleteTelemetry(id int64, names []string, keep []TeleRef) (kep
 		}
 		delete(want, x.Name)
 		p := l.telePath(&x)
-		root := l.teleFolder(l.game(f.Game))
-		if strings.HasPrefix(x.Name, keptPrefix) {
-			root = l.KeptDir(f.Game)
-		} else if strings.HasPrefix(x.Name, recPrefix) {
-			root = l.recordFolder(f.Game)
-		}
+		root, _ := l.teleRoot(&x)
 		st, err := os.Lstat(p)
 		if p == "" || root == "" || !isInside(root, p) || !testmode.Allowed(root) || err != nil || !st.Mode().IsRegular() ||
 			!strings.EqualFold(filepath.Ext(p), ".ld") || telemetry.Changed(store.TeleKnown{Size: x.Size, Modified: x.Modified}, st.Size(), st.ModTime()) {

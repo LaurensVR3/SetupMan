@@ -444,8 +444,8 @@ func TestVideoManualStartBeforeSession(t *testing.T) {
 	g := l.games[0]
 	l.videoFeed(g, game.Telemetry{}, true, time.Now()) // running, in the menus: no session yet
 	waitFor(t, "the running game", func() bool {
-		done := make(chan bool)
-		v.ask(videoMsg{fn: func() error { done <- v.running[g.ID()]; return nil }})
+		done := make(chan bool, 1)
+		v.ask(videoMsg{fn: func() error { done <- !v.running[g.ID()].IsZero(); return nil }})
 		return <-done
 	})
 	if err := l.VideoRecord(true); err != nil {

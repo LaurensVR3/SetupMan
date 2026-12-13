@@ -343,6 +343,8 @@ export const TeleChart = {
       const side = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
       const d = side ? (e.deltaX || e.deltaY) : e.deltaY;
       if (!d) return;
+      // the whole lap is shown and the wheel zooms out: the page scrolls on (code review 2026-12-13)
+      if (!side && d > 0 && v.from <= 0 && v.to >= v.total) return;
       e.preventDefault();
       if (side) {
         const a = Math.max(0, Math.min(v.total - span, v.from + (d > 0 ? span : -span) * 0.15));

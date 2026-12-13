@@ -707,8 +707,11 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 		// None of the user's setups fits and the game opened none of their files: the game's own default setup
 		// (issue #14, D-329). Only where SetupMan can tell: the car's setup values are known (real fuel, not the
 		// placeholders of a loading session) and compared, and for games that open setup files, Windows records
-		// when files are opened. Several that fit stay unknown.
-		if len(short) == 0 && r.setupID == 0 && !r.noDefault && m != nil && t.Fuel > 0 && !openedAny && (filesKnown || !byFile) {
+		// when files are opened. A game that keeps its setups in memory (ACC) gives no such clue, and fuel or
+		// electronics changed before leaving the pits make the user's own setup fit no more (code review
+		// 2026-12-13): there only when the car has no setups for this track at all. Several that fit stay unknown.
+		if len(short) == 0 && r.setupID == 0 && !r.noDefault && m != nil && t.Fuel > 0 && !openedAny &&
+			((byFile && filesKnown) || (!byFile && len(all) == 0)) {
 			if !r.isDefault {
 				r.isDefault = true
 				_ = l.db.SetSessionSetup(r.sessionID, 0, 0, "default", false)

@@ -52,7 +52,7 @@ The owner is not a programmer: explain changes in plain language and keep code s
 - `cmd/setupman` – entry point; the list of supported games is here
 - `internal/game` – the `Game` interface every sim title implements, shared types
 - `internal/games/gamekit` – shared by the newer games: folders (Documents, Saved Games, Local AppData, Steam), program check,
-  `<car>/<track>/<file>` scanner, `ProcessLive`
+  `<car>/<track>/<file>` scanner
 - `internal/games/ac` (INI), `internal/games/ace` (protobuf, setting names in `labels.go`, `edit.go`, MoTeC files in `telemetry.go`, D-213),
   `internal/games/acr` (one save file; read-only via `game.ReadOnly` except `game.SaveWriter`, D-214),
   `internal/games/lmu` (text `.svm` setups per track folder; live data from the shared memory `LMU_Data`, layout in `layout.go`,

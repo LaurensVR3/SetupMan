@@ -11,8 +11,8 @@ type cacherGame struct{ *fakeGame }
 
 func (cacherGame) CachesSetups() bool { return true }
 
-// Issue #14 (D-329): when none of the user's setups fits the car's values, the session is driven with the game's
-// default setup; when several fit, it stays unknown.
+// Issue #14 (D-329): a car with no setups on the track is driven with the game's default setup; in a game that keeps
+// setups in memory (ACC), a session none of the user's setups fits stays unknown (it may be a changed own setup).
 func TestDefaultSetup(t *testing.T) {
 	folder := setupFolder(t) // a and b: 30 L, TC 4, ABS 3, map 1
 	fg := &fakeGame{installed: true, folder: folder}
@@ -30,29 +30,11 @@ func TestDefaultSetup(t *testing.T) {
 	if rec := l.Recording(); !rec.Active || rec.DefaultSetup {
 		t.Fatalf("default without the car's values: %+v", rec)
 	}
+	// none of a and b fits: in a game that keeps setups in memory, that may be a changed own setup: unknown
 	l.feedTelemetry(g, known, true)
 	rec := l.Recording()
-	if rec.SetupID != 0 || !rec.DefaultSetup {
-		t.Fatalf("want the default setup: %+v", rec)
-	}
-	if s, _ := l.db.Session(rec.SessionID); s == nil || s.Match != "default" {
-		t.Fatalf("session: %+v", s)
-	}
-	if un, _ := l.db.UnassignedSessions("acc", "ferrari_296_gt3", "spa"); len(un) != 0 {
-		t.Errorf("listed as unassigned: %+v", un)
-	}
-
-	// a and b fit after all (another setup loaded in the pit box): unknown again, both offered
-	fits := known
-	fits.Fuel, fits.TC, fits.ABS, fits.Map, fits.PitFuel, fits.InPit = 32, 4, 3, 1, 32, true
-	l.feedTelemetry(g, fits, true)
-	fits.InPit = false
-	l.feedTelemetry(g, fits, true)
-	if rec := l.Recording(); rec.DefaultSetup || len(rec.Likely) != 2 {
-		t.Fatalf("want unknown with two likely setups: %+v", rec)
-	}
-	if s, _ := l.db.Session(rec.SessionID); s == nil || s.Match != "none" {
-		t.Fatalf("session: %+v", s)
+	if rec.SetupID != 0 || rec.DefaultSetup {
+		t.Fatalf("own setups, none fits: want unknown, got %+v", rec)
 	}
 
 	// a car with no setups on this track: the default setup, and its laps are summed up on the track page

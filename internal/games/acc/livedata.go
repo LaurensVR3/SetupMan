@@ -479,12 +479,6 @@ func (l *Live) Live() game.LiveState { return l.r.State() }
 // Telemetry returns the latest snapshot (false when the game isn't running).
 func (l *Live) Telemetry() (game.Telemetry, bool) { return l.r.Telemetry() }
 
-// ReadPages takes one sample of ACC's pages (AC Rally uses the same ones).
-func ReadPages() Sample {
-	s := readSample(accLayout)
-	return Sample{OK: s.ok, Status: s.status, InPit: s.inPit, Speed: s.speed, T: s.t}
-}
-
 // ACLive reads Assetto Corsa's live data. AC uses the same shared memory names as ACC (ACC's
 // live data started as a copy of AC's), with its own layout for the graphics page (acLayout, D-137).
 type ACLive struct{ r *liveReader }

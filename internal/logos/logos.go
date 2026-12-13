@@ -87,9 +87,6 @@ func New(dir string) *Store {
 	}
 }
 
-// Known reports whether a logo source exists for the brand.
-func Known(brand string) bool { _, ok := commonsFiles[brand]; return ok }
-
 // Get returns the cached logo file for a brand, downloading it first if allowed.
 func (s *Store) Get(brand string, allowDownload bool) (path, contentType string, err error) {
 	file, ok := commonsFiles[brand]

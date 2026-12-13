@@ -144,9 +144,7 @@ func (l *Library) findGeo(gameID, track string) error {
 		seen++
 		scaled, ok, approx := placeTrack(g, lines)
 		if !ok {
-			if approx != nil && (best == nil || approx.Coverage > best.Approx.Coverage) {
-				best = &keptGeo{Geo: g, From: from, Approx: approx}
-			}
+			best = betterApprox(best, g, from, approx)
 			return false, nil
 		}
 		return true, l.keepGeo(gameID, track, keptGeo{Geo: g, From: from, Scaled: scaled})
@@ -191,6 +189,14 @@ func (l *Library) findGeo(gameID, track string) error {
 	c.notFound[key] = msg
 	c.mu.Unlock()
 	return &NotPlacedError{msg}
+}
+
+// betterApprox is the better of two best efforts: the one with more of the lap on the track (D-330).
+func betterApprox(best *keptGeo, g telemetry.GeoTrack, from string, approx *GeoApprox) *keptGeo {
+	if approx != nil && (best == nil || approx.Coverage > best.Approx.Coverage) {
+		return &keptGeo{Geo: g, From: from, Approx: approx}
+	}
+	return best
 }
 
 func geoErr(err error) error {
@@ -255,9 +261,7 @@ func (l *Library) PlaceTrack(gameID, track, where string) error {
 			l.dropGeo(gameID, track)
 			return l.keepGeo(gameID, track, keptGeo{Geo: g, From: from, Scaled: scaled})
 		}
-		if approx != nil && (best == nil || approx.Coverage > best.Approx.Coverage) {
-			best = &keptGeo{Geo: g, From: from, Approx: approx}
-		}
+		best = betterApprox(best, g, from, approx)
 	}
 	for _, p := range ps[:min(len(ps), 2)] {
 		c.busy.Lock()

@@ -10,7 +10,7 @@ import { TeleMap } from "../components/TeleMap.js";
 import { TeleCar } from "../components/TeleCar.js";
 import { Tele3D, PEDALS, LAPCOL } from "../components/Tele3D.js";
 import { lapTime } from "../components/LapTimes.js";
-import { when, kindLabel } from "../telemetry.js";
+import { when, kindLabel, noSetup } from "../telemetry.js";
 import { lapTrack, series, delta, valueAt, signed, lapColors, parseLaps, lapKey, aligner, sameLap, PRESETS, CAR_FAMILIES, WHEELS } from "../telemetry.js";
 import { showToast, store } from "../store.js";
 import { LapVideo } from "../components/LapVideo.js";
@@ -190,7 +190,7 @@ export const AnalysisPage = {
       const meta = best && own ? { ...own, lapMs: best.lapMs, lapId: 0, reference: !!best.reference, note: "" } : own;
       const setupName = best?.setupName || meta?.lapSetupName || f?.file.setupName || ""; // the lap's own stint setup (D-177)
       return f && meta ? { ...l, key: lapKey(l), file: f.file, meta, best, color: colors.value[i], label: `Lap ${meta.lap}`, setupName,
-        setup: setupName || (f.file.defaultSetup ? "Default setup" : "Setup not known"), when: when(f.file.startedAt), kind: f.file.kind } : null;
+        setup: setupName || noSetup(f.file), when: when(f.file.startedAt), kind: f.file.kind } : null;
     }).filter(Boolean).map((l, i, all) => ({ ...l, label: lapName(l, all) })));
     // the laps an optimal lap is made of: short for the card ("laps 12, 15, 21" or "pieces of
     // 9 laps"), in full per session for its tooltip

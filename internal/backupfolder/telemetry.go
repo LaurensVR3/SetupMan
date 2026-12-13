@@ -74,8 +74,8 @@ type teleFile struct {
 	rel  string
 	size int64
 	mod  time.Time
-	from string // restoring: the folder in the backup it is in
-	to   string // restoring: the folder it goes back to
+	from string // the folder it is copied from (the game's or SetupMan's; restoring: the backup's)
+	to   string // the folder it is copied to
 }
 
 // teleFiles are the MoTeC files below a folder.
@@ -202,57 +202,62 @@ func (s *Store) CopyTelemetry() {
 
 func (s *Store) copyTelemetry() (n int, err error) {
 	for _, g := range s.teleDirs() {
-		for _, pt := range g.parts() {
-			k, err := s.copyPart(g, pt)
-			if n += k; err != nil {
-				return n, err
-			}
+		k, stop, err := s.copyGame(g)
+		if n += k; err != nil || stop {
+			return n, err
 		}
 	}
 	return n, nil
 }
 
-// copyPart copies one folder of a game's telemetry (D-235, D-328).
-func (s *Store) copyPart(g GameDir, pt part) (n int, err error) {
+// copyGame copies what is new of a game's telemetry: the game's folder and SetupMan's own recordings of it (D-235,
+// D-328), with one progress count. stop: someone drives, the rest goes on at the next check.
+func (s *Store) copyGame(g GameDir) (n int, stop bool, err error) {
 	st := s.Load()
-	if st.Folder == "" || !st.Telemetry[g.Game] || pt.dir == "" || g.Active {
-		return 0, nil
+	if st.Folder == "" || !st.Telemetry[g.Game] || g.Active {
+		return 0, false, nil
 	}
 	if err := s.usable(st.Folder); err != nil {
-		return n, err
+		return 0, false, err
 	}
-	to := filepath.Join(dir(st.Folder), gameTelemetry, pt.backup)
-	have := sizes(to)
 	var todo []teleFile
-	for _, f := range teleFiles(pt.dir) {
-		// a file that got smaller is damaged, not newer: the whole copy stays
-		if old, ok := have[strings.ToLower(f.rel)]; (!ok || old < f.size) && time.Since(f.mod) > fresh {
-			todo = append(todo, f)
+	for _, pt := range g.parts() {
+		if pt.dir == "" {
+			continue
+		}
+		to := filepath.Join(dir(st.Folder), gameTelemetry, pt.backup)
+		have := sizes(to)
+		for _, f := range teleFiles(pt.dir) {
+			// a file that got smaller is damaged, not newer: the whole copy stays
+			if old, ok := have[strings.ToLower(f.rel)]; (!ok || old < f.size) && time.Since(f.mod) > fresh {
+				f.from, f.to = pt.dir, to
+				todo = append(todo, f)
+			}
 		}
 	}
 	s.progress(func(p *Progress) { p.Game, p.Done, p.Total = g.Game, 0, len(todo) })
 	for _, f := range todo {
 		if s.Busy != nil && s.Busy() {
-			return n, nil // goes on at the next check
+			return n, true, nil // goes on at the next check
 		}
 		if now := s.Load(); now.Folder != st.Folder || !now.Telemetry[g.Game] {
 			break // switched off or moved meanwhile
 		}
 		if err := s.usable(st.Folder); err != nil { // the drive can go away in between
-			return n, err
+			return n, false, err
 		}
 		if free, ok := freeBytes(st.Folder); ok && free < uint64(f.size)+spare {
-			return n, fmt.Errorf("There is not enough room in the backup folder: %.1f GB is free, and 2 GB is kept free.", float64(free)/(1<<30))
+			return n, false, fmt.Errorf("There is not enough room in the backup folder: %.1f GB is free, and 2 GB is kept free.", float64(free)/(1<<30))
 		}
-		src, dst := filepath.Join(pt.dir, f.rel), filepath.Join(to, f.rel)
+		src, dst := filepath.Join(f.from, f.rel), filepath.Join(f.to, f.rel)
 		if err := copyFile(src, dst); errors.Is(err, os.ErrNotExist) {
 			continue // deleted meanwhile
 		} else if err != nil {
-			return n, fmt.Errorf("copying %s: %w", filepath.Base(f.rel), err)
+			return n, false, fmt.Errorf("copying %s: %w", filepath.Base(f.rel), err)
 		}
 		os.Chtimes(dst, f.mod, f.mod)
 		n++
 		s.progress(func(p *Progress) { p.Done++ })
 	}
-	return n, nil
+	return n, false, nil
 }

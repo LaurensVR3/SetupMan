@@ -101,9 +101,6 @@ func obsWindow(w gamekit.Window) string {
 // aim points SetupMan's game capture at the running game's window (D-301) and returns the window's size
 // (0 × 0 when no game window is open: the capture stays where it was).
 func (v *videoCtl) aim(gameID string) (int, int) {
-	if gameID == "" { // started by hand in the game's menus, before a session (a rally before the stage loads, issue #13)
-		gameID = v.runningGame()
-	}
 	if v.l.NoLive || gameID == "" {
 		return 0, 0
 	}
@@ -214,20 +211,6 @@ func (v *videoCtl) srSettings(ctx context.Context, dir string, w, h int) map[str
 	return set
 }
 
-// inputThere: OBS has a source of that name.
-func (v *videoCtl) inputThere(ctx context.Context, name string) bool {
-	inputs, err := v.cli.Inputs(ctx)
-	if err != nil {
-		return false
-	}
-	for _, in := range inputs {
-		if in.Name == name {
-			return true
-		}
-	}
-	return false
-}
-
 // canSound: OBS can capture one program's sound (Application Audio Capture, OBS 28 and later on Windows).
 func (v *videoCtl) canSound(ctx context.Context) bool {
 	kinds, err := v.cli.InputKinds(ctx)
@@ -245,9 +228,9 @@ func (v *videoCtl) canSound(ctx context.Context) bool {
 // errSRNoFile: Source Record started without writing a file; the recording is made by OBS instead.
 var errSRNoFile = errors.New("Source Record wrote no file")
 
-// startSource starts the Source Record filter on SetupMan's game capture.
-func (v *videoCtl) startSource(gameID string, session int64, dir string) error {
-	w, h := v.aim(gameID)
+// startSource starts the Source Record filter on SetupMan's game capture, aimed at window's game.
+func (v *videoCtl) startSource(gameID, window string, session int64, dir string) error {
+	w, h := v.aim(window)
 	ctx, cancel := v.ctx()
 	defer cancel()
 	set := v.srSettings(ctx, dir, w, h)

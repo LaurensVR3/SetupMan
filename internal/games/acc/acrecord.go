@@ -46,11 +46,15 @@ func wheelFields(f []acField, name, unit string, off int, scale float32, suffix 
 
 // acRecordFields: the recorded channels. Names starting with "_" are read for the recorder only
 // (to make lap times exact) and not written to the file.
-var acRecordFields = func() []acField {
+var acRecordFields = append([]acField{
+	{name: "TIME", unit: "s", page: 'g', off: offCurrentLapMs, isInt: true, scale: 0.001}, // the lap clock, as in ACC's files
+	{name: "_LAPS", page: 'g', off: offCompletedLaps, isInt: true, scale: 1},
+	{name: "_LAST_LAP", unit: "ms", page: 'g', off: offLastLapMs, isInt: true, scale: 1},
+}, recordPhysics...)
+
+// recordPhysics: the recorded channels of the physics page, the same in AC, ACC and AC EVO.
+var recordPhysics = func() []acField {
 	f := []acField{
-		{name: "TIME", unit: "s", page: 'g', off: offCurrentLapMs, isInt: true, scale: 0.001}, // the lap clock, as in ACC's files
-		{name: "_LAPS", page: 'g', off: offCompletedLaps, isInt: true, scale: 1},
-		{name: "_LAST_LAP", unit: "ms", page: 'g', off: offLastLapMs, isInt: true, scale: 1},
 		{name: "SPEED", unit: "m/s", page: 'p', off: offSpeedKmh, scale: 1 / 3.6},
 		{name: "THROTTLE", unit: "%", page: 'p', off: 4, scale: 100},
 		{name: "BRAKE", unit: "%", page: 'p', off: 8, scale: 100},
@@ -70,6 +74,24 @@ var acRecordFields = func() []acField {
 	f = wheelFields(f, "TYRE_TAIR", "C", 152, 1, motecWheels)
 	return f
 }()
+
+// PageField is a value of the physics page SetupMan records: raw × Scale + Add (Int: a 32-bit integer, else a float).
+type PageField struct {
+	Name, Unit string
+	Off        int
+	Int        bool
+	Scale, Add float32
+}
+
+// RecordPhysics lists the physics page values SetupMan records for AC and ACC (D-204, D-328). AC EVO's physics page
+// has the same layout, so AC EVO records the same ones; only the lap clock is elsewhere in its graphics page.
+func RecordPhysics() []PageField {
+	out := make([]PageField, len(recordPhysics))
+	for i, f := range recordPhysics {
+		out[i] = PageField{f.name, f.unit, f.off, f.isInt, f.scale, f.add}
+	}
+	return out
+}
 
 // acExtraFields: AC's extra log (D-162): what the recorded MoTeC channels don't have.
 // AC has no lap-valid flag, slip angle, brake pressure or brake wear in its shared memory.

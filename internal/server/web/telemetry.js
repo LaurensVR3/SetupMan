@@ -169,6 +169,8 @@ export const WHEELS = [["FL", "LF"], ["FR", "RF"], ["RL", "LR"], ["RR", "RR"]];
 // Session kinds as ACC names them.
 export const KINDS = { stage: "Stage", race: "Race", qualifying: "Qualifying", practice: "Practice", hotlap: "Hotlap", hotstint: "Hotstint", superpole: "Superpole", "time attack": "Time attack" };
 export const kindLabel = (k) => KINDS[k] || "Session";
+// noSetup names a session without one of the user's setups: the game's default setup (D-329) or not known.
+export const noSetup = (x) => (x.defaultSetup ? "Default setup" : "Setup not known");
 
 // Class colour of a car (GT3, GT4 …), as on the rest of SetupMan.
 export const classCls = (c) => "cls-" + (["gt3", "gt4", "gt2", "cup", "tcx"].includes(String(c || "").toLowerCase()) ? String(c).toLowerCase() : "other");

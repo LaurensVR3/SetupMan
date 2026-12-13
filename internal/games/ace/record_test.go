@@ -39,7 +39,7 @@ func TestRecord(t *testing.T) {
 	for i, c := range chans {
 		got[c.Name] = dst[i]
 	}
-	if got["TIME"] != 61.5 || got["_LAPS"] != 4 || got["_LAST_LAP"] != 98_765 || got["SPEED"] != 50 || got["GEAR"] != 2 || got["TYRE_PRESS_RR"] != 27.5 {
+	if got["TIME"] != 61.5 || got["_LAPS"] != 4 || got["_LAST_LAP"] != 98_765 || math.Abs(float64(got["SPEED"])-50) > 0.001 || got["GEAR"] != 2 || got["TYRE_PRESS_RR"] != 27.5 {
 		t.Errorf("values: %v", got)
 	}
 	le.PutUint32(gr[gStatus:], 1) // replay or menu

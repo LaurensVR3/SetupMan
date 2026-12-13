@@ -61,8 +61,6 @@ type box struct {
 	hdr       int64 // header length
 }
 
-func (b box) body() (int64, int64) { return b.off + b.hdr, b.size - b.hdr }
-
 // boxes lists the boxes in r between off and end.
 func boxes(r io.ReaderAt, off, end int64) ([]box, error) {
 	var out []box

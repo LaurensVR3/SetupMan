@@ -4,7 +4,10 @@ package ace
 // (issue #9), nor in free roam (issue #10), so SetupMan records the live data itself, as it does for AC. The
 // physics page is ACC's (and AC's), so the channels and their names are the ones SetupMan records for AC.
 
-import "setupman/internal/game"
+import (
+	"setupman/internal/game"
+	"setupman/internal/games/acc"
+)
 
 // recField is a recorded value: raw × scale + add.
 type recField struct {
@@ -12,40 +15,19 @@ type recField struct {
 	scale, add float64
 }
 
-var motecWheels = [4]string{"LF", "RF", "LR", "RR"} // ACC's MoTeC names; the pages hold FL FR RL RR
-
+// recordFields: the lap clock from AC EVO's graphics page, then the physics values AC's recording has.
 var recordFields = func() []recField {
-	p := func(name, unit string, off int, scale, add float64) recField {
-		return recField{extraField{name, unit, 'p', off, false}, scale, add}
-	}
-	pi := func(name, unit string, off int, scale, add float64) recField { // an int of the physics page
-		return recField{extraField{name, unit, 'i', off, true}, scale, add}
-	}
 	f := []recField{
 		{extraField{"TIME", "s", 'g', gCurrentMs, true}, 0.001, 0}, // the lap clock, as in ACC's files
 		{extraField{"_LAPS", "", 'g', gLaps, true}, 1, 0},
 		{extraField{"_LAST_LAP", "ms", 'g', gLastMs, true}, 1, 0},
-		p("SPEED", "m/s", pSpeed, 1/3.6, 0),
-		p("THROTTLE", "%", 4, 100, 0),
-		p("BRAKE", "%", 8, 100, 0),
-		p("CLUTCH", "%", 364, 100, 0),
-		p("STEER", "%", 24, 100, 0),
-		pi("GEAR", "", 16, 1, -1),
-		pi("RPMS", "rpm", 20, 1, 0),
-		p("TC", "", 204, 1, 0),
-		p("ABS", "", 252, 1, 0),
-		p("G_LAT", "G", 44, 1, 0),
-		p("G_LON", "G", 52, 1, 0),
-		p("ROTY", "rad/s", 300, 1, 0),
 	}
-	for _, w := range []struct {
-		name, unit string
-		off        int
-		scale      float64
-	}{{"SUS_TRAVEL", "mm", 184, 1000}, {"BRAKE_TEMP", "C", 348, 1}, {"TYRE_PRESS", "psi", pPress, 1}, {"TYRE_TAIR", "C", pCore, 1}} {
-		for i, s := range motecWheels {
-			f = append(f, p(w.name+"_"+s, w.unit, w.off+4*i, w.scale, 0))
+	for _, p := range acc.RecordPhysics() {
+		page := byte('p')
+		if p.Int {
+			page = 'i' // an int of the physics page
 		}
+		f = append(f, recField{extraField{p.Name, p.Unit, page, p.Off, p.Int}, float64(p.Scale), float64(p.Add)})
 	}
 	return f
 }()
