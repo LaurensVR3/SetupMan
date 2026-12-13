@@ -91,6 +91,9 @@ type recorder struct {
 	noTele bool
 	// laps stored since lap video last looked (D-287), at most a few
 	newLaps []videoLap
+	// the game's default setup is driven: none of the user's setups fits and the game opened no setup file
+	// (D-329); noDefault: the user chose the setup of this session, SetupMan doesn't say "default" again
+	isDefault, noDefault bool
 }
 
 // Choice is one setup offered in manual setup select.
@@ -122,6 +125,8 @@ type Recording struct {
 	HasTemps bool    `json:"hasTemps,omitempty"`
 	// NoTelemetry: the setup driven has telemetry laps 0, so the game saves no telemetry (warning, D-206)
 	NoTelemetry bool `json:"noTelemetry,omitempty"`
+	// DefaultSetup: none of the user's setups fits, the game's default setup is driven (D-329)
+	DefaultSetup bool `json:"defaultSetup,omitempty"`
 }
 
 // Recording returns the current recording state.
@@ -131,7 +136,8 @@ func (l *Library) Recording() Recording {
 	for id, r := range l.recs {
 		if r != nil && r.sessionID != 0 {
 			rec := Recording{Active: true, SessionID: r.sessionID, Game: id, Car: r.car, Track: r.track, SetupID: r.setupID, SetupName: r.setupName, Laps: r.laps,
-				Choices: append([]Choice(nil), r.choices...), Kind: r.kind, Air: r.lastAir, Road: r.lastRoad, HasTemps: r.hasTemps, NoTelemetry: r.noTele}
+				Choices: append([]Choice(nil), r.choices...), Kind: r.kind, Air: r.lastAir, Road: r.lastRoad, HasTemps: r.hasTemps, NoTelemetry: r.noTele,
+				DefaultSetup: r.setupID == 0 && r.isDefault}
 			if r.setupID == 0 {
 				rec.Likely = append([]Choice(nil), r.shortlist...)
 			}
@@ -237,6 +243,7 @@ func (l *Library) resumeSession(g game.Game, t game.Telemetry) *recorder {
 	r := &recorder{sessionID: s.ID, car: s.Car, track: strings.ToLower(s.Track), kind: s.Kind, lastLaps: t.CompletedLaps,
 		lapStartFuel: t.Fuel, lapPit: !t.Stage, lapFromPits: !t.Stage, wasInPits: inPits(t), matchPending: true, startLaps: t.CompletedLaps,
 		stintStart: time.Now(), laps: len(laps), setupID: s.SetupID, versionID: s.VersionID, manual: s.Match == "manual",
+		isDefault: s.Match == "default", noDefault: s.Match == "manual",
 		// the car's values now count as the ones of the kept setup, so a setup picked by hand still
 		// gives way once another setup is loaded (D-177); unknown yet ("") is filled in later
 		setKey: setupKey(t), lastKey: setupKey(t)}
@@ -627,11 +634,15 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 			how += " (changed in the garage after loading)"
 		}
 	}
+	openedAny, filesKnown := false, false // the game opened a setup file since it started; SetupMan can tell
 	if st := lastopened.Check(); i < 0 && byFile && st.Enabled {
 		start := gameStart(g)
 		opened := l.openedSince(start, paths)
 		logOpened(g, start, names, opened)
-		switch newest := newestOpened(opened); {
+		filesKnown = !start.IsZero()
+		newest := newestOpened(opened)
+		openedAny = len(newest) > 0
+		switch {
 		case len(newest) == 1:
 			i, how = newest[0], "the file the game opened last"
 		case len(newest) > 1:
@@ -693,6 +704,22 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 			_ = l.db.SetSessionSetup(r.sessionID, 0, 0, "none", false)
 			return
 		}
+		// None of the user's setups fits and the game opened none of their files: the game's own default setup
+		// (issue #14, D-329). Only where SetupMan can tell: the car's setup values are known (real fuel, not the
+		// placeholders of a loading session) and compared, and for games that open setup files, Windows records
+		// when files are opened. Several that fit stay unknown.
+		if len(short) == 0 && r.setupID == 0 && !r.noDefault && m != nil && t.Fuel > 0 && !openedAny && (filesKnown || !byFile) {
+			if !r.isDefault {
+				r.isDefault = true
+				_ = l.db.SetSessionSetup(r.sessionID, 0, 0, "default", false)
+				logMatch(g, t, len(ids), "", "", "none of your setups fits and the game opened none: the default setup")
+			}
+			return
+		}
+		if r.isDefault && len(short) > 0 { // some of the user's setups fit after all: unknown, they are offered
+			r.isDefault = false
+			_ = l.db.SetSessionSetup(r.sessionID, 0, 0, "none", false)
+		}
 		logMatch(g, t, len(ids), "", r.setupName, shortText(names, short))
 		return // unsure: laps are recorded without a setup until the user picks one
 	}
@@ -709,6 +736,7 @@ func (l *Library) matchSetup(g game.Game, r *recorder, t game.Telemetry) {
 		return
 	}
 	r.setupID, r.versionID, r.setupName, r.manual, r.setKey = ids[i], versions[i], names[i], false, now
+	r.isDefault = false
 	_ = l.db.SetSessionSetup(r.sessionID, ids[i], versions[i], "auto", false)
 }
 
@@ -925,6 +953,7 @@ func (l *Library) SetSessionSetup(sessionID, setupID int64) error {
 			r.setupID, r.versionID, r.setupName = setupID, versionID, ""
 			r.manual, r.setKey = setupID != 0, r.lastKey
 			r.shortlist = nil
+			r.isDefault, r.noDefault = false, true
 			if s, _ := l.db.Setup(setupID); s != nil {
 				r.setupName = s.Name
 			}
@@ -990,6 +1019,7 @@ func (l *Library) SetRecordingSetup(setupID int64) error {
 		r.setupName = s.Name
 	}
 	r.manual, r.setKey, r.shortlist = true, r.lastKey, nil
+	r.isDefault, r.noDefault = false, true
 	l.noteTelemetryLaps(gameID, r)
 	log.Printf("rec: setup set by hand to %q (from %s)", r.setupName, from)
 	l.recMu.Unlock()

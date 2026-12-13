@@ -190,7 +190,7 @@ export const AnalysisPage = {
       const meta = best && own ? { ...own, lapMs: best.lapMs, lapId: 0, reference: !!best.reference, note: "" } : own;
       const setupName = best?.setupName || meta?.lapSetupName || f?.file.setupName || ""; // the lap's own stint setup (D-177)
       return f && meta ? { ...l, key: lapKey(l), file: f.file, meta, best, color: colors.value[i], label: `Lap ${meta.lap}`, setupName,
-        setup: setupName || "Setup not known", when: when(f.file.startedAt), kind: f.file.kind } : null;
+        setup: setupName || (f.file.defaultSetup ? "Default setup" : "Setup not known"), when: when(f.file.startedAt), kind: f.file.kind } : null;
     }).filter(Boolean).map((l, i, all) => ({ ...l, label: lapName(l, all) })));
     // the laps an optimal lap is made of: short for the card ("laps 12, 15, 21" or "pieces of
     // 9 laps"), in full per session for its tooltip

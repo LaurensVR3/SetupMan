@@ -165,6 +165,8 @@ type TeleFile struct {
 	KeptBy     int64     `json:"keptBy,omitempty"`  // the save of the same session that is shown
 	Ext        string    `json:"ext,omitempty"`     // sender's initials of a file from a data pack (D-201)
 	Pack       string    `json:"-"`                 // that pack (its files are in SetupMan's own folder)
+	// DefaultSetup: the session was driven with the game's default setup (D-329)
+	DefaultSetup bool `json:"defaultSetup,omitempty"`
 }
 
 // TeleLap is one lap of a telemetry file, with what SetupMan recorded about it when linked.
@@ -308,7 +310,7 @@ const teleSelect = `SELECT f.id, f.game, f.name, f.size, f.mtime, f.car, f.track
 	(SELECT COUNT(*) FROM telemetry_laps t WHERE t.sess_file = k.id AND t.dup = 0 AND t.full = 1),
 	COALESCE((SELECT MIN(t.lap_ms) FROM telemetry_laps t LEFT JOIN laps l ON l.id = t.lap_id
 		WHERE t.sess_file = k.id AND t.dup = 0 AND t.full = 1 AND COALESCE(l.valid, 1) = 1), 0),
-	f.kept_by, f.ext, f.pack
+	f.kept_by, f.ext, f.pack, k.match <> 'manual' AND COALESCE(s.match, '') = 'default'
 	FROM telemetry_files f JOIN telemetry_files k ON k.id = CASE WHEN f.kept_by > 0 THEN f.kept_by ELSE f.id END
 	LEFT JOIN sessions s ON s.id = k.session_id `
 
@@ -319,7 +321,7 @@ func scanTele(rows *sql.Rows) ([]TeleFile, error) {
 		var f TeleFile
 		var mt, st int64
 		if err := rows.Scan(&f.ID, &f.Game, &f.Name, &f.Size, &mt, &f.Car, &f.Track, &st, &f.DurationMs, &f.Channels,
-			&f.SessionID, &f.Kind, &f.SetupID, &f.VersionID, &f.Match, &f.Note, &f.Missing, &f.Laps, &f.BestMs, &f.KeptBy, &f.Ext, &f.Pack); err != nil {
+			&f.SessionID, &f.Kind, &f.SetupID, &f.VersionID, &f.Match, &f.Note, &f.Missing, &f.Laps, &f.BestMs, &f.KeptBy, &f.Ext, &f.Pack, &f.DefaultSetup); err != nil {
 			return nil, err
 		}
 		f.Modified, f.StartedAt = fromMS(mt), fromMS(st)
@@ -1149,6 +1151,8 @@ type TeleLapRow struct {
 	SetupID     int64     `json:"setupId"`
 	SessionID   int64     `json:"sessionId"`
 	VersionID   int64     `json:"versionId"` // the setup version driven (0 = not known)
+	// DefaultSetup: driven with the game's default setup (D-329)
+	DefaultSetup bool `json:"defaultSetup,omitempty"`
 }
 
 // TelemetryTrackLaps returns every full lap on a track ("" = every track), of one car or ("") of
@@ -1167,7 +1171,8 @@ func (q Q) TelemetryTrackLaps(game, car, track string) ([]TeleLapRow, error) {
 	// whole server weekend, and setups can change between stints (D-177, D-179).
 	rows, err := q.ex.Query(lapSelect+`, f.car, f.track, k.id, COALESCE(ls.started_at, k.started_at), COALESCE(ls.kind, s.kind, ''), COALESCE(l.session_id, k.session_id, 0),
 		CASE WHEN l.id IS NOT NULL THEN COALESCE(l.setup_id, 0) WHEN k.match = 'manual' THEN COALESCE(k.setup_id, 0) ELSE COALESCE(s.setup_id, 0) END,
-		CASE WHEN l.id IS NOT NULL THEN COALESCE(l.version_id, 0) WHEN k.match = 'manual' THEN COALESCE(k.version_id, 0) ELSE COALESCE(s.version_id, 0) END`+lapFrom+`
+		CASE WHEN l.id IS NOT NULL THEN COALESCE(l.version_id, 0) WHEN k.match = 'manual' THEN COALESCE(k.version_id, 0) ELSE COALESCE(s.version_id, 0) END,
+		CASE WHEN l.id IS NOT NULL THEN l.setup_id IS NULL AND COALESCE(ls.match, '') = 'default' WHEN k.match = 'manual' THEN 0 ELSE COALESCE(s.match, '') = 'default' END`+lapFrom+`
 		LEFT JOIN sessions ls ON ls.id = l.session_id
 		JOIN telemetry_files f ON f.id = t.file_id JOIN telemetry_files k ON k.id = t.sess_file LEFT JOIN sessions s ON s.id = k.session_id
 		`+where+` ORDER BY t.lap_ms, t.file_id`, args...)
@@ -1179,7 +1184,7 @@ func (q Q) TelemetryTrackLaps(game, car, track string) ([]TeleLapRow, error) {
 	for rows.Next() {
 		var r TeleLapRow
 		var st int64
-		if err := scanLap(rows, &r.TeleLap, &r.Car, &r.Track, &r.SessionFile, &st, &r.Kind, &r.SessionID, &r.SetupID, &r.VersionID); err != nil {
+		if err := scanLap(rows, &r.TeleLap, &r.Car, &r.Track, &r.SessionFile, &st, &r.Kind, &r.SessionID, &r.SetupID, &r.VersionID, &r.DefaultSetup); err != nil {
 			return nil, err
 		}
 		r.StartedAt = fromMS(st)

@@ -13,6 +13,7 @@ import { kindLabel } from "../telemetry.js";
 import { usePageData } from "./load.js";
 import { Loading, setCrumbs } from "../components/common.js";
 import { SimilarityGrid } from "../components/SimilarityGrid.js";
+import { lapTime } from "../components/LapTimes.js";
 import { CompareTable } from "../components/CompareTable.js";
 import { SessionBadge, FamilyNode } from "../components/FamilyTree.js";
 import { DuplicatesDialog } from "../components/Duplicates.js";
@@ -113,11 +114,13 @@ export const TrackPage = {
     // ...and each setup's recorded lap times, shown above the values in Compare (D-141).
     const unassigned = ref([]);
     const perSetup = ref({});
+    const defaultSetup = ref(null); // laps driven with the game's default setup (D-329)
     watch([data, () => store.lapVersion], async ([d]) => {
       if (!d) return;
       const r = await get(`/api/laps/${enc(d.game.id)}/${enc(d.car.id)}/${enc(d.track.id)}`).catch(() => ({ unassigned: [], perSetup: {} }));
       unassigned.value = r.unassigned || [];
       perSetup.value = r.perSetup || {};
+      defaultSetup.value = r.defaultSetup && r.defaultSetup.sessions.length ? r.defaultSetup : null;
     });
     async function assign(sessionId, setupId) {
       if (!setupId) return;
@@ -219,7 +222,7 @@ export const TrackPage = {
     function rowClick(e, r) { if (!e.target.closest("a, button, input, select, label")) toggle(r); }
     const G = computed(() => data.value?.game?.short || "the game"); // short game name, e.g. "AC EVO"
     return { G, autoPicked, selCount, chosenLaps, rowClick, delBlocked, delIds, data, error, TABS, tab, setTab, tabCount, sorted, sortBy, sortMark, selected, isSel, toggle, allSelected, toggleAll, dupDlg,
-      selShown, selHidden, chosen, pair, pickPair, groupCount, unassigned, assign, rows, families, bigFamilies, loners,
+      selShown, selHidden, chosen, pair, pickPair, groupCount, unassigned, assign, defaultSetup, lapTime, rows, families, bigFamilies, loners,
       busy, freshSetups, stage, unstage, keep, hideSelected, showSelected, showOnlySelected, tidyNames, downloadIds, delDlg, askDelete, doDelete,
       importFiles, imported, dateTime, pct, plural, kindLabel };
   },
@@ -260,6 +263,20 @@ export const TrackPage = {
               <router-link :to="'/session/' + s.id" class="bn-name">{{ dateTime(s.startedAt) }}, {{ kindLabel(s.kind).toLowerCase() }}, {{ s.laps }} laps</router-link>
               <select @change="assign(s.id, Number($event.target.value))" :aria-label="'Setup used on ' + dateTime(s.startedAt)">
                 <option value="0">Choose the setup…</option>
+                <option v-for="o in rows" :key="o.id" :value="o.id">{{ o.name }}</option>
+              </select>
+            </li>
+          </ul>
+        </section>
+
+        <section v-if="defaultSetup" class="banner assign" aria-labelledby="def-h">
+          <h2 id="def-h">Default setup</h2>
+          <p class="panel-hint panel-hint-tight">Laps where none of your setups fitted the car and {{ G }} opened none of your setup files: {{ G }}'s own default setup. Best lap {{ lapTime(defaultSetup.stats.bestMs) }}<template v-if="defaultSetup.stats.avgMs">, average {{ lapTime(defaultSetup.stats.avgMs) }} ({{ defaultSetup.stats.clean }} clean laps)</template>, {{ plural(defaultSetup.stats.laps, 'lap') }}. If it was one of your setups after all, select it, and the laps are added to that setup.</p>
+          <ul>
+            <li v-for="s in defaultSetup.sessions" :key="s.id">
+              <router-link :to="'/session/' + s.id" class="bn-name">{{ dateTime(s.startedAt) }}, {{ kindLabel(s.kind).toLowerCase() }}, {{ s.laps }} laps</router-link>
+              <select @change="assign(s.id, Number($event.target.value))" :aria-label="'Setup used on ' + dateTime(s.startedAt)">
+                <option value="0">Default setup</option>
                 <option v-for="o in rows" :key="o.id" :value="o.id">{{ o.name }}</option>
               </select>
             </li>

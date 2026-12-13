@@ -132,7 +132,7 @@ export const TelemetryPage = {
                   <b class="tl-time" :class="{ 'is-best': isRecord(f) }" :title="isRecord(f) ? 'Your fastest lap with this car on this track' : 'Best lap of the session'">{{ lapTime(f.bestMs) }}</b>
                   <span>{{ plural(f.laps, 'lap') }}</span>
                 </span>
-                <span class="tl-sc-setup" :class="{ unknown: !f.setupName }">{{ f.setupName || 'Setup not known' }}</span>
+                <span class="tl-sc-setup" :class="{ unknown: !f.setupName }">{{ f.setupName || (f.defaultSetup ? 'Default setup' : 'Setup not known') }}</span>
               </span>
             </router-link>
           </div>

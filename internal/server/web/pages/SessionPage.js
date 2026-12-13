@@ -70,6 +70,7 @@ export const SessionPage = {
             <h1 class="page-title">{{ kind(data.session.kind) }} at {{ data.trackName }}</h1>
             <p class="page-sub"><span>{{ data.carName }}. {{ dateTime(data.session.startedAt) }}.
               <template v-if="data.setupName">Setup <router-link :to="'/setup/' + data.session.setupId">{{ data.setupName }}</router-link><template v-if="data.session.match === 'auto'"> (recognised by SetupMan)</template>.</template>
+              <template v-else-if="data.session.match === 'default'">Default setup: none of your setups fitted the car (change it on the <router-link :to="'/' + data.session.game + '/' + data.session.car + '/' + data.session.track">track page</router-link>).</template>
               <template v-else>Setup not known: select it under Unassigned sessions on the <router-link :to="'/' + data.session.game + '/' + data.session.car + '/' + data.session.track">track page</router-link>.</template></span>
             </p>
           </div>

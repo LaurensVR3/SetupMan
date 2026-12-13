@@ -1173,11 +1173,21 @@ func (q Q) RaceSessions(game, car, track string, limit int) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// UnassignedSessions returns sessions on a car and track with laps but no known setup, newest first.
+// UnassignedSessions returns sessions on a car and track with laps but no known setup, newest first; not the
+// ones driven with the game's default setup (D-329).
 func (q Q) UnassignedSessions(game, car, track string) ([]Session, error) {
+	return q.setuplessSessions(game, car, track, "<>")
+}
+
+// DefaultSetupSessions returns the sessions on a car and track driven with the game's default setup (D-329), newest first.
+func (q Q) DefaultSetupSessions(game, car, track string) ([]Session, error) {
+	return q.setuplessSessions(game, car, track, "=")
+}
+
+func (q Q) setuplessSessions(game, car, track, op string) ([]Session, error) {
 	rows, err := q.ex.Query(`SELECT s.id, s.game, s.car, s.track, s.kind, s.started_at, s.match,
 		(SELECT COUNT(*) FROM laps l WHERE l.session_id = s.id) AS n
-		FROM sessions s WHERE s.game = ? AND s.car = ? AND s.track = ? AND s.setup_id IS NULL AND s.ext = ''
+		FROM sessions s WHERE s.game = ? AND s.car = ? AND s.track = ? AND s.setup_id IS NULL AND s.ext = '' AND s.match `+op+` 'default'
 		AND EXISTS (SELECT 1 FROM laps l WHERE l.session_id = s.id) ORDER BY s.started_at DESC`, game, car, track)
 	if err != nil {
 		return nil, err

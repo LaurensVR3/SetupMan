@@ -68,13 +68,13 @@ export const TelemetryTrackPage = {
     const anyInvalid = computed(() => laps.value.some((l) => l.valid === false));
     const anyPit = computed(() => laps.value.some((l) => l.pit));
     const anyTemps = computed(() => laps.value.some((l) => l.hasTemps));
-    const setupKey = (l) => l.car + "|" + (l.setupId || 0);
+    const setupKey = (l) => l.car + "|" + (l.setupId || (l.defaultSetup ? "default" : 0)); // the game's default setup apart (D-329)
     const setupsWithLaps = computed(() => {
       const m = new Map();
       for (const l of laps.value) {
         const k = setupKey(l);
         const s = m.get(k) || { key: k, id: l.setupId || 0, car: l.car, carName: l.carName, cls: l.class,
-          name: l.setupId ? l.setupName || "Setup " + l.setupId : "Setup not known", laps: [], files: new Set() };
+          name: l.setupId ? l.setupName || "Setup " + l.setupId : l.defaultSetup ? "Default setup" : "Setup not known", laps: [], files: new Set() };
         s.laps.push(l);
         s.files.add(l.sessionFile);
         m.set(k, s);
@@ -298,7 +298,7 @@ export const TelemetryTrackPage = {
             <div v-if="best" class="tt-record tt-record-best">
               <span class="tt-record-label">Fastest lap</span>
               <b class="tl-time is-best">{{ lapTime(best.lapMs) }}</b>
-              <span class="tt-record-sub"><template v-if="carsWithLaps.length > 1">{{ best.carName }} · </template>{{ best.setupName || 'Setup not known' }} · {{ when(best.startedAt) }}</span>
+              <span class="tt-record-sub"><template v-if="carsWithLaps.length > 1">{{ best.carName }} · </template>{{ best.setupName || (best.defaultSetup ? 'Default setup' : 'Setup not known') }} · {{ when(best.startedAt) }}</span>
             </div>
             <div v-if="shownCars.length === 1" class="tt-record tt-record-ref">
               <span class="tt-record-label">Reference lap</span>
@@ -371,7 +371,7 @@ export const TelemetryTrackPage = {
                   <td><button type="button" class="tl-time tl-open" :class="{ 'is-best': isBest(l) }" @click="analyse([l])" :title="(isBest(l) ? 'Fastest lap on this track. ' : carBest(l) && many ? 'Fastest lap of this car here. ' : '') + 'Open this lap in Lap analysis'">{{ lapTime(l.lapMs) }}</button></td>
                   <td v-if="colOn('gap')" class="tt-num tt-gap">{{ gap(l.lapMs, best && best.lapMs) }}</td>
                   <td v-if="many && colOn('car')" class="tt-carcell"><span v-if="l.class" class="class-chip" :class="classCls(l.class)">{{ l.class }}</span>{{ l.carName }}</td>
-                  <td v-if="colOn('setup')" class="tt-setup"><router-link v-if="l.setupId && l.setupName" :to="'/setup/' + l.setupId">{{ l.setupName }}</router-link><span v-else class="tt-muted">Setup not known</span> <ExtBadge :by="l.ext" /></td>
+                  <td v-if="colOn('setup')" class="tt-setup"><router-link v-if="l.setupId && l.setupName" :to="'/setup/' + l.setupId">{{ l.setupName }}</router-link><span v-else class="tt-muted">{{ l.defaultSetup ? 'Default setup' : 'Setup not known' }}</span> <ExtBadge :by="l.ext" /></td>
                   <td v-if="colOn('session')" class="tt-when">{{ when(l.startedAt) }}<span class="tt-lapno">lap {{ l.lap }}</span><span v-if="l.kind" class="tt-kind">{{ kindLabel(l.kind) }}</span></td>
                   <td v-if="anyTemps && colOn('road')" class="tt-num">{{ l.hasTemps ? l.road.toFixed(0) + ' °C' : '' }}</td>
                   <td v-if="(anyInvalid || anyPit) && colOn('flags')"><span v-if="l.valid === false" class="lap-flag bad">Invalid</span><span v-if="l.pit" class="lap-flag">Pit lane</span></td>

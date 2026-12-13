@@ -351,6 +351,40 @@ func (l *Library) TrackSetupLapTimes(gameID, car, track string) (map[int64]LapSt
 	return out, nil
 }
 
+// DefaultSetupLaps is what was driven on a car and track with the game's default setup (D-329).
+type DefaultSetupLaps struct {
+	Stats    LapStats        `json:"stats"`
+	Sessions []store.Session `json:"sessions"`
+}
+
+// DefaultSetup sums up the laps driven on a car and track with the game's default setup (D-329): the laps
+// without a setup of the sessions SetupMan marked so.
+func (l *Library) DefaultSetup(gameID, car, track string) (DefaultSetupLaps, error) {
+	out := DefaultSetupLaps{Sessions: []store.Session{}}
+	if l.db == nil {
+		return out, nil
+	}
+	ss, err := l.db.DefaultSetupSessions(gameID, car, track)
+	if err != nil || len(ss) == 0 {
+		return out, err
+	}
+	out.Sessions = ss
+	var laps []store.Lap
+	for _, s := range ss {
+		ls, err := l.db.LapsForSession(s.ID)
+		if err != nil {
+			return out, err
+		}
+		for _, lp := range ls {
+			if lp.SetupID == 0 {
+				laps = append(laps, lp)
+			}
+		}
+	}
+	out.Stats = statsOf(laps)
+	return out, nil
+}
+
 // UnassignedSessions lists recorded sessions on a car and track whose setup isn't known yet.
 func (l *Library) UnassignedSessions(gameID, car, track string) ([]store.Session, error) {
 	if l.db == nil {
