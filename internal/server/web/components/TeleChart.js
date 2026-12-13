@@ -254,15 +254,17 @@ export const TeleChart = {
       drawBase();
     }
 
-    // pointer: move = cursor (not while a lap video plays: the video moves it), drag = move along the lap,
-    // click = put the cursor there (a playing video goes on from there, view.jump), Shift + drag = zoom to the
-    // dragged part, double-click = whole lap, Ctrl + wheel = zoom, Shift + wheel = move along the lap
+    // pointer (issue #15): move = cursor (not while a lap video plays: the video moves it), left drag = zoom to
+    // the dragged part, click = put the cursor there (a playing video goes on from there, view.jump),
+    // right (or middle) drag = move along the lap, wheel = zoom around the pointer, Shift + wheel or a sideways
+    // swipe = move along the lap, double-click = whole lap. On a touch screen a drag moves along the lap.
     const toX = (e) => {
       const r = over.value.getBoundingClientRect();
       const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
       return props.view.from + f * (props.view.to - props.view.from);
     };
     let pan = null; // dragging along the lap: { px, from, moved }
+    let press = null; // left button down: { px, x }; becomes a zoom drag once moved, else a click
     function onMove(e) {
       const v = props.view;
       if (pan) {
@@ -277,25 +279,28 @@ export const TeleChart = {
       }
       const x = toX(e);
       if (!v.playing) v.cursor = x;
+      if (press && drag === null && Math.abs(e.clientX - press.px) > 3) drag = press.x;
       if (drag !== null) v.sel = [drag, x];
     }
     function onDown(e) {
-      if (e.button !== 0) return;
+      const touch = e.pointerType === "touch";
+      if (e.button === 0 && !touch) press = { px: e.clientX, x: toX(e) };
+      else if (e.button === 0 || e.button === 1 || e.button === 2) {
+        pan = { px: e.clientX, from: props.view.from, moved: false, click: e.button === 0 };
+        if (e.button === 1) e.preventDefault(); // no auto-scroll
+      } else return;
       over.value.setPointerCapture(e.pointerId);
-      if (e.shiftKey) drag = toX(e);
-      else pan = { px: e.clientX, from: props.view.from, moved: false };
     }
     function onUp(e) {
       if (pan) {
-        const click = !pan.moved;
+        const click = !pan.moved && pan.click;
         pan = null;
-        if (click) {
-          const x = toX(e);
-          props.view.cursor = x;
-          props.view.jump = { x }; // a new object every click: the lap video watches it
-        }
+        if (click) clickAt(toX(e));
         return;
       }
+      const wasClick = press && drag === null;
+      press = null;
+      if (wasClick) { clickAt(toX(e)); return; }
       const sel = props.view.sel;
       drag = null;
       props.view.sel = null;
@@ -304,6 +309,11 @@ export const TeleChart = {
       const pxSpan = ((b - a) / (props.view.to - props.view.from)) * w;
       if (pxSpan > 6 && b - a > 5) { props.view.from = a; props.view.to = b; }
     }
+    function clickAt(x) {
+      props.view.cursor = x;
+      props.view.jump = { x }; // a new object every click: the lap video watches it
+    }
+    function onCancel() { pan = null; press = null; drag = null; props.view.sel = null; }
     function onDbl() { props.view.from = 0; props.view.to = props.view.total; }
     // keyboard: arrows move the cursor (with Shift: further), + and − zoom around it, 0 or Escape
     // shows the whole lap
@@ -329,20 +339,15 @@ export const TeleChart = {
       e.preventDefault();
     }
     function onWheel(e) {
-      if (!e.ctrlKey && !e.shiftKey) return;
-      e.preventDefault();
       const v = props.view, span = v.to - v.from;
-      if (e.ctrlKey) {
-        const x = toX(e), k = e.deltaY > 0 ? 1.25 : 0.8;
-        const ns = Math.min(v.total, Math.max(20, span * k));
-        let a = x - (x - v.from) * (ns / span);
-        a = Math.max(0, Math.min(v.total - ns, a));
-        v.from = a; v.to = a + ns;
-      } else {
-        const d = (e.deltaY || e.deltaX) > 0 ? span * 0.15 : -span * 0.15;
-        const a = Math.max(0, Math.min(v.total - span, v.from + d));
+      const side = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      const d = side ? (e.deltaX || e.deltaY) : e.deltaY;
+      if (!d) return;
+      e.preventDefault();
+      if (side) {
+        const a = Math.max(0, Math.min(v.total - span, v.from + (d > 0 ? span : -span) * 0.15));
         v.from = a; v.to = a + span;
-      }
+      } else zoomAt(toX(e), d > 0 ? 1.25 : 0.8);
     }
 
     onMounted(() => {
@@ -368,7 +373,7 @@ export const TeleChart = {
         return { color: l.color, text: props.isDelta ? signed(v) : fmt(v, props.unit, props.step) };
       });
     });
-    return { box, base, over, readouts, onMove, onDown, onUp, onDbl, onKey };
+    return { box, base, over, readouts, onMove, onDown, onUp, onCancel, onDbl, onKey };
   },
   template: `
     <div class="tc">
@@ -380,7 +385,7 @@ export const TeleChart = {
       <div class="tc-plot" ref="box" :style="{ height: height + 'px' }">
         <canvas ref="base" aria-hidden="true"></canvas>
         <canvas ref="over" class="tc-over" role="img" tabindex="0" :aria-label="label + ' along the lap. Arrow keys move the cursor, plus and minus zoom, 0 shows the whole lap.'"
-          @pointermove="onMove" @pointerdown="onDown" @pointerup="onUp" @dblclick="onDbl" @keydown="onKey"></canvas>
+          @pointermove="onMove" @pointerdown="onDown" @pointerup="onUp" @pointercancel="onCancel" @contextmenu.prevent @dblclick="onDbl" @keydown="onKey"></canvas>
       </div>
     </div>`,
 };

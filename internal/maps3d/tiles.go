@@ -38,6 +38,14 @@ var roadClass = map[string]bool{"motorway": true, "trunk": true, "primary": true
 
 // roadTiles returns the roads within radius metres of a place from the map tiles.
 func (m *Maps) roadTiles(p Place, radius float64) (telemetry.GeoTrack, error) {
+	return m.tileWays(p, radius, roadClass)
+}
+
+// raceClass: only race tracks (issue #11).
+var raceClass = map[string]bool{"raceway": true}
+
+// tileWays returns the lines of the given kinds within radius metres of a place from the map tiles.
+func (m *Maps) tileWays(p Place, radius float64, classes map[string]bool) (telemetry.GeoTrack, error) {
 	g := telemetry.GeoTrack{Lat: p.Lat, Lon: p.Lon}
 	b, err := m.osmGet(tilesURL)
 	if err != nil {
@@ -88,7 +96,7 @@ func (m *Maps) roadTiles(p Place, radius float64) (telemetry.GeoTrack, error) {
 					fail(fmt.Errorf("%w (map tiles: %v)", ErrBusy, err))
 					continue
 				}
-				ways, err := readRoads(b, t, g)
+				ways, err := readRoads(b, t, g, classes)
 				if err != nil {
 					fail(err)
 					continue
@@ -186,7 +194,7 @@ func fields(b []byte, f func(num int, v uint64, data []byte) error) error {
 }
 
 // readRoads reads the roads of a vector tile (layer "transportation") as E, N lines.
-func readRoads(b []byte, t Tile, g telemetry.GeoTrack) (out [][]float32, err error) {
+func readRoads(b []byte, t Tile, g telemetry.GeoTrack, classes map[string]bool) (out [][]float32, err error) {
 	err = fields(b, func(num int, _ uint64, layer []byte) error {
 		if num != 3 {
 			return nil
@@ -251,7 +259,7 @@ func readRoads(b []byte, t Tile, g telemetry.GeoTrack) (out [][]float32, err err
 			}); err != nil {
 				return err
 			}
-			if kind != 2 || !roadClass[strings.TrimSuffix(class, "_construction")] {
+			if kind != 2 || !classes[strings.TrimSuffix(class, "_construction")] {
 				continue
 			}
 			var w []float32

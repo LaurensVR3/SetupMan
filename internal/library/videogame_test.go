@@ -425,3 +425,34 @@ func TestVideoGameSound(t *testing.T) {
 		t.Fatalf("picture %v, sound %v, want both at the game", fake.InputSet[GameInputName], fake.InputSet[GameSoundName])
 	}
 }
+
+// Issue #13: a recording started by hand in the game's menus, before a session (a rally before the stage
+// loads), still shows the running game, not the window of the game recorded before.
+func TestVideoManualStartBeforeSession(t *testing.T) {
+	l, _, fake, _ := gameOnlyLib(t, false)
+	if _, err := l.VideoSetupGame(); err != nil {
+		t.Fatal(err)
+	}
+	old := gameWindow
+	gameWindow = func(exes ...string) (gamekit.Window, bool) {
+		return gamekit.Window{Title: "acr", Class: "UnrealWindow", Exe: "AC2-Win64-Shipping.exe", W: 1920, H: 1080}, true
+	}
+	defer func() { gameWindow = old }()
+	v := l.video()
+	v.aimed = "other:x:acs.exe" // aimed at another game earlier
+	fake.InputSet[GameInputName] = map[string]any{"window": v.aimed}
+	g := l.games[0]
+	l.videoFeed(g, game.Telemetry{}, true, time.Now()) // running, in the menus: no session yet
+	waitFor(t, "the running game", func() bool {
+		done := make(chan bool)
+		v.ask(videoMsg{fn: func() error { done <- v.running[g.ID()]; return nil }})
+		return <-done
+	})
+	if err := l.VideoRecord(true); err != nil {
+		t.Fatal(err)
+	}
+	defer l.VideoRecord(false)
+	if w := fake.InputSet[GameInputName]["window"]; w != "acr:UnrealWindow:AC2-Win64-Shipping.exe" {
+		t.Fatalf("the capture shows %v", w)
+	}
+}

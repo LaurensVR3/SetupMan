@@ -802,7 +802,7 @@ export const AnalysisPage = {
               <button type="button" class="btn btn-sm" @click="picker = !picker" :aria-expanded="picker">Channels</button>
               <span class="ta-cursor">
                 <template v-if="atCursor"><b>{{ atCursor.km }} km</b><span v-for="(t, i) in atCursor.times" :key="i" :style="{ color: t.color }">{{ t.t !== null ? clock(t.t) : '' }}</span></template>
-                <span v-else class="ta-hint">Point at a graph or the map; drag to move along the lap, Shift + drag or Ctrl + wheel to zoom, double-click for the whole lap; click a graph to play the video from there</span>
+                <span v-else class="ta-hint">Point at a graph or the map; drag to zoom in on a part, right-drag to move along the lap, wheel to zoom, double-click for the whole lap; click a graph to play the video from there</span>
               </span>
             </div>
             <div v-if="picker" class="ta-picker">

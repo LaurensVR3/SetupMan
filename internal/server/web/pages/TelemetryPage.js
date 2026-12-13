@@ -25,10 +25,16 @@ export const TelemetryPage = {
     // one game at a time, chosen at the top when several have telemetry (D-202, D-204)
     const route = useRoute(), router = useRouter();
     const games = computed(() => data.value?.games || []);
-    const g = computed(() => games.value.find((x) => x.game === route.query.game) || games.value[0] || null);
+    // without a choice: the game recorded last (issue #12, D-324)
+    const lastGame = computed(() => {
+      let best = games.value[0] || null;
+      for (const x of games.value) if (best && new Date(x.lastOwn) > new Date(best.lastOwn)) best = x;
+      return best;
+    });
+    const g = computed(() => games.value.find((x) => x.game === route.query.game) || lastGame.value);
     function setGame(id) {
       car.value = "";
-      router.replace({ query: { ...route.query, game: id === games.value[0]?.game ? undefined : id } });
+      router.replace({ query: { ...route.query, game: id === lastGame.value?.game ? undefined : id } });
     }
     const cars = computed(() => {
       const m = new Map();

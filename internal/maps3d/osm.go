@@ -150,7 +150,12 @@ func (m *Maps) osmGetWithin(u string, d time.Duration) ([]byte, error) {
 }
 
 // Raceways returns OpenStreetMap's race track lines within radius metres of a place (no lines: no error).
+// From the map tiles first (issue #11): Overpass can refuse a whole internet address, and the way around it
+// (waysDirect) gets only a dozen lines, too few for a track mapped in many pieces.
 func (m *Maps) Raceways(p Place, radius float64) (telemetry.GeoTrack, error) {
+	if g, err := m.tileWays(p, radius, raceClass); err == nil {
+		return g, nil
+	}
 	dl := radius / 111320
 	dk := dl / math.Cos(p.Lat*math.Pi/180)
 	q := fmt.Sprintf("[out:json][timeout:20];way[highway=raceway](%.5f,%.5f,%.5f,%.5f);out geom;", p.Lat-dl, p.Lon-dk, p.Lat+dl, p.Lon+dk)
@@ -271,12 +276,16 @@ func readWaysMax(p Place, b []byte, most int) (telemetry.GeoTrack, error) {
 	g := telemetry.GeoTrack{Lat: p.Lat, Lon: p.Lon}
 	var r struct {
 		Remark   string
+		Error    string // e.g. the server refuses this internet address (seen on the rig 2026-12-13)
 		Elements []struct {
 			Geometry []struct{ Lat, Lon float64 }
 		}
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
 		return g, err
+	}
+	if r.Error != "" {
+		return g, fmt.Errorf("%w (%s)", ErrBusy, r.Error)
 	}
 	if strings.Contains(r.Remark, "error") { // timed out: the answer can be incomplete
 		return g, errors.New("OpenStreetMap could not answer completely")

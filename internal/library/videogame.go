@@ -101,6 +101,9 @@ func obsWindow(w gamekit.Window) string {
 // aim points SetupMan's game capture at the running game's window (D-301) and returns the window's size
 // (0 × 0 when no game window is open: the capture stays where it was).
 func (v *videoCtl) aim(gameID string) (int, int) {
+	if gameID == "" { // started by hand in the game's menus, before a session (a rally before the stage loads, issue #13)
+		gameID = v.runningGame()
+	}
 	if v.l.NoLive || gameID == "" {
 		return 0, 0
 	}

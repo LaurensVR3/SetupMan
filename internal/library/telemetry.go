@@ -735,8 +735,9 @@ type TeleOverview struct {
 	Bytes      int64          `json:"bytes"`
 	First      time.Time      `json:"first"`
 	Last       time.Time      `json:"last"`
+	LastOwn    time.Time      `json:"lastOwn"` // the user's own latest session (data packs left out): the page opens on this game (issue #12)
 	Linked     int            `json:"linked"`
-	Empty      int            `json:"empty"`     // sessions without a full lap (ACC saved no lap markers, or only an out-lap)
+	Empty      int           `json:"empty"`     // sessions without a full lap (ACC saved no lap markers, or only an out-lap)
 	DiskFiles  int            `json:"diskFiles"` // every file in the folder, earlier saves of a session included
 	DiskBytes  int64          `json:"diskBytes"`
 	ExtraOn    bool           `json:"extraOn"`
@@ -828,6 +829,9 @@ func (l *Library) TelemetryOverview(gameID string) (TeleOverview, error) {
 		if f.Laps == 0 { // nothing to analyse: counted, not listed
 			ov.Empty++
 			continue
+		}
+		if f.Ext == "" && f.StartedAt.After(ov.LastOwn) {
+			ov.LastOwn = f.StartedAt
 		}
 		k := strings.ToLower(f.Track)
 		tt := byTrack[k]

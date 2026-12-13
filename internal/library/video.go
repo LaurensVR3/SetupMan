@@ -146,6 +146,7 @@ type videoCtl struct {
 	srFailed  bool      // Source Record wrote no file: OBS's recording is used until OBS reconnects or Settings are saved (D-300)
 	lostRec   *videoRec // the recording in progress when the connection to OBS broke; picked up again on reconnect
 	sessions  map[string]int64
+	running   map[string]bool        // games running now, also before a session (a recording started by hand, issue #13)
 	stages    map[string]*stageWatch // rally stages per game (D-293)
 	restoreTo string                 // OBS's own recording folder, to put back once the recording started
 	inp       *input.Watcher
@@ -217,7 +218,7 @@ func (l *Library) video() *videoCtl {
 	l.vidMu.Lock()
 	defer l.vidMu.Unlock()
 	if l.vid == nil {
-		l.vid = &videoCtl{l: l, in: make(chan videoMsg, 64), quit: make(chan chan struct{}), sessions: map[string]int64{}, stages: map[string]*stageWatch{}, stopped: make(chan struct{})}
+		l.vid = &videoCtl{l: l, in: make(chan videoMsg, 64), quit: make(chan chan struct{}), sessions: map[string]int64{}, running: map[string]bool{}, stages: map[string]*stageWatch{}, stopped: make(chan struct{})}
 		go l.vid.run()
 	}
 	return l.vid
@@ -608,6 +609,11 @@ func (v *videoCtl) tick(s *videoSnap) {
 	if s.running && v.cli == nil {
 		v.connect(false)
 	}
+	if s.running {
+		v.running[s.game] = true
+	} else {
+		delete(v.running, s.game)
+	}
 	if v.cur != nil && v.cli != nil && s.running && (v.cur.game == "" || v.cur.game == s.game) {
 		v.anchor() // may find that OBS stopped: then there is no recording any more
 		if c := v.cur; c != nil {
@@ -623,6 +629,9 @@ func (v *videoCtl) tick(s *videoSnap) {
 		v.sessions[s.game] = s.session
 		if c := v.cur; c != nil && c.owned && c.game == "" && s.running {
 			c.game = s.game // started by hand before the session was known: now it belongs to this game (D-299)
+			if c.file.Mode == recScene && v.cli != nil {
+				v.aim(s.game) // the game's window wasn't known at the start (issue #13)
+			}
 		}
 	}
 	if v.cfg.Mode == settings.VideoManual || v.cli == nil {
@@ -708,6 +717,19 @@ func (v *videoCtl) userRecord(on bool) error {
 	}
 	v.stop("stopped by the user")
 	return nil
+}
+
+// runningGame is a game that runs now ("" when none; the first by name when several do).
+func (v *videoCtl) runningGame() string {
+	ids := make([]string, 0, len(v.running))
+	for id := range v.running {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	if len(ids) == 0 {
+		return ""
+	}
+	return ids[0]
 }
 
 // runningSession is the game with a session SetupMan records, if any.

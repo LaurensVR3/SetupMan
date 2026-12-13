@@ -39,9 +39,9 @@ func TestDirectWhenOverpassDown(t *testing.T) {
 		w.Write([]byte(`[{"osm_type":"way","osm_id":7,"type":"raceway","lat":"50","lon":"5"},{"osm_type":"way","osm_id":8,"type":"residential"}]`))
 	}))
 	defer good.Close()
-	o, s, a := overpassURL, nominatimURL, osmURL
-	overpassURL, nominatimURL, osmURL = bad.URL, good.URL, good.URL
-	defer func() { overpassURL, nominatimURL, osmURL = o, s, a }()
+	o, s, a, tu := overpassURL, nominatimURL, osmURL, tilesURL
+	overpassURL, nominatimURL, osmURL, tilesURL = bad.URL, good.URL, good.URL, bad.URL+"/planet" // the map tiles can't be reached either
+	defer func() { overpassURL, nominatimURL, osmURL, tilesURL = o, s, a, tu }()
 	m := New(t.TempDir())
 	for i := 0; i < 2; i++ {
 		g, err := m.Raceways(Place{Lat: 50, Lon: 5}, 3000)
@@ -62,9 +62,9 @@ func TestBusyServerLeftAlone(t *testing.T) {
 		http.Error(w, "at capacity", http.StatusBadGateway)
 	}))
 	defer srv.Close()
-	o, s := overpassURL, nominatimURL
-	overpassURL, nominatimURL = srv.URL, srv.URL
-	defer func() { overpassURL, nominatimURL = o, s }()
+	o, s, tu := overpassURL, nominatimURL, tilesURL
+	overpassURL, nominatimURL, tilesURL = srv.URL, srv.URL, srv.URL+"/planet"
+	defer func() { overpassURL, nominatimURL, tilesURL = o, s, tu }()
 	m := New(t.TempDir())
 	for i := 0; i < 3; i++ {
 		if _, err := m.Raceways(Place{Lat: 50, Lon: 5}, 3000); !errors.Is(err, ErrBusy) {
@@ -86,6 +86,9 @@ func TestReadWays(t *testing.T) {
 	}
 	if _, err := readWays(Place{}, []byte(`{"remark":"runtime error: Query timed out","elements":[]}`)); err == nil {
 		t.Error("an incomplete answer was accepted")
+	}
+	if _, err := readWays(Place{}, []byte(`{"error":"Your queries are banned"}`)); !errors.Is(err, ErrBusy) {
+		t.Error("a refusal was read as no lines:", err)
 	}
 }
 

@@ -45,7 +45,7 @@ func tile(feats ...[]byte) []byte {
 		l = append(l, field(2, f)...)
 	}
 	l = append(l, field(3, []byte("class"))...)
-	for _, v := range []string{"minor", "rail", "track"} {
+	for _, v := range []string{"minor", "rail", "track", "raceway"} {
 		l = append(l, field(4, field(1, []byte(v)))...)
 	}
 	l = append(l, num(5, 4096)...)
@@ -56,7 +56,7 @@ func TestReadRoads(t *testing.T) {
 	g := telemetry.GeoTrack{Lat: 60.0367, Lon: 13.2407}
 	px, py := mercPixel(g.Lat, g.Lon, 14)
 	tl := Tile{14, int(px / 256), int(py / 256)}
-	ways, err := readRoads(tile(line(0, [2]int{0, 0}, [2]int{4096, 0}, [2]int{4096, 4096}), line(1, [2]int{0, 0}, [2]int{9, 9}), line(2, [2]int{-5, 7}, [2]int{50, 60})), tl, g)
+	ways, err := readRoads(tile(line(0, [2]int{0, 0}, [2]int{4096, 0}, [2]int{4096, 4096}), line(1, [2]int{0, 0}, [2]int{9, 9}), line(2, [2]int{-5, 7}, [2]int{50, 60})), tl, g, roadClass)
 	if err != nil || len(ways) != 2 || len(ways[0]) != 6 {
 		t.Fatal(err, ways) // the railway is left out
 	}
@@ -65,11 +65,14 @@ func TestReadRoads(t *testing.T) {
 	if math.Hypot(float64(ways[0][4])-e, float64(ways[0][5])-n) > 0.02 {
 		t.Error(ways[0], e, n)
 	}
+	if race, err := readRoads(tile(line(0, [2]int{0, 0}, [2]int{9, 9}), line(3, [2]int{0, 0}, [2]int{50, 60})), tl, g, raceClass); err != nil || len(race) != 1 {
+		t.Error(err, race) // race tracks only (issue #11)
+	}
 	good := tile(line(0, [2]int{0, 0}, [2]int{4096, 0}))
 	for i := range good { // a cut-off tile is an error or fewer roads, never a crash
-		readRoads(good[:i], tl, g)
+		readRoads(good[:i], tl, g, roadClass)
 	}
-	if _, err := readRoads([]byte{0xff, 0xff, 0xff}, tl, g); err == nil {
+	if _, err := readRoads([]byte{0xff, 0xff, 0xff}, tl, g, roadClass); err == nil {
 		t.Error("rubbish was accepted")
 	}
 }
