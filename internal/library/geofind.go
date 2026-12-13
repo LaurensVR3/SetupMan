@@ -26,7 +26,20 @@ const (
 	geoLimit    = 15.0   // metres
 	geoMinLap   = 1000.0 // metres: shorter or open pieces of track fit nearly everywhere
 	geoMaxGap   = 150.0  // between the start and the end of the lap
+	// D-330 (issue #16): a mod may be a few per cent larger or smaller than the real track ("geodetics")
+	geoScaleMax = 0.03
+	// a best effort needs at least this much of the lap on the track found by its coordinates or name
+	geoApproxMin = 0.40
 )
+
+// GeoApprox: the track was placed as well as possible, not exactly (D-330): the lap doesn't lie on the real
+// track found at the track's own coordinates or name. The view shows the game's own car positions there, with a
+// warning.
+type GeoApprox struct {
+	Coverage float64 `json:"coverage"` // share of the lap within 15 m of the real track
+	RMS      float64 `json:"rms"`      // metres: how far the closest 80 % of the lap lies from it
+	Farthest float64 `json:"farthest"` // metres: the farthest point of the lap from it (up to 500)
+}
 
 // NotPlacedError: the track could not be placed; the view offers to enter the location.
 type NotPlacedError struct{ Msg string }
@@ -42,6 +55,9 @@ type keptGeo struct {
 	Fit *telemetry.GeoFit `json:"fit,omitempty"`
 	// V 2: the lines are in the projection of D-242; before, on a flat Earth.
 	V int `json:"v,omitempty"`
+	// Scaled: the lap lies on the track only a little larger or smaller (D-330); Approx: placed as well as possible
+	Scaled bool       `json:"scaled,omitempty"`
+	Approx *GeoApprox `json:"approx,omitempty"`
 }
 
 func geoKV(gameID, track string) string { return "tele-geo/" + gameID + "/" + track }
@@ -116,6 +132,7 @@ func (l *Library) findGeo(gameID, track string) error {
 		return ErrNo3D
 	}
 	seen := 0
+	var best *keptGeo // the best effort, when no place fits (D-330)
 	try := func(p maps3d.Place, from string) (bool, error) {
 		g, err := l.Maps.Raceways(p, searchRadius(lines))
 		if err != nil {
@@ -125,10 +142,14 @@ func (l *Library) findGeo(gameID, track string) error {
 			return false, nil
 		}
 		seen++
-		if !placesTrack(g, lines) {
+		scaled, ok, approx := placeTrack(g, lines)
+		if !ok {
+			if approx != nil && (best == nil || approx.Coverage > best.Approx.Coverage) {
+				best = &keptGeo{Geo: g, From: from, Approx: approx}
+			}
 			return false, nil
 		}
-		return true, l.keepGeo(gameID, track, keptGeo{Geo: g, From: from})
+		return true, l.keepGeo(gameID, track, keptGeo{Geo: g, From: from, Scaled: scaled})
 	}
 	if lines[0].open() { // a rally stage: only on ordinary roads
 		return l.findStage(gameID, track, name, lines)
@@ -154,6 +175,10 @@ func (l *Library) findGeo(gameID, track string) error {
 	}
 	if done, err := l.tryNames(gameID, track, append(searchNames(name, country), stageNames(name)...), lines); done || err != nil { // a street circuit
 		return geoErr(err)
+	}
+	if best != nil { // issue #16: as well as possible, with a warning in the view
+		log.Printf("3D: %s placed as well as possible by %s: %.0f %% of the lap on the track, %.1f m", track, best.From, best.Approx.Coverage*100, best.Approx.RMS)
+		return l.keepGeo(gameID, track, *best)
 	}
 	msg = "SetupMan could not find this track on OpenStreetMap. If it is a real track, enter its location."
 	if seen > 0 {
@@ -211,6 +236,7 @@ func (l *Library) PlaceTrack(gameID, track, where string) error {
 		}
 		from = "the name you entered: " + where
 	}
+	var best *keptGeo // the best effort, when no place fits (D-330)
 	for _, p := range ps[:min(len(ps), 3)] {
 		if lines[0].open() {
 			break
@@ -219,12 +245,18 @@ func (l *Library) PlaceTrack(gameID, track, where string) error {
 		if err != nil {
 			return geoErr(err)
 		}
+		if len(g.Ways) == 0 {
+			continue
+		}
 		c.busy.Lock()
-		ok := placesTrack(g, lines)
+		scaled, ok, approx := placeTrack(g, lines)
 		c.busy.Unlock()
 		if ok {
 			l.dropGeo(gameID, track)
-			return l.keepGeo(gameID, track, keptGeo{Geo: g, From: from})
+			return l.keepGeo(gameID, track, keptGeo{Geo: g, From: from, Scaled: scaled})
+		}
+		if approx != nil && (best == nil || approx.Coverage > best.Approx.Coverage) {
+			best = &keptGeo{Geo: g, From: from, Approx: approx}
 		}
 	}
 	for _, p := range ps[:min(len(ps), 2)] {
@@ -234,6 +266,10 @@ func (l *Library) PlaceTrack(gameID, track, where string) error {
 		if done || err != nil {
 			return geoErr(err)
 		}
+	}
+	if best != nil { // issue #16: as well as possible, with a warning in the view
+		l.dropGeo(gameID, track)
+		return l.keepGeo(gameID, track, *best)
 	}
 	return &NotPlacedError{"Your laps do not lie on a race track or on roads near that location, so nothing was changed."}
 }
@@ -339,14 +375,45 @@ func placesTrack(g telemetry.GeoTrack, lines []geoLine) bool {
 	return false
 }
 
-// liesOn: nearly the whole lap lies on the lines, and the track isn't mirrored (the Assetto games' axes are
-// always mirrored against the map).
-func liesOn(g telemetry.GeoTrack, f telemetry.GeoFit, ln geoLine) bool {
+// placeTrack is placesTrack for a place found from the track's own coordinates or name, or entered by the user
+// (D-330): ok when a lap lies on the lines as it is, or only a few per cent larger or smaller (scaled). When none
+// does, approx is the best effort (nil: not even that, the lap hardly touches the lines).
+func placeTrack(g telemetry.GeoTrack, lines []geoLine) (scaled, ok bool, approx *GeoApprox) {
+	if placesTrack(g, lines) {
+		return false, true, nil
+	}
+	for _, ln := range lines {
+		f, fits := telemetry.FitToGeo(g, ln.x, ln.z, true)
+		if fits && math.Abs(f.Scale-1) <= geoScaleMax && liesOn(g, f, ln) {
+			log.Printf("3D: the game's track is %.1f %% %s than the real one", math.Abs(1/f.Scale-1)*100, map[bool]string{true: "larger", false: "smaller"}[f.Scale < 1])
+			return true, true, nil
+		}
+	}
+	for _, ln := range lines {
+		f, _ := telemetry.FitToGeo(g, ln.x, ln.z, false) // the game's own size: its positions as they are
+		if math.IsInf(f.RMS, 1) || f.Points == 0 || !shapeOK(f, ln) {
+			continue
+		}
+		if c := g.Coverage(f, ln.x, ln.z, geoLimit); c >= geoApproxMin && (approx == nil || c > approx.Coverage) {
+			approx = &GeoApprox{Coverage: c, RMS: f.RMS, Farthest: g.Farthest(f, ln.x, ln.z, 500)}
+		}
+	}
+	return false, false, approx
+}
+
+// shapeOK: the lap can be placed at all: a whole lap, and not mirrored when it is the game's own positions.
+func shapeOK(f telemetry.GeoFit, ln geoLine) bool {
 	if ln.exact && !f.Mirror {
 		return false
 	}
 	n := len(ln.x) - 1
-	if n < 1 || ln.length() < geoMinLap || math.Hypot(ln.x[0]-ln.x[n], ln.z[0]-ln.z[n]) > geoMaxGap {
+	return n >= 1 && ln.length() >= geoMinLap && math.Hypot(ln.x[0]-ln.x[n], ln.z[0]-ln.z[n]) <= geoMaxGap
+}
+
+// liesOn: nearly the whole lap lies on the lines, and the track isn't mirrored (the Assetto games' axes are
+// always mirrored against the map).
+func liesOn(g telemetry.GeoTrack, f telemetry.GeoFit, ln geoLine) bool {
+	if !shapeOK(f, ln) {
 		return false
 	}
 	c := g.Coverage(f, ln.x, ln.z, geoLimit)

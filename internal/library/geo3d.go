@@ -45,6 +45,8 @@ type Scene3D struct {
 	Photos    maps3d.Photos   `json:"photos"`
 	Credits   []string        `json:"credits"`
 	From      string          `json:"from,omitempty"` // how a track without a map of its own was found; its location can be changed
+	// Approx: placed as well as possible, the lap doesn't lie on the real track (D-330): the view warns
+	Approx *GeoApprox `json:"approx,omitempty"`
 
 	fit     telemetry.GeoFit
 	hOffset float64   // game height + hOffset = metres above sea level (position source)
@@ -108,6 +110,7 @@ func (l *Library) Track3D(gameID, track string) (*Scene3D, error) {
 	}
 	out := *s
 	out.From = from
+	out.Approx = l.keptGeoOf(gameID, track).Approx
 	if l.Maps != nil {
 		out.Photos = l.Maps.PhotoStatus(mkey, g) // the view adds the photo's credit while it shows the photo
 	}
@@ -197,7 +200,7 @@ func (l *Library) fitTrack(gameID, track string, g telemetry.GeoTrack, onlyPosit
 	}
 	for _, r := range rows[:min(len(rows), 40)] {
 		if p := l.lapPositions(r.FileID, r.N); p != nil {
-			if k, ok := fitFromPositions(track, g, p, r.FileID, r.N, l.roadFit(gameID, track)); ok {
+			if k, ok := fitFromPositions(track, g, p, r.FileID, r.N, l.roadFit(gameID, track), l.geoModeOf(gameID, track)); ok {
 				return k, true
 			}
 		}
@@ -231,9 +234,14 @@ func (l *Library) fitTrack(gameID, track string, g telemetry.GeoTrack, onlyPosit
 		if length < r.DistM*0.9 {
 			continue
 		}
+		mode := l.geoModeOf(gameID, track)
 		f, _ := telemetry.FitToGeo(g, xs, zs, false)
 		log.Printf("3D: %s placed from the calculated line of a lap (file %d lap %d, %.0f m): %.1f m", track, r.FileID, r.N, length, f.RMS)
-		if _, own := telemetry.Geo(track); f.RMS > 15 || (!own && !liesOn(g, f, geoLine{xs, zs, false})) {
+		if mode.approx { // as well as possible (D-330)
+			if math.IsInf(f.RMS, 1) || f.Points == 0 {
+				continue
+			}
+		} else if _, own := telemetry.Geo(track); f.RMS > 15 || (!own && !liesOn(g, f, geoLine{xs, zs, false})) {
 			continue
 		}
 		k := kept3D{V: scene3DVersion, Source: "calculated", Fit: f, FileID: r.FileID, Lap: r.N, Dist: m.Dist, Y: make([]float32, len(m.X))}
@@ -246,9 +254,18 @@ func (l *Library) fitTrack(gameID, track string, g telemetry.GeoTrack, onlyPosit
 	return kept3D{}, false
 }
 
+// geoMode is how a found track lies on its map (D-330): a little larger or smaller (scaled), or only as well as
+// possible (approx).
+type geoMode struct{ scaled, approx bool }
+
+func (l *Library) geoModeOf(gameID, track string) geoMode {
+	k := l.keptGeoOf(gameID, strings.ToLower(track))
+	return geoMode{k.Scaled, k.Approx != nil}
+}
+
 // fitFromPositions places the track from one lap's car positions.
 // fit: the track's placement on ordinary roads, kept when it was found (D-238); nil = fit this lap.
-func fitFromPositions(track string, g telemetry.GeoTrack, p *lapPos, fileID int64, n int, fit *telemetry.GeoFit) (kept3D, bool) {
+func fitFromPositions(track string, g telemetry.GeoTrack, p *lapPos, fileID int64, n int, fit *telemetry.GeoFit, mode geoMode) (kept3D, bool) {
 	xs, zs := make([]float64, len(p.x)), make([]float64, len(p.x))
 	for i := range p.x {
 		xs[i], zs[i] = float64(p.x[i]), float64(p.z[i])
@@ -258,10 +275,17 @@ func fitFromPositions(track string, g telemetry.GeoTrack, p *lapPos, fileID int6
 	if fit != nil {
 		f, ok = *fit, g.Coverage(*fit, xs, zs, geoLimit) >= roadCoverage
 	} else {
-		f, ok = telemetry.FitToGeo(g, xs, zs, false)
+		f, ok = telemetry.FitToGeo(g, xs, zs, mode.scaled)
+		if mode.scaled && math.Abs(f.Scale-1) > geoScaleMax {
+			ok = false
+		}
+	}
+	ln := geoLine{xs, zs, true}
+	if mode.approx && fit == nil { // as well as possible (D-330): the game's own positions, rigidly placed
+		ok = !math.IsInf(f.RMS, 1) && f.Points > 0 && shapeOK(f, ln)
 	}
 	log.Printf("3D: %s placed from the car position of a lap (file %d lap %d): %.1f m, ok %v", track, fileID, n, f.RMS, ok)
-	if _, own := telemetry.Geo(track); !ok || (fit == nil && !own && !liesOn(g, f, geoLine{xs, zs, true})) {
+	if _, own := telemetry.Geo(track); !ok || (fit == nil && !own && !mode.approx && !liesOn(g, f, ln)) {
 		return kept3D{}, false
 	}
 	k := kept3D{V: scene3DVersion, Source: "position", Fit: f, FileID: fileID, Lap: n, Y: p.y, Dist: p.dist}
@@ -384,7 +408,7 @@ func (l *Library) TelemetryLap3D(fileID int64, n int) (*LapPath3D, error) {
 		// place the track from it now, so this lap and the next are exact. A lap that can't place it
 		// is remembered, so the fit (a few seconds) isn't redone each time the lap is opened.
 		if g, _, _, ok := l.GeoOf(f.Game, f.Track); ok {
-			k, ok := fitFromPositions(strings.ToLower(f.Track), g, p, fileID, n, l.roadFit(f.Game, f.Track))
+			k, ok := fitFromPositions(strings.ToLower(f.Track), g, p, fileID, n, l.roadFit(f.Game, f.Track), l.geoModeOf(f.Game, f.Track))
 			if !ok {
 				l.scene3D.mu.Lock()
 				l.scene3D.failed[tried] = true

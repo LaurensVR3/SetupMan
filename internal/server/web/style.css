@@ -1146,6 +1146,7 @@ th.tt-num { text-align: right; }
 .t3d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
 .t3d-bar .ta-card-title { margin: 0; }
 .t3d-notes { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.t3d-approx { border: 0; cursor: pointer; font-family: inherit; }
 .t3d-info { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font: italic 600 12px Georgia, serif; cursor: help; padding: 0; }
 .t3d-info:hover, .t3d-info:focus-visible { color: var(--ink); border-color: var(--ink-2); }
 .t3d-field { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); font-weight: 500; }

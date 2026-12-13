@@ -29,6 +29,19 @@ func (g GeoTrack) Coverage(f GeoFit, xs, zs []float64, limit float64) float64 {
 	return float64(on) / float64(n)
 }
 
+// Farthest is how far the farthest point of a placed lap lies from the lines (up to limit metres).
+func (g GeoTrack) Farthest(f GeoFit, xs, zs []float64, limit float64) float64 {
+	ix := newSegIndex(g.Ways)
+	far := 0.0
+	for i := range xs {
+		e, n := f.Apply(xs[i], zs[i])
+		if _, _, d := ix.nearest(e, n, limit); d > far {
+			far = min(d, limit)
+		}
+	}
+	return far
+}
+
 // GeoIDs lists the tracks with shipped data.
 func GeoIDs() []string {
 	var ids []string

@@ -129,6 +129,12 @@ export const Tele3D = {
     }
     // a track without a shipped map: where it lies can be entered or looked up again
     const where = ref(""), placing = ref(false), placeError = ref(""), placeOpen = ref(false);
+    // placed as well as possible (D-330): the game's track differs from the real one
+    const approxText = computed(() => {
+      const a = scene.value && scene.value.approx;
+      return a ? "This track in the game differs from the real one: " + Math.round(a.coverage * 100) + " % of your lap lies on the real track, the rest up to " +
+        Math.round(a.farthest) + " m away. Your car's own positions are shown as the game has them; the photo and terrain may not line up there. If this is the wrong place, enter the track's location." : "";
+    });
     async function place(text) {
       placing.value = true; placeError.value = "";
       try {
@@ -582,7 +588,7 @@ export const Tele3D = {
     // the wheel over a turn label zooms the view (not the page)
     const toCanvas = (e) => renderer && renderer.domElement.dispatchEvent(new WheelEvent("wheel", e));
     return { box, canvasBox, scene, error, loading, photo, online, offline, offlineReady, credits, labels, resetLabels, exactness,
-      where, placing, placeError, placeOpen, place, downloadPhotos, toCanvas, bytes, PEDALS, LAPCOL };
+      where, placing, placeError, placeOpen, place, downloadPhotos, toCanvas, bytes, PEDALS, LAPCOL, approxText };
   },
   template: `
     <div class="t3d" ref="box">
@@ -603,6 +609,7 @@ export const Tele3D = {
         <span class="t3d-notes">
           <span v-if="scene && scene.source === 'calculated'" class="tag tag-warn" title="No lap at this track has SetupMan's extra log yet, so the track was placed from speed and steering data (accurate to a few metres). Drive a session with SetupMan running for an exact placement.">Approximate placement</span>
           <span v-if="scene && scene.noTerrain" class="tag tag-warn" :title="scene.noTerrain">No terrain</span>
+          <button v-if="approxText" type="button" class="tag tag-warn t3d-approx" :title="approxText" @click="placeOpen = !placeOpen">Differs from the real track</button>
           <button v-if="scene && scene.from" type="button" class="btn btn-sm" :aria-expanded="placeOpen" :title="'Placed by ' + scene.from" @click="placeOpen = !placeOpen">Location…</button>
           <template v-if="offline.source">
             <span v-if="offline.busy" class="tag">Aerial photo {{ offline.have }}/{{ offline.tiles }}</span>
@@ -630,7 +637,7 @@ export const Tele3D = {
         <p v-else-if="error && scene" class="t3d-msg is-error">{{ error }}</p>
         <div v-if="!loading && ((error && !scene) || placeOpen)" class="t3d-msg t3d-place">
           <p v-if="error && !scene">{{ error }}</p>
-          <p v-else>Placed by {{ scene.from }}.</p>
+          <p v-else>Placed by {{ scene.from }}.<template v-if="approxText"> {{ approxText }}</template></p>
           <form @submit.prevent="where.trim() && place(where)">
             <label>Coordinates or name <input v-model="where" type="text" maxlength="200" placeholder="50.5194, 13.6022"></label>
             <button type="submit" class="btn btn-sm" :disabled="placing || !where.trim()">{{ placing ? 'Searching…' : 'Use this location' }}</button>
