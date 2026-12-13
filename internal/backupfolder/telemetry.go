@@ -29,6 +29,23 @@ type GameDir struct {
 	Game   string
 	Dir    string
 	Active bool
+	// Own: SetupMan's own recordings of a game that also writes telemetry files of its own (ACC, AC EVO, D-328).
+	// They go to their own folder in the backup, so restoring never puts them in the game's folder.
+	Own string
+}
+
+// ownSuffix ends the backup folder name of SetupMan's own recordings of a game (D-328).
+const ownSuffix = "-setupman"
+
+// part is one folder of a game's telemetry and its folder in the backup.
+type part struct{ dir, backup string }
+
+func (g GameDir) parts() []part {
+	out := []part{{g.Dir, g.Game}}
+	if g.Own != "" {
+		out = append(out, part{g.Own, g.Game + ownSuffix})
+	}
+	return out
 }
 
 // GameTelemetry is a game's telemetry for the page: what there is, and how much of it is in the backup folder.
@@ -57,6 +74,8 @@ type teleFile struct {
 	rel  string
 	size int64
 	mod  time.Time
+	from string // restoring: the folder in the backup it is in
+	to   string // restoring: the folder it goes back to
 }
 
 // teleFiles are the MoTeC files below a folder.
@@ -71,7 +90,7 @@ func teleFiles(dir string) (out []teleFile) {
 		rel, err := filepath.Rel(dir, p)
 		st, e := d.Info()
 		if err == nil && e == nil {
-			out = append(out, teleFile{rel, st.Size(), st.ModTime()})
+			out = append(out, teleFile{rel: rel, size: st.Size(), mod: st.ModTime()})
 		}
 		return nil
 	})
@@ -101,15 +120,17 @@ func (s *Store) Games() []GameTelemetry {
 	out := []GameTelemetry{}
 	for _, g := range s.teleDirs() {
 		t := GameTelemetry{Game: g.Game, On: st.Telemetry[g.Game]}
-		have := map[string]int64{}
-		if to != "" {
-			have = sizes(filepath.Join(to, gameTelemetry, g.Game))
-		}
-		for _, f := range teleFiles(g.Dir) {
-			t.Files++
-			t.Bytes += f.size
-			if n, ok := have[strings.ToLower(f.rel)]; ok && n >= f.size {
-				t.Saved++
+		for _, pt := range g.parts() {
+			have := map[string]int64{}
+			if to != "" {
+				have = sizes(filepath.Join(to, gameTelemetry, pt.backup))
+			}
+			for _, f := range teleFiles(pt.dir) {
+				t.Files++
+				t.Bytes += f.size
+				if n, ok := have[strings.ToLower(f.rel)]; ok && n >= f.size {
+					t.Saved++
+				}
 			}
 		}
 		for _, l := range logs {
@@ -181,46 +202,57 @@ func (s *Store) CopyTelemetry() {
 
 func (s *Store) copyTelemetry() (n int, err error) {
 	for _, g := range s.teleDirs() {
-		st := s.Load()
-		if st.Folder == "" || !st.Telemetry[g.Game] || g.Dir == "" || g.Active {
-			continue
-		}
-		if err := s.usable(st.Folder); err != nil {
-			return n, err
-		}
-		to := filepath.Join(dir(st.Folder), gameTelemetry, g.Game)
-		have := sizes(to)
-		var todo []teleFile
-		for _, f := range teleFiles(g.Dir) {
-			// a file that got smaller is damaged, not newer: the whole copy stays
-			if old, ok := have[strings.ToLower(f.rel)]; (!ok || old < f.size) && time.Since(f.mod) > fresh {
-				todo = append(todo, f)
-			}
-		}
-		s.progress(func(p *Progress) { p.Game, p.Done, p.Total = g.Game, 0, len(todo) })
-		for _, f := range todo {
-			if s.Busy != nil && s.Busy() {
-				return n, nil // goes on at the next check
-			}
-			if now := s.Load(); now.Folder != st.Folder || !now.Telemetry[g.Game] {
-				break // switched off or moved meanwhile
-			}
-			if err := s.usable(st.Folder); err != nil { // the drive can go away in between
+		for _, pt := range g.parts() {
+			k, err := s.copyPart(g, pt)
+			if n += k; err != nil {
 				return n, err
 			}
-			if free, ok := freeBytes(st.Folder); ok && free < uint64(f.size)+spare {
-				return n, fmt.Errorf("There is not enough room in the backup folder: %.1f GB is free, and 2 GB is kept free.", float64(free)/(1<<30))
-			}
-			src, dst := filepath.Join(g.Dir, f.rel), filepath.Join(to, f.rel)
-			if err := copyFile(src, dst); errors.Is(err, os.ErrNotExist) {
-				continue // deleted meanwhile
-			} else if err != nil {
-				return n, fmt.Errorf("copying %s: %w", filepath.Base(f.rel), err)
-			}
-			os.Chtimes(dst, f.mod, f.mod)
-			n++
-			s.progress(func(p *Progress) { p.Done++ })
 		}
+	}
+	return n, nil
+}
+
+// copyPart copies one folder of a game's telemetry (D-235, D-328).
+func (s *Store) copyPart(g GameDir, pt part) (n int, err error) {
+	st := s.Load()
+	if st.Folder == "" || !st.Telemetry[g.Game] || pt.dir == "" || g.Active {
+		return 0, nil
+	}
+	if err := s.usable(st.Folder); err != nil {
+		return n, err
+	}
+	to := filepath.Join(dir(st.Folder), gameTelemetry, pt.backup)
+	have := sizes(to)
+	var todo []teleFile
+	for _, f := range teleFiles(pt.dir) {
+		// a file that got smaller is damaged, not newer: the whole copy stays
+		if old, ok := have[strings.ToLower(f.rel)]; (!ok || old < f.size) && time.Since(f.mod) > fresh {
+			todo = append(todo, f)
+		}
+	}
+	s.progress(func(p *Progress) { p.Game, p.Done, p.Total = g.Game, 0, len(todo) })
+	for _, f := range todo {
+		if s.Busy != nil && s.Busy() {
+			return n, nil // goes on at the next check
+		}
+		if now := s.Load(); now.Folder != st.Folder || !now.Telemetry[g.Game] {
+			break // switched off or moved meanwhile
+		}
+		if err := s.usable(st.Folder); err != nil { // the drive can go away in between
+			return n, err
+		}
+		if free, ok := freeBytes(st.Folder); ok && free < uint64(f.size)+spare {
+			return n, fmt.Errorf("There is not enough room in the backup folder: %.1f GB is free, and 2 GB is kept free.", float64(free)/(1<<30))
+		}
+		src, dst := filepath.Join(pt.dir, f.rel), filepath.Join(to, f.rel)
+		if err := copyFile(src, dst); errors.Is(err, os.ErrNotExist) {
+			continue // deleted meanwhile
+		} else if err != nil {
+			return n, fmt.Errorf("copying %s: %w", filepath.Base(f.rel), err)
+		}
+		os.Chtimes(dst, f.mod, f.mod)
+		n++
+		s.progress(func(p *Progress) { p.Done++ })
 	}
 	return n, nil
 }

@@ -106,6 +106,17 @@ CREATE TABLE IF NOT EXISTS telemetry_laps (
 			added = added || had == 2
 		}
 	}
+	// covered: SetupMan's own recording of a session the game's own file also has (D-328). Worked out by
+	// RefreshTelemetryCovered, so adding it needs no new index.
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('telemetry_files') WHERE name = 'covered'`).Scan(&n); err != nil {
+		return false, err
+	}
+	if n == 0 {
+		if _, err := db.Exec(`ALTER TABLE telemetry_files ADD COLUMN covered INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return false, err
+		}
+	}
 	_, err = db.Exec(`
 CREATE INDEX IF NOT EXISTS telemetry_files_track ON telemetry_files(game, car, track);
 CREATE INDEX IF NOT EXISTS telemetry_files_session ON telemetry_files(session_id);
@@ -320,7 +331,7 @@ func scanTele(rows *sql.Rows) ([]TeleFile, error) {
 // TelemetryFiles returns the sessions of a game that are in the folder (one file each), newest
 // first. car and track narrow the list when not "".
 func (q Q) TelemetryFiles(game, car, track string) ([]TeleFile, error) {
-	where := `WHERE f.game = ? AND f.missing = 0 AND f.kept_by = 0`
+	where := `WHERE f.game = ? AND f.missing = 0 AND f.kept_by = 0 AND f.covered = 0`
 	args := []any{game}
 	if car != "" {
 		where += ` AND f.car = ?`
@@ -339,7 +350,7 @@ func (q Q) TelemetryFiles(game, car, track string) ([]TeleFile, error) {
 
 // TelemetryForSetup returns the sessions driven with a setup, newest first.
 func (q Q) TelemetryForSetup(setupID int64) ([]TeleFile, error) {
-	rows, err := q.ex.Query(teleSelect+`WHERE f.missing = 0 AND f.kept_by = 0 AND
+	rows, err := q.ex.Query(teleSelect+`WHERE f.missing = 0 AND f.kept_by = 0 AND f.covered = 0 AND
 		((f.match = 'manual' AND f.setup_id = ?) OR (f.match <> 'manual' AND s.setup_id = ?)) ORDER BY f.started_at DESC`, setupID, setupID)
 	if err != nil {
 		return nil, err
@@ -349,7 +360,7 @@ func (q Q) TelemetryForSetup(setupID int64) ([]TeleFile, error) {
 
 // TelemetryForSession returns the telemetry of a recorded session.
 func (q Q) TelemetryForSession(sessionID int64) ([]TeleFile, error) {
-	rows, err := q.ex.Query(teleSelect+`WHERE f.missing = 0 AND f.kept_by = 0 AND f.session_id = ? ORDER BY f.started_at`, sessionID)
+	rows, err := q.ex.Query(teleSelect+`WHERE f.missing = 0 AND f.kept_by = 0 AND f.covered = 0 AND f.session_id = ? ORDER BY f.started_at`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -616,10 +627,13 @@ func (q Q) SetTelemetrySetup(fileID, setupID, versionID int64) error {
 }
 
 // TelemetrySaves returns the file a session is shown as and the other saves of the session, each with its
-// own start (D-216).
+// own start (D-216), and SetupMan's own recordings of the session it covers (D-328).
 func (q Q) TelemetrySaves(id int64) ([]TeleFile, error) {
 	own := strings.Replace(teleSelect, "f.track, k.started_at,", "f.track, f.started_at,", 1)
-	rows, err := q.ex.Query(own+`WHERE (f.id = ?1 OR f.kept_by = ?1) AND f.missing = 0 AND f.ext = '' ORDER BY f.id`, id)
+	// SetupMan's own recordings hidden behind this session (D-328) go with it, or they would show up again
+	rows, err := q.ex.Query(own+`WHERE (f.id = ?1 OR f.kept_by = ?1 OR f.covered = 1 AND f.session_id IN (SELECT l.session_id FROM telemetry_laps t
+		JOIN laps l ON l.id = t.lap_id JOIN telemetry_files g ON g.id = t.file_id WHERE (g.id = ?1 OR g.kept_by = ?1) AND t.full = 1))
+		AND f.missing = 0 AND f.ext = '' ORDER BY f.id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -848,6 +862,17 @@ func (s *Store) RefreshTelemetryFull(game string) error {
 	})
 }
 
+// RefreshTelemetryCovered hides SetupMan's own recording of a session (name "rec/…", D-328) once a file of
+// the game's own has a full lap of that session: the session is then shown once, from the game's file.
+func (s *Store) RefreshTelemetryCovered(game string) error {
+	_, err := s.ex.Exec(`UPDATE telemetry_files SET covered = CASE WHEN name LIKE 'rec/%' AND session_id IS NOT NULL AND EXISTS (
+		SELECT 1 FROM telemetry_files g JOIN telemetry_laps t ON t.file_id = g.id JOIN laps l ON l.id = t.lap_id
+		WHERE g.game = telemetry_files.game AND g.missing = 0 AND g.ext = '' AND g.name NOT LIKE 'rec/%' AND g.name NOT LIKE 'kept/%'
+		AND t.full = 1 AND l.session_id = telemetry_files.session_id) THEN 1 ELSE 0 END
+		WHERE game = ?`, game)
+	return err
+}
+
 // RefreshTelemetrySaves puts the saves of each session together (D-163, D-167). ACC saves the
 // whole session again and again (each file named after the laps so far, e.g. -0-, -2-, -6-, -59-),
 // but every save is a window: later saves can lack the start of the session, and each keeps full
@@ -874,7 +899,7 @@ func (s *Store) RefreshTelemetrySaves(game string) error {
 		times          map[int]int // lap number → lap time of the laps the clock timed
 	}
 	rows, err := s.ex.Query(`SELECT f.id, lower(f.car) || '|' || lower(f.track), f.started_at, f.duration_ms
-		FROM telemetry_files f WHERE f.game = ? AND f.missing = 0 AND f.ext = '' AND f.name NOT LIKE 'kept/%' ORDER BY 2, f.started_at, f.id`, game) // a data pack's file and kept laps (D-216) are sessions of their own
+		FROM telemetry_files f WHERE f.game = ? AND f.missing = 0 AND f.ext = '' AND f.name NOT LIKE 'kept/%' AND f.name NOT LIKE 'rec/%' ORDER BY 2, f.started_at, f.id`, game) // a data pack's file, kept laps (D-216) and SetupMan's own recordings next to the game's files (D-328) are sessions of their own
 	if err != nil {
 		return err
 	}
@@ -1129,7 +1154,7 @@ type TeleLapRow struct {
 // TelemetryTrackLaps returns every full lap on a track ("" = every track), of one car or ("") of
 // every car, each lap once, fastest first.
 func (q Q) TelemetryTrackLaps(game, car, track string) ([]TeleLapRow, error) {
-	where, args := `WHERE f.game = ? AND f.missing = 0 AND t.dup = 0 AND t.full = 1`, []any{game}
+	where, args := `WHERE f.game = ? AND f.missing = 0 AND f.covered = 0 AND t.dup = 0 AND t.full = 1`, []any{game}
 	if track != "" {
 		where += ` AND f.track = ?`
 		args = append(args, track)
@@ -1184,7 +1209,7 @@ func (q Q) TelemetryBestPerTrack(game string, per int) ([]TeleBest, error) {
 	rows, err := q.ex.Query(`SELECT track, file_id, n FROM (
 		SELECT lower(f.track) AS track, t.file_id, t.n, ROW_NUMBER() OVER (PARTITION BY lower(f.track) ORDER BY t.lap_ms, t.file_id) AS rn
 		FROM telemetry_laps t JOIN telemetry_files f ON f.id = t.file_id
-		WHERE f.game = ? AND f.missing = 0 AND t.dup = 0 AND t.full = 1) WHERE rn <= ? ORDER BY track, rn`, game, per)
+		WHERE f.game = ? AND f.missing = 0 AND f.covered = 0 AND t.dup = 0 AND t.full = 1) WHERE rn <= ? ORDER BY track, rn`, game, per)
 	if err != nil {
 		return nil, err
 	}
@@ -1204,7 +1229,7 @@ func (q Q) TelemetryBestPerTrack(game string, per int) ([]TeleBest, error) {
 // left out), by lower-case track id.
 func (q Q) TelemetryBestPerCar(game, car string) (map[string]int, error) {
 	rows, err := q.ex.Query(`SELECT lower(f.track), MIN(t.lap_ms)`+lapFrom+`JOIN telemetry_files f ON f.id = t.file_id
-		WHERE f.game = ? AND f.car = ? AND f.missing = 0 AND t.dup = 0 AND t.full = 1 AND COALESCE(l.valid, 1) = 1 AND f.ext = ''
+		WHERE f.game = ? AND f.car = ? AND f.missing = 0 AND f.covered = 0 AND t.dup = 0 AND t.full = 1 AND COALESCE(l.valid, 1) = 1 AND f.ext = ''
 		GROUP BY lower(f.track)`, game, car)
 	if err != nil {
 		return nil, err

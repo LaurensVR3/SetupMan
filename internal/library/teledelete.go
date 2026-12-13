@@ -49,6 +49,11 @@ func (l *Library) telePath(f *store.TeleFile) string {
 			return filepath.Join(dir, filepath.FromSlash(strings.TrimPrefix(f.Name, keptPrefix)))
 		}
 		return ""
+	case strings.HasPrefix(f.Name, recPrefix): // SetupMan's own recording next to the game's files (D-328)
+		if dir := l.recordFolder(f.Game); dir != "" {
+			return filepath.Join(dir, filepath.FromSlash(strings.TrimPrefix(f.Name, recPrefix)))
+		}
+		return ""
 	}
 	g := l.game(f.Game)
 	if g == nil {
@@ -178,6 +183,8 @@ func (l *Library) DeleteTelemetry(id int64, names []string, keep []TeleRef) (kep
 		root := l.teleFolder(l.game(f.Game))
 		if strings.HasPrefix(x.Name, keptPrefix) {
 			root = l.KeptDir(f.Game)
+		} else if strings.HasPrefix(x.Name, recPrefix) {
+			root = l.recordFolder(f.Game)
 		}
 		st, err := os.Lstat(p)
 		if p == "" || root == "" || !isInside(root, p) || !testmode.Allowed(root) || err != nil || !st.Mode().IsRegular() ||

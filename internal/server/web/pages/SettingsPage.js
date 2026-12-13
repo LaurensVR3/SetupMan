@@ -796,8 +796,9 @@ export const SettingsPage = {
             </div>
             <div v-if="g.extraLog && !g.recorded" class="setting manage-row">
               <div class="setting-text">
-                <h3>Extra telemetry log</h3>
+                <h3>{{ g.ownRecorded ? "SetupMan's own telemetry" : "Extra telemetry log" }}</h3>
                 <p>While you drive, SetupMan records what the MoTeC files lack: car position (for an exact track map), fuel, lap validity, slip angle and slip ratio, brake pressure, brake pad and disc wear, ride height, pitch and roll. About 10 readings per second, a few MB per hour, stored in SetupMan's own folder and included in full backups.</p>
+                <p v-if="g.ownRecorded">SetupMan also records a MoTeC file of its own of every session (speed, pedals, steering, gear, engine speed, G-forces, suspension travel, tyre pressures and temperatures, brake temperatures, 50 readings per second), about 20 MB per hour, in SetupMan's folder. A session {{ g.short }} saved telemetry of itself is shown from {{ g.short }}'s file; SetupMan's file is used for sessions {{ g.short }} saved nothing of, such as free roam. They can be copied to the backup folder: Settings → Backups &amp; bin.</p>
               </div>
               <label class="switch switch-lg"><input type="checkbox" :checked="!s.games[g.id]?.extraLogOff" @change="setExtraLog(g.id, $event.target.checked)"><span></span><span class="sr">Extra telemetry log for {{ g.short }}</span></label>
             </div>

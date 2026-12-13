@@ -197,6 +197,9 @@ func (l *Library) runRecord(g game.Game, rec game.TelemetryRecorder, dir string,
 			if ts, ok := g.(game.TelemetrySource); ok {
 				if t, ok := ts.Telemetry(); ok {
 					r.car, r.track, r.kind = t.Car, t.Track, t.Session
+					if t.TeleTrack != "" {
+						r.track = t.TeleTrack // the name the game's own telemetry files use (D-328)
+					}
 				}
 			}
 			if r.runAt >= 0 {
@@ -390,6 +393,9 @@ func (l *Library) saveRecordingLocked(r *recording, cols [][]float32) {
 		removeSoon(filepath.Join(r.dir, r.saved), filepath.Join(r.dir, strings.TrimSuffix(r.saved, ".ld")+".ldx"))
 	}
 	r.saved, r.samplesSaved = name, n
+	if g := l.game(r.id); g != nil && !onlyRecorded(g) {
+		l.teleChanged(r.id) // its folder is not the one watched: the game's own is (D-328)
+	}
 }
 
 // removeSoon removes an earlier save. Windows refuses while the telemetry index is reading that file (it

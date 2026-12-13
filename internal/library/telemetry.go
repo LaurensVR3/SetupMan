@@ -84,7 +84,7 @@ func (l *Library) teleFolder(g game.Game) string {
 	if !hasTelemetry(g) || !l.isVisible(g.ID()) {
 		return ""
 	}
-	if _, ok := g.(game.TelemetryRecorder); ok { // SetupMan's own recordings (D-204)
+	if onlyRecorded(g) { // SetupMan's own recordings (D-204)
 		dir := l.recordFolder(g.ID())
 		if dir != "" {
 			os.MkdirAll(dir, 0o755) // so the folder can be watched before the first recording
@@ -98,6 +98,29 @@ func (l *Library) teleFolder(g game.Game) string {
 		return f
 	}
 	return ""
+}
+
+// onlyRecorded: SetupMan records the game's telemetry and the game writes none of its own (AC, D-204).
+func onlyRecorded(g game.Game) bool {
+	_, files := g.(game.TelemetryFolder)
+	_, rec := g.(game.TelemetryRecorder)
+	return rec && !files
+}
+
+// recPrefix starts the names of SetupMan's own recordings of a game that also writes telemetry files of its own
+// (ACC, AC EVO, D-328): they are in recordFolder, not in the game's folder.
+const recPrefix = "rec/"
+
+// ownRecordFolder is the folder of SetupMan's own recordings of a game that also writes its own files ("" = none).
+func (l *Library) ownRecordFolder(g game.Game) string {
+	if _, rec := g.(game.TelemetryRecorder); !rec || onlyRecorded(g) || !hasTelemetry(g) || !l.isVisible(g.ID()) {
+		return ""
+	}
+	dir := l.recordFolder(g.ID())
+	if dir != "" {
+		os.MkdirAll(dir, 0o755)
+	}
+	return dir
 }
 
 // hasTelemetry: the game writes telemetry files (ACC) or SetupMan records them (AC, D-204).
@@ -232,22 +255,35 @@ func (l *Library) teleSync(id string) {
 	if ownNames {
 		parse = namer.ParseTelemetryName
 	}
+	recParse := telemetry.ParseName                // SetupMan's own recordings (D-328)
 	if m, ok := l.game(id).(game.CarMatcher); ok { // the car's name as its setups use it (D-231)
 		// the car as its sessions have it when it has no setup any more, then as its setups have it (the last match counts)
 		cars, _ := l.db.SessionCars(id)
 		cars = append(cars, l.scannedCars(id)...)
-		inner := parse
-		parse = func(rel string) (string, string, time.Time, bool) {
-			track, car, saved, ok := inner(rel)
-			for _, c := range cars {
-				if m.SameCar(c, car) {
-					car = c
+		sameCar := func(inner func(string) (string, string, time.Time, bool)) func(string) (string, string, time.Time, bool) {
+			return func(rel string) (string, string, time.Time, bool) {
+				track, car, saved, ok := inner(rel)
+				for _, c := range cars {
+					if m.SameCar(c, car) {
+						car = c
+					}
 				}
+				return track, car, saved, ok
 			}
-			return track, car, saved, ok
 		}
+		parse, recParse = sameCar(parse), sameCar(recParse)
 	}
 	entries, err := teleFiles(folder, ownNames)
+	recDir := l.ownRecordFolder(g) // SetupMan's own recordings next to the game's files (D-328)
+	if recDir != "" && err == nil {
+		var own []teleFile
+		if own, err = teleFiles(recDir, false); err == nil {
+			for _, e := range own {
+				e.rel, e.own = recPrefix+e.rel, true
+				entries = append(entries, e)
+			}
+		}
+	}
 	t.mu.Lock()
 	if err != nil {
 		s.err = err.Error()
@@ -303,7 +339,7 @@ func (l *Library) teleSync(id string) {
 			again(teleBusyFile - age)
 			continue
 		}
-		if _, err := os.Stat(strings.TrimSuffix(filepath.Join(folder, name), filepath.Ext(name)) + ".ldx"); ownNames && err != nil && age >= 0 && age < teleYoungFile {
+		if _, err := os.Stat(strings.TrimSuffix(filepath.Join(folder, name), filepath.Ext(name)) + ".ldx"); ownNames && !e.own && err != nil && age >= 0 && age < teleYoungFile {
 			again(teleBusyFile) // the laps are in the .ldx file, which the game may still have to write
 			continue
 		}
@@ -317,7 +353,16 @@ func (l *Library) teleSync(id string) {
 			interrupted = true
 			break
 		}
-		f, laps, err := telemetry.IndexFileAs(folder, name, id, parse, ownNames)
+		var f *store.TeleFile
+		var laps []store.TeleLap
+		if e.own {
+			f, laps, err = telemetry.IndexFileAs(recDir, strings.TrimPrefix(name, recPrefix), id, recParse, false)
+			if f != nil {
+				f.Name = name
+			}
+		} else {
+			f, laps, err = telemetry.IndexFileAs(folder, name, id, parse, ownNames)
+		}
 		if err != nil {
 			if age >= 0 && age < teleYoungFile {
 				again(teleBusyFile) // probably caught half written
@@ -375,6 +420,11 @@ func (l *Library) teleSync(id string) {
 	}
 	t.mu.Unlock()
 	linked := l.linkTelemetry(id)
+	if l.ownRecordFolder(g) != "" {
+		if err := l.db.RefreshTelemetryCovered(id); err != nil { // D-328
+			log.Printf("telemetry %s: %v", id, err)
+		}
+	}
 	l.backfillTyreTemps(id) // tyre temperatures of recorded laps from the files (D-189)
 	l.teleOutlines(id)
 	if added > 0 || linked > 0 {
@@ -395,6 +445,7 @@ func (l *Library) teleSync(id string) {
 type teleFile struct {
 	os.DirEntry
 	rel string
+	own bool // SetupMan's own recording of a game that writes files of its own (D-328)
 }
 
 // teleFiles lists the .ld files of a telemetry folder, with its subfolders for games that use them.
@@ -417,7 +468,7 @@ func teleFiles(folder string, deep bool) ([]teleFile, error) {
 			if err != nil {
 				return err
 			}
-			out = append(out, teleFile{e, filepath.ToSlash(rel)})
+			out = append(out, teleFile{DirEntry: e, rel: filepath.ToSlash(rel)})
 		}
 		return nil
 	})
@@ -442,7 +493,11 @@ func (l *Library) linkTelemetry(id string) int {
 	// file (D-269); once, files linked before that get their missing laps linked too.
 	tol := 3
 	if _, rec := l.game(id).(game.TelemetryRecorder); rec {
-		tol = 25
+		if !onlyRecorded(l.game(id)) {
+			tol = 0 // per file below
+		} else {
+			tol = 25
+		}
 		key := "telemetry/" + id + "/laps-one-sample-off"
 		if v, _ := l.GetSaved(key); v == "" {
 			if linked, err := l.db.TelemetryLinked(id); err == nil {
@@ -470,7 +525,14 @@ func (l *Library) linkTelemetry(id string) int {
 		for _, s := range sessions {
 			recorded[s.ID], _ = l.db.LapsForSession(s.ID)
 		}
-		sid, links := telemetry.Match(f, laps, sessions, recorded, tol)
+		ftol := tol
+		if ftol == 0 { // the game's own files and SetupMan's recordings of the same game (D-328)
+			ftol = 3
+			if strings.HasPrefix(f.Name, recPrefix) {
+				ftol = 25
+			}
+		}
+		sid, links := telemetry.Match(f, laps, sessions, recorded, ftol)
 		if sid == 0 {
 			continue
 		}
@@ -737,7 +799,7 @@ type TeleOverview struct {
 	Last       time.Time      `json:"last"`
 	LastOwn    time.Time      `json:"lastOwn"` // the user's own latest session (data packs left out): the page opens on this game (issue #12)
 	Linked     int            `json:"linked"`
-	Empty      int           `json:"empty"`     // sessions without a full lap (ACC saved no lap markers, or only an out-lap)
+	Empty      int            `json:"empty"`     // sessions without a full lap (ACC saved no lap markers, or only an out-lap)
 	DiskFiles  int            `json:"diskFiles"` // every file in the folder, earlier saves of a session included
 	DiskBytes  int64          `json:"diskBytes"`
 	ExtraOn    bool           `json:"extraOn"`
@@ -806,7 +868,7 @@ func (l *Library) TelemetryOverview(gameID string) (TeleOverview, error) {
 	if tf, ok := g.(game.TelemetryFolder); ok {
 		ov.Detected = tf.TelemetryFolder()
 	}
-	if _, ok := g.(game.TelemetryRecorder); ok {
+	if onlyRecorded(g) {
 		ov.Recorded, ov.Detected = true, ov.Folder
 	}
 	t := l.tele()

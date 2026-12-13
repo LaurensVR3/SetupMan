@@ -34,12 +34,18 @@ func (s *Store) restoreList(game string) (GameDir, string, []teleFile, error) {
 		if st, err := os.Stat(g.Dir); g.Dir == "" || err != nil || !st.IsDir() {
 			return g, "", nil, errors.New("The telemetry folder of this game was not found.")
 		}
-		from = filepath.Join(from, gameTelemetry, game)
-		have := sizes(g.Dir)
 		var miss []teleFile
-		for _, f := range teleFiles(from) {
-			if _, ok := have[strings.ToLower(f.rel)]; !ok {
-				miss = append(miss, f)
+		for i, pt := range g.parts() {
+			if i > 0 && pt.dir == "" {
+				continue
+			}
+			src := filepath.Join(from, gameTelemetry, pt.backup)
+			have := sizes(pt.dir)
+			for _, f := range teleFiles(src) {
+				if _, ok := have[strings.ToLower(f.rel)]; !ok {
+					f.from, f.to = src, pt.dir
+					miss = append(miss, f)
+				}
 			}
 		}
 		return g, from, miss, nil
@@ -92,11 +98,11 @@ func (s *Store) restore(g GameDir, from string, miss []teleFile) (n int, err err
 		if s.Busy != nil && s.Busy() {
 			return n, errors.New("Restoring stopped because you are driving. Start it again afterwards.")
 		}
-		if free, ok := freeBytes(g.Dir); ok && free < uint64(f.size)+spare {
+		if free, ok := freeBytes(f.to); ok && free < uint64(f.size)+spare {
 			return n, errors.New("There is not enough room on the drive with the telemetry folder.")
 		}
-		dst := filepath.Join(g.Dir, f.rel)
-		if err := copyNew(filepath.Join(from, f.rel), dst); errors.Is(err, os.ErrExist) {
+		dst := filepath.Join(f.to, f.rel)
+		if err := copyNew(filepath.Join(f.from, f.rel), dst); errors.Is(err, os.ErrExist) {
 			continue // it came back meanwhile
 		} else if err != nil {
 			return n, fmt.Errorf("restoring %s: %w", filepath.Base(f.rel), err)

@@ -138,3 +138,12 @@ func (s *ACLive) OpenRecord() (game.ExtraReader, error) { return s.open(acRecord
 
 // OpenExtra opens AC's live data for the extra log.
 func (s *ACLive) OpenExtra() (game.ExtraReader, error) { return s.open(acExtraFields) }
+
+// RecordChannels: SetupMan records ACC too, next to ACC's own MoTeC files (owner 2026-12-13, D-328). The
+// physics values and the lap clock, laps and last lap of the graphics page sit where AC has them.
+func (g *Game) RecordChannels() []game.ExtraChannel { return acChannels(acRecordFields) }
+
+// OpenRecord opens ACC's live data for SetupMan's own recording (D-328).
+func (g *Game) OpenRecord() (game.ExtraReader, error) {
+	return openFields([]string{accProcess}, acRecordFields)
+}

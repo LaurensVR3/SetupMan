@@ -115,3 +115,37 @@ func TestHalfRestoredFile(t *testing.T) {
 		t.Errorf("%q", b)
 	}
 }
+
+// SetupMan's own recordings of a game that writes files of its own (D-328) have their own folder in the backup and
+// go back to SetupMan's folder, never to the game's.
+func TestOwnRecordingsBackup(t *testing.T) {
+	s, _, folder := newStore(t)
+	src, own := t.TempDir(), t.TempDir()
+	old(t, filepath.Join(src, "a.ld"), "the game's")
+	old(t, filepath.Join(own, "r.ld"), "SetupMan's")
+	s.Telemetry = func() []GameDir { return []GameDir{{Game: "ace", Dir: src, Own: own}} }
+	s.SetTelemetry("ace", true)
+	s.CopyTelemetry()
+	if b, _ := os.ReadFile(filepath.Join(dir(folder), gameTelemetry, "ace"+ownSuffix, "r.ld")); string(b) != "SetupMan's" {
+		t.Fatalf("own recording in the backup: %q", b)
+	}
+	if g := s.Games(); len(g) != 1 || g[0].Files != 2 || g[0].Saved != 2 {
+		t.Errorf("%+v", g)
+	}
+	os.Remove(filepath.Join(own, "r.ld"))
+	if p, err := s.PlanRestore("ace"); err != nil || p.Files != 1 {
+		t.Fatal(p, err)
+	}
+	if err := s.StartRestore("ace"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200 && s.Progress().Running; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if b, _ := os.ReadFile(filepath.Join(own, "r.ld")); string(b) != "SetupMan's" {
+		t.Errorf("restored: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(src, "r.ld")); err == nil {
+		t.Error("put in the game's folder")
+	}
+}

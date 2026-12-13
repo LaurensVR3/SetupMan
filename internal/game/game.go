@@ -47,15 +47,18 @@ type LiveHinter interface {
 // Telemetry is one snapshot of live data, used to record laps per setup (spec D-44, D-48).
 // Fields a game can't provide (or that look implausible) are marked unknown.
 type Telemetry struct {
-	Live          bool   // a session is running (not menu, pause or replay)
-	Off           bool   // no session at all: the game's main menu, e.g. after leaving a server (D-177)
-	Session       string // "practice", "qualifying", "race", "hotlap", … or ""
-	Stage         bool   // a rally stage, from a start to a finish line: it counts as a lap, and there are no pits (D-228)
-	Car, Track    string // as the game names them (e.g. "ferrari_296_gt3", "spa")
-	CompletedLaps int    // laps completed in this session
-	LastLapMs     int    // last completed lap time
-	CurrentLapMs  int    // the lap clock: time in the current lap (only meaningful when CurrentKnown)
-	CurrentKnown  bool   //
+	Live       bool   // a session is running (not menu, pause or replay)
+	Off        bool   // no session at all: the game's main menu, e.g. after leaving a server (D-177)
+	Session    string // "practice", "qualifying", "race", "hotlap", … or ""
+	Stage      bool   // a rally stage, from a start to a finish line: it counts as a lap, and there are no pits (D-228)
+	Car, Track string // as the game names them (e.g. "ferrari_296_gt3", "spa")
+	// TeleTrack: the track as the game's own telemetry files name it, when that differs (AC EVO keeps the layout:
+	// "Brands HatchIndy"); SetupMan's own recordings use it, so both land on the same track (D-328)
+	TeleTrack     string
+	CompletedLaps int  // laps completed in this session
+	LastLapMs     int  // last completed lap time
+	CurrentLapMs  int  // the lap clock: time in the current lap (only meaningful when CurrentKnown)
+	CurrentKnown  bool //
 	// LapEndAt: when the latest lap ended on the wall clock, from a game that times it more closely than SetupMan's
 	// check every 2 s (AC Rally's stage clock, D-305); zero = unknown
 	LapEndAt time.Time
@@ -281,8 +284,9 @@ type ExtraLogger interface {
 	OpenExtra() (ExtraReader, error)
 }
 
-// TelemetryRecorder is implemented by games that write no telemetry files of their own (AC): SetupMan
-// records their live data into MoTeC files in its own folder, with the channel names ACC's MoTeC
+// TelemetryRecorder is implemented by games whose live data SetupMan records into MoTeC files in its own
+// folder: games that write no telemetry files of their own (AC, D-204), and since D-328 also ACC and AC EVO
+// (more channels than their own files, and sessions their own files miss), with the channel names ACC's MoTeC
 // files use, so the Telemetry pages work the same (D-204). The channels must include TIME (the lap
 // clock in seconds); channels whose name starts with "_" are read but not written: _LAPS (laps
 // completed) and _LAST_LAP (ms) make the lap times in the file exact.

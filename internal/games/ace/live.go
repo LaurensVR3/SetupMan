@@ -201,6 +201,10 @@ func parseLive(ph, gr, st []byte, car, track func(string) string) acc.Sample {
 		t.TankSize, t.TankKnown = v, true
 	}
 	t.Car, t.Track = car(cstr(gr, gCarModel, 33)), track(cstr(st, sTrack, 33))
+	t.TeleTrack = cstr(st, sTrack, 33) // as AC EVO names its MoTeC folders ("Brands HatchIndy"); free roam has no layout
+	if !freeRoam {
+		t.TeleTrack += cstr(st, sConfig, 33)
+	}
 	s.T = t
 	return s
 }

@@ -41,10 +41,11 @@ type GameSummary struct {
 	Telemetry         bool   `json:"telemetry"`
 	DetectedTelemetry string `json:"detectedTelemetry,omitempty"`
 	ExtraLog          bool   `json:"extraLog"`
-	WarmTyres         bool   `json:"warmTyres,omitempty"` // tyres leave the garage warm (LMU, D-269)
-	NoTarget          bool   `json:"noTarget,omitempty"`  // no default tyre target (LMU, iRacing, RaceRoom, AMS2)
-	NoRestore         bool   `json:"noRestore,omitempty"` // backups of its setups folder are not restored by SetupMan (AMS2, D-283)
-	Recorded          bool   `json:"recorded,omitempty"`  // SetupMan records the game's telemetry itself (AC, D-204)
+	WarmTyres         bool   `json:"warmTyres,omitempty"`   // tyres leave the garage warm (LMU, D-269)
+	NoTarget          bool   `json:"noTarget,omitempty"`    // no default tyre target (LMU, iRacing, RaceRoom, AMS2)
+	NoRestore         bool   `json:"noRestore,omitempty"`   // backups of its setups folder are not restored by SetupMan (AMS2, D-283)
+	Recorded          bool   `json:"recorded,omitempty"`    // SetupMan records the game's telemetry itself (AC, D-204)
+	OwnRecorded       bool   `json:"ownRecorded,omitempty"` // and also for a game that writes telemetry of its own (ACC, AC EVO, D-328)
 	// Staging (Phase 3)
 	Managed         bool `json:"managed"`
 	TidyOnGameClose bool `json:"tidyOnGameClose"`
@@ -273,8 +274,10 @@ func (l *Library) summary(g game.Game) GameSummary {
 	if tf, ok := g.(game.TelemetryFolder); ok {
 		sum.Telemetry, sum.DetectedTelemetry = true, tf.TelemetryFolder()
 	}
-	if _, ok := g.(game.TelemetryRecorder); ok { // SetupMan records it (D-204)
+	if onlyRecorded(g) { // SetupMan records it (D-204)
 		sum.Telemetry, sum.Recorded, sum.DetectedTelemetry = true, true, l.recordFolder(g.ID())
+	} else if _, ok := g.(game.TelemetryRecorder); ok {
+		sum.OwnRecorded = true // D-328
 	}
 	_, sum.ExtraLog = g.(game.ExtraLogger)
 	if w, ok := g.(game.WarmTyres); ok {

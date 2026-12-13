@@ -30,7 +30,7 @@ func (l *Library) TelemetryDirs() []backupfolder.GameDir {
 	var out []backupfolder.GameDir
 	for _, g := range l.games {
 		if dir := l.teleFolder(g); dir != "" {
-			out = append(out, backupfolder.GameDir{Game: g.ID(), Dir: dir, Active: l.recordingGame(g.ID())})
+			out = append(out, backupfolder.GameDir{Game: g.ID(), Dir: dir, Active: l.recordingGame(g.ID()), Own: l.ownRecordFolder(g)})
 		}
 	}
 	return out

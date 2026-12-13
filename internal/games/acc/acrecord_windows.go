@@ -15,8 +15,13 @@ type acReader struct {
 }
 
 func (s *ACLive) open(fields []acField) (game.ExtraReader, error) {
-	if !processRunning(s.r.exes...) {
-		return nil, errors.New("AC is not running")
+	return openFields(s.r.exes, fields)
+}
+
+// openFields maps the physics and graphics pages of AC or ACC (the same names and, for these values, the same layout).
+func openFields(exes []string, fields []acField) (game.ExtraReader, error) {
+	if !processRunning(exes...) {
+		return nil, errors.New("the game is not running")
 	}
 	p, err := openView(physicsMapName, acPhysicsSize)
 	if err != nil {
@@ -27,7 +32,7 @@ func (s *ACLive) open(fields []acField) (game.ExtraReader, error) {
 		p.close()
 		return nil, err
 	}
-	return &acReader{fields: fields, phys: p, graph: gr, exes: s.r.exes}, nil
+	return &acReader{fields: fields, phys: p, graph: gr, exes: exes}, nil
 }
 
 func (r *acReader) Read(dst []float32) (live, ok bool) {

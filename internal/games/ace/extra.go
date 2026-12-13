@@ -99,39 +99,48 @@ func parseExtra(ph, gr []byte, dst []float32) (live bool) {
 	}
 	car := playerCar(gr)
 	for i, f := range extraFields {
-		v := 0.0
-		switch {
-		case f.page == 'c':
-			if car >= 0 {
-				v = f32(gr, gCoords+12*car+f.off)
-			}
-		case f.page == 'b':
-			v = float64(u8(gr, f.off))
-		case f.page == 'e':
-			v = float64(int8(gr[gElectronics+f.off]))
-		case f.page == 'p':
-			v = f32(ph, f.off)
-		case f.isInt:
-			v = float64(i32(gr, f.off))
-		default:
-			v = f32(gr, f.off)
-		}
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			v = 0
-		}
-		dst[i] = float32(v)
+		dst[i] = float32(fieldValue(f, ph, gr, car))
 	}
 	return i32(gr, gStatus) == 2
 }
 
+// fieldValue reads one value; car is the player's place in the car positions.
+func fieldValue(f extraField, ph, gr []byte, car int) float64 {
+	v := 0.0
+	switch {
+	case f.page == 'c':
+		if car >= 0 {
+			v = f32(gr, gCoords+12*car+f.off)
+		}
+	case f.page == 'b':
+		v = float64(u8(gr, f.off))
+	case f.page == 'e':
+		v = float64(int8(gr[gElectronics+f.off]))
+	case f.page == 'p':
+		v = f32(ph, f.off)
+	case f.isInt:
+		v = float64(i32(gr, f.off))
+	default:
+		v = f32(gr, f.off)
+	}
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		v = 0
+	}
+	return v
+}
+
 type extraReader struct {
+	parse  func(ph, gr []byte, dst []float32) bool
 	ph, gr *acc.View
 	checks time.Time
 	logged bool // a read that did not fit the layout was logged
 }
 
 // OpenExtra maps AC EVO's pages for the extra log.
-func (g *Game) OpenExtra() (game.ExtraReader, error) {
+func (g *Game) OpenExtra() (game.ExtraReader, error) { return openPages(parseExtra) }
+
+// openPages maps AC EVO's physics and graphics pages; parse reads them.
+func openPages(parse func(ph, gr []byte, dst []float32) bool) (game.ExtraReader, error) {
 	if _, ok := gamekit.StartedAt(exe); !ok {
 		return nil, errors.New("AC EVO is not running")
 	}
@@ -147,7 +156,7 @@ func (g *Game) OpenExtra() (game.ExtraReader, error) {
 		ph.Close()
 		return nil, err
 	}
-	return &extraReader{ph: ph, gr: gr, checks: time.Now()}, nil
+	return &extraReader{parse: parse, ph: ph, gr: gr, checks: time.Now()}, nil
 }
 
 func (r *extraReader) Read(dst []float32) (live, ok bool) {
@@ -167,7 +176,7 @@ func (r *extraReader) Read(dst []float32) (live, ok bool) {
 		clear(dst)
 		return false, true
 	}
-	return parseExtra(r.ph.Read(), gr, dst), true
+	return r.parse(r.ph.Read(), gr, dst), true
 }
 
 func (r *extraReader) Close() {
